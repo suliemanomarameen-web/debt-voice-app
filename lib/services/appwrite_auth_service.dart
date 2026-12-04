@@ -4,7 +4,6 @@ import 'package:appwrite/appwrite.dart';
 import 'package:appwrite/enums.dart' as enums;
 import 'package:appwrite/models.dart' as models;
 import 'package:flutter/foundation.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:uuid/uuid.dart';
 
 import '../config/licensing_config.dart';
@@ -36,14 +35,13 @@ class LicensingFunctionResponse {
 }
 
 abstract class LicensingAuthApi {
-  void setSession(String secret);
   void clearSession();
   Future<void> createAccount({
     required String email,
     required String password,
     required String name,
   });
-  Future<String> createSession({
+  Future<void> createSession({
     required String email,
     required String password,
   });
@@ -56,27 +54,6 @@ abstract class LicensingAuthApi {
     String? body,
     Map<String, String> headers = const {},
   });
-}
-
-abstract class LicensingSessionStore {
-  Future<String?> read();
-  Future<void> write(String secret);
-  Future<void> delete();
-}
-
-class FlutterLicensingSessionStore implements LicensingSessionStore {
-  static const _storage = FlutterSecureStorage();
-  static const _sessionKey = 'appwrite_licensing_session_secret';
-
-  @override
-  Future<String?> read() => _storage.read(key: _sessionKey);
-
-  @override
-  Future<void> write(String secret) =>
-      _storage.write(key: _sessionKey, value: secret);
-
-  @override
-  Future<void> delete() => _storage.delete(key: _sessionKey);
 }
 
 class AppwriteLicensingAuthApi implements LicensingAuthApi {
@@ -102,12 +79,9 @@ class AppwriteLicensingAuthApi implements LicensingAuthApi {
   }
 
   @override
-  void setSession(String secret) {
-    _client.setSession(secret);
-  }
-
-  @override
   void clearSession() {
+    // Appwrite's Flutter ClientIO persists its session cookie in the app-private
+    // cookie jar. Recreate the client after a successful server-side logout.
     _client = _newClient();
   }
 
@@ -126,15 +100,16 @@ class AppwriteLicensingAuthApi implements LicensingAuthApi {
   }
 
   @override
-  Future<String> createSession({
+  Future<void> createSession({
     required String email,
     required String password,
   }) async {
-    final session = await _account.createEmailPasswordSession(
+    // The SDK stores the Set-Cookie session in its persistent CookieJar.
+    // The session secret is intentionally not requested or stored in the app.
+    await _account.createEmailPasswordSession(
       email: email,
       password: password,
     );
-    return session.secret;
   }
 
   @override
@@ -176,27 +151,16 @@ class AppwriteLicensingAuthApi implements LicensingAuthApi {
 }
 
 class AppwriteAuthService {
-  AppwriteAuthService._({
-    required LicensingAuthApi api,
-    required LicensingSessionStore store,
-  })  : _api = api,
-        _store = store;
+  AppwriteAuthService._({required LicensingAuthApi api}) : _api = api;
 
   static final AppwriteAuthService instance = AppwriteAuthService._(
     api: AppwriteLicensingAuthApi(),
-    store: FlutterLicensingSessionStore(),
   );
 
   @visibleForTesting
-  AppwriteAuthService.forTesting({
-    required LicensingAuthApi api,
-    required LicensingSessionStore store,
-  })  : _api = api,
-        _store = store;
+  AppwriteAuthService.forTesting({required LicensingAuthApi api}) : _api = api;
 
   final LicensingAuthApi _api;
-  final LicensingSessionStore _store;
-
   LicensingUser? _currentUser;
   bool _initialized = false;
 
@@ -205,26 +169,29 @@ class AppwriteAuthService {
 
   Future<LicensingUser?> initialize() async {
     if (_initialized) return _currentUser;
-    _initialized = true;
-    String? secret;
     try {
-      secret = await _store.read();
+      final user = await _api.getCurrentUser();
+      if (!user.active) {
+        _api.clearSession();
+        _currentUser = null;
+      } else {
+        _currentUser = user;
+      }
+      _initialized = true;
+      return _currentUser;
+    } on AppwriteException catch (error) {
+      if (error.code == 401 || error.code == 403) {
+        _api.clearSession();
+        _currentUser = null;
+        _initialized = true;
+        return null;
+      }
+      _initialized = false;
+      rethrow;
     } catch (_) {
       _initialized = false;
       rethrow;
     }
-    if (secret == null || secret.isEmpty) return null;
-
-    try {
-      _api.setSession(secret);
-      _currentUser = await _api.getCurrentUser();
-      if (_currentUser?.active != true) {
-        await _clearLocalSession();
-      }
-    } catch (_) {
-      await _clearLocalSession();
-    }
-    return _currentUser;
   }
 
   Future<LicensingUser> signUp({
@@ -252,33 +219,34 @@ class AppwriteAuthService {
   }) async {
     final cleanEmail = email.trim().toLowerCase();
     _validateCredentials(cleanEmail, password);
-    final secret = await _api.createSession(
+    await _api.createSession(
       email: cleanEmail,
       password: password,
     );
-    if (secret.isEmpty) throw Exception('لم تُنشأ جلسة Appwrite صالحة.');
     try {
-      _api.setSession(secret);
-      await _store.write(secret);
       final user = await _api.getCurrentUser();
-      if (!user.active) throw Exception('حساب Appwrite غير نشط.');
+      if (!user.active) {
+        try { await _api.deleteCurrentSession(); } catch (_) {}
+        _api.clearSession();
+        throw Exception('حساب Appwrite غير نشط.');
+      }
       _currentUser = user;
       _initialized = true;
       return user;
     } catch (_) {
-      await _clearLocalSession();
+      _currentUser = null;
+      _initialized = false;
       rethrow;
     }
   }
 
   Future<void> signOut() async {
-    try {
-      if (_currentUser != null) await _api.deleteCurrentSession();
-    } catch (_) {
-      // Clear the local session even when the network is unavailable.
-    } finally {
-      await _clearLocalSession();
-    }
+    // If the server cannot revoke the cookie, keep the current state so the
+    // screen does not claim the user is signed out while the cookie remains.
+    await _api.deleteCurrentSession();
+    _api.clearSession();
+    _currentUser = null;
+    _initialized = true;
   }
 
   Future<bool> isRegistrationSubmissionEnabled() async {
@@ -347,12 +315,5 @@ class AppwriteAuthService {
     if (password.length < 8 || password.length > 256) {
       throw Exception('كلمة المرور يجب ألا تقل عن 8 أحرف.');
     }
-  }
-
-  Future<void> _clearLocalSession() async {
-    _currentUser = null;
-    _api.clearSession();
-    await _store.delete();
-    _initialized = true;
   }
 }
