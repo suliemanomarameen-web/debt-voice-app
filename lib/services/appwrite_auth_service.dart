@@ -172,6 +172,7 @@ class AppwriteAuthService {
     try {
       final user = await _api.getCurrentUser();
       if (!user.active) {
+        try { await _api.deleteCurrentSession(); } catch (_) {}
         _api.clearSession();
         _currentUser = null;
       } else {
