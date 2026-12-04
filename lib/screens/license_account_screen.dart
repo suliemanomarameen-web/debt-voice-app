@@ -32,6 +32,7 @@ class _LicenseAccountScreenState extends State<LicenseAccountScreen> {
   String? _requestId;
   String? _registrationSnapshot;
   String? _registrationIdempotencyKey;
+  List<Map<String, dynamic>> _requests = [];
 
   @override
   void initState() {
@@ -54,11 +55,18 @@ class _LicenseAccountScreenState extends State<LicenseAccountScreen> {
     try {
       final user = await _service.initialize();
       var enabled = false;
-      if (user != null) enabled = await _service.isRegistrationSubmissionEnabled();
+      var requests = <Map<String, dynamic>>[];
+      if (user != null) {
+        enabled = await _service.isRegistrationSubmissionEnabled();
+        if (enabled) {
+          try { requests = await _service.listMyRegistrationRequests(); } catch (_) {}
+        }
+      }
       if (!mounted) return;
       setState(() {
         _user = user;
         _registrationEnabled = enabled;
+        _requests = requests;
         _loading = false;
       });
     } catch (error) {
@@ -89,10 +97,15 @@ class _LicenseAccountScreenState extends State<LicenseAccountScreen> {
               password: _password.text,
             );
       final enabled = await _service.isRegistrationSubmissionEnabled();
+      var requests = <Map<String, dynamic>>[];
+      if (enabled) {
+        try { requests = await _service.listMyRegistrationRequests(); } catch (_) {}
+      }
       if (!mounted) return;
       setState(() {
         _user = user;
         _registrationEnabled = enabled;
+        _requests = requests;
         _password.clear();
         _success = _registerMode
             ? 'تم إنشاء الحساب وتسجيل الدخول.'
@@ -118,6 +131,7 @@ class _LicenseAccountScreenState extends State<LicenseAccountScreen> {
       setState(() {
         _user = null;
         _registrationEnabled = false;
+        _requests = [];
         _requestId = null;
         _success = 'تم تسجيل الخروج.';
       });
@@ -157,8 +171,11 @@ class _LicenseAccountScreenState extends State<LicenseAccountScreen> {
         address: _address.text,
         idempotencyKey: _registrationIdempotencyKey,
       );
+      var requests = <Map<String, dynamic>>[];
+      try { requests = await _service.listMyRegistrationRequests(); } catch (_) {}
       if (!mounted) return;
       setState(() {
+        _requests = requests;
         _requestId = result['registrationRequestId']?.toString();
         _success = 'تم إرسال طلب تسجيل المكتب. سيبقى الطلب قيد المراجعة.';
         _registrationSnapshot = null;
@@ -173,6 +190,56 @@ class _LicenseAccountScreenState extends State<LicenseAccountScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  String _requestStatusLabel(String? status) {
+    switch (status) {
+      case 'pending':
+        return 'قيد المراجعة';
+      case 'approved':
+        return 'تم قبول الطلب؛ بانتظار التفعيل';
+      case 'rejected':
+        return 'مرفوض';
+      default:
+        return 'حالة غير معروفة';
+    }
+  }
+
+  Widget _requestHistoryCard(Map<String, dynamic> request) {
+    final status = request['status']?.toString();
+    final createdAt = request['createdAt']?.toString() ?? '';
+    final officeName = request['officeName']?.toString() ?? 'مكتب بدون اسم';
+    final rejectionReason = request['rejectionReason']?.toString() ?? '';
+    final color = status == 'approved'
+        ? Colors.green
+        : status == 'rejected'
+            ? Colors.red
+            : Colors.orange;
+    return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      child: ListTile(
+        leading: Icon(
+          status == 'approved'
+              ? Icons.check_circle_outline
+              : status == 'rejected'
+                  ? Icons.cancel_outlined
+                  : Icons.hourglass_empty,
+          color: color,
+        ),
+        title: Text(officeName),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(_requestStatusLabel(status)),
+            if (createdAt.isNotEmpty)
+              Text('تاريخ الطلب: ${createdAt.length >= 10 ? createdAt.substring(0, 10) : createdAt}'),
+            if (status == 'rejected' && rejectionReason.isNotEmpty)
+              Text('السبب: $rejectionReason', style: const TextStyle(color: Colors.red)),
+          ],
+        ),
+        isThreeLine: status == 'rejected' && rejectionReason.isNotEmpty,
+      ),
+    );
   }
 
   String _friendlyError(Object error) {
@@ -341,6 +408,13 @@ class _LicenseAccountScreenState extends State<LicenseAccountScreen> {
                     ),
                     const SizedBox(height: 12),
                     if (_registrationEnabled) ...[
+                      if (_requests.isNotEmpty) ...[
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 8),
+                          child: Text('طلبات التسجيل السابقة', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                        ),
+                        ..._requests.map(_requestHistoryCard),
+                      ],
                       Card(
                         child: Padding(
                           padding: const EdgeInsets.all(16),
