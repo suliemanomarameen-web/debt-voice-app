@@ -270,6 +270,7 @@ class AppwriteAuthService {
     required String officeName,
     String phone = '',
     String address = '',
+    String? idempotencyKey,
   }) async {
     if (_currentUser == null) await initialize();
     if (_currentUser == null) throw Exception('سجّل الدخول أولاً.');
@@ -279,7 +280,7 @@ class AppwriteAuthService {
 
     final jwt = await _api.createJwt();
     if (jwt.isEmpty) throw Exception('تعذر إنشاء رمز جلسة آمن.');
-    final idempotencyKey = 'registration-${const Uuid().v4()}';
+    final operationKey = idempotencyKey ?? 'registration-${const Uuid().v4()}';
     final response = await _api.executeFunction(
       path: '/registration-requests',
       method: 'POST',
@@ -290,7 +291,7 @@ class AppwriteAuthService {
       }),
       headers: {
         'X-Appwrite-User-JWT': jwt,
-        'X-Idempotency-Key': idempotencyKey,
+        'X-Idempotency-Key': operationKey,
       },
     );
 
