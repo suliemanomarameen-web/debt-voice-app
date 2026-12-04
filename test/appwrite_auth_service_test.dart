@@ -160,6 +160,7 @@ void main() {
         officeName: 'مكتب صنعاء',
         phone: '777000000',
         address: 'صنعاء',
+        idempotencyKey: 'registration-stable-key',
       );
 
       expect(result['registrationRequestId'], 'request_1');
@@ -168,7 +169,7 @@ void main() {
       expect(execution['path'], '/registration-requests');
       expect(execution['method'], 'POST');
       expect(execution['headers']['X-Appwrite-User-JWT'], 'short-lived-user-jwt');
-      expect((execution['headers']['X-Idempotency-Key'] as String).startsWith('registration-'), isTrue);
+      expect(execution['headers']['X-Idempotency-Key'], 'registration-stable-key');
       expect(jsonDecode(execution['body']), {
         'requestedOfficeName': 'مكتب صنعاء',
         'phone': '777000000',
