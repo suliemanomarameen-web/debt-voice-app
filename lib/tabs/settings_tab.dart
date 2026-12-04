@@ -39,6 +39,7 @@ import '../screens/duplicates_screen.dart';
 import '../screens/gdrive_screen.dart';
 import '../screens/keywords_screen.dart';
 import '../screens/logs_screen.dart';
+import '../screens/license_account_screen.dart';
 import '../screens/master_password_screen.dart';
 import '../screens/notifications_screen.dart';
 import '../screens/stats_screen.dart';
@@ -1802,6 +1803,20 @@ class _SettingsTabState extends State<SettingsTab> {
       appBar: AppBar(title: const Text('الإعدادات')),
       body: ListView(
         children: [
+          const _SectionHeader('المكتب والترخيص'),
+          ListTile(
+            leading: const Icon(Icons.verified_user_outlined, color: Colors.teal),
+            title: const Text('حساب المكتب والتراخيص'),
+            subtitle: const Text('تسجيل الدخول وطلب تسجيل مكتب'),
+            trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const LicenseAccountScreen()),
+              );
+            },
+          ),
+          const SizedBox(height: 8),
           if (_isPrimary) ...[
             const _SectionHeader('المحاسب'),
             ListTile(
