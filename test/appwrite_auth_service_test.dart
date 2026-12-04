@@ -7,27 +7,26 @@ class FakeApi implements LicensingAuthApi {
   String? session;
   bool failGetUser = false;
   bool registrationEnabled = true;
+  bool inactiveUser = false;
   int createAccountCalls = 0;
   int createSessionCalls = 0;
   int deleteSessionCalls = 0;
   int createJwtCalls = 0;
+  int getUserCalls = 0;
+  int clearSessionCalls = 0;
   final List<Map<String, dynamic>> executions = [];
 
-  final LicensingUser user = const LicensingUser(
-    id: 'user_1',
-    name: 'مستخدم اختبار',
-    email: 'user@example.com',
-    active: true,
-    emailVerified: false,
-  );
-
-  @override
-  void setSession(String secret) {
-    session = secret;
-  }
+  LicensingUser get user => LicensingUser(
+        id: 'user_1',
+        name: 'مستخدم اختبار',
+        email: 'user@example.com',
+        active: !inactiveUser,
+        emailVerified: false,
+      );
 
   @override
   void clearSession() {
+    clearSessionCalls++;
     session = null;
   }
 
@@ -41,23 +40,25 @@ class FakeApi implements LicensingAuthApi {
   }
 
   @override
-  Future<String> createSession({
+  Future<void> createSession({
     required String email,
     required String password,
   }) async {
     createSessionCalls++;
-    return 'session-secret';
+    session = 'sdk-persisted-cookie';
   }
 
   @override
   Future<LicensingUser> getCurrentUser() async {
-    if (failGetUser) throw Exception('expired session');
+    getUserCalls++;
+    if (failGetUser) throw Exception('network unavailable');
     return user;
   }
 
   @override
   Future<void> deleteCurrentSession() async {
     deleteSessionCalls++;
+    session = null;
   }
 
   @override
@@ -94,57 +95,34 @@ class FakeApi implements LicensingAuthApi {
   }
 }
 
-class FakeStore implements LicensingSessionStore {
-  String? secret;
-  int deletes = 0;
-
-  @override
-  Future<String?> read() async => secret;
-
-  @override
-  Future<void> write(String value) async {
-    secret = value;
-  }
-
-  @override
-  Future<void> delete() async {
-    secret = null;
-    deletes++;
-  }
-}
-
 void main() {
   group('AppwriteAuthService', () {
-    test('restores a saved session securely', () async {
-      final api = FakeApi();
-      final store = FakeStore()..secret = 'saved-secret';
-      final service = AppwriteAuthService.forTesting(api: api, store: store);
+    test('restores a session persisted by the Appwrite SDK cookie jar', () async {
+      final api = FakeApi()..session = 'persisted-cookie';
+      final service = AppwriteAuthService.forTesting(api: api);
 
       final user = await service.initialize();
 
       expect(user?.id, 'user_1');
-      expect(api.session, 'saved-secret');
+      expect(api.getUserCalls, 1);
       expect(service.isSignedIn, isTrue);
-      expect(store.deletes, 0);
+      expect(api.clearSessionCalls, 0);
     });
 
-    test('clears an expired saved session', () async {
-      final api = FakeApi()..failGetUser = true;
-      final store = FakeStore()..secret = 'expired-secret';
-      final service = AppwriteAuthService.forTesting(api: api, store: store);
+    test('clears an inactive persisted session', () async {
+      final api = FakeApi()..inactiveUser = true;
+      final service = AppwriteAuthService.forTesting(api: api);
 
       final user = await service.initialize();
 
       expect(user, isNull);
       expect(api.session, isNull);
-      expect(store.secret, isNull);
-      expect(store.deletes, 1);
+      expect(api.clearSessionCalls, 1);
     });
 
-    test('signs in and stores the session secret', () async {
+    test('signs in and lets the SDK persist the session cookie', () async {
       final api = FakeApi();
-      final store = FakeStore();
-      final service = AppwriteAuthService.forTesting(api: api, store: store);
+      final service = AppwriteAuthService.forTesting(api: api);
 
       final user = await service.signIn(
         email: ' USER@example.com ',
@@ -153,15 +131,13 @@ void main() {
 
       expect(user.id, 'user_1');
       expect(api.createSessionCalls, 1);
-      expect(api.session, 'session-secret');
-      expect(store.secret, 'session-secret');
+      expect(api.session, 'sdk-persisted-cookie');
       expect(service.isSignedIn, isTrue);
     });
 
     test('creates an Appwrite account and signs in', () async {
       final api = FakeApi();
-      final store = FakeStore();
-      final service = AppwriteAuthService.forTesting(api: api, store: store);
+      final service = AppwriteAuthService.forTesting(api: api);
 
       final user = await service.signUp(
         name: ' مستخدم جديد ',
@@ -172,13 +148,12 @@ void main() {
       expect(api.createAccountCalls, 1);
       expect(api.createSessionCalls, 1);
       expect(user.id, 'user_1');
-      expect(store.secret, 'session-secret');
+      expect(api.session, 'sdk-persisted-cookie');
     });
 
     test('submits registration with a short-lived JWT and idempotency key', () async {
       final api = FakeApi();
-      final store = FakeStore();
-      final service = AppwriteAuthService.forTesting(api: api, store: store);
+      final service = AppwriteAuthService.forTesting(api: api);
       await service.signIn(email: 'user@example.com', password: 'password123');
 
       final result = await service.submitRegistrationRequest(
@@ -203,8 +178,7 @@ void main() {
 
     test('does not submit while server registration gate is disabled', () async {
       final api = FakeApi()..registrationEnabled = false;
-      final store = FakeStore();
-      final service = AppwriteAuthService.forTesting(api: api, store: store);
+      final service = AppwriteAuthService.forTesting(api: api);
       await service.signIn(email: 'user@example.com', password: 'password123');
 
       await expectLater(
@@ -215,17 +189,15 @@ void main() {
       expect(api.executions.last['path'], '/health');
     });
 
-    test('signs out and clears the saved session', () async {
+    test('signs out and asks Appwrite to revoke the persistent session', () async {
       final api = FakeApi();
-      final store = FakeStore();
-      final service = AppwriteAuthService.forTesting(api: api, store: store);
+      final service = AppwriteAuthService.forTesting(api: api);
       await service.signIn(email: 'user@example.com', password: 'password123');
 
       await service.signOut();
 
       expect(api.deleteSessionCalls, 1);
       expect(api.session, isNull);
-      expect(store.secret, isNull);
       expect(service.isSignedIn, isFalse);
     });
   });
