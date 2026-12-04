@@ -266,6 +266,38 @@ class AppwriteAuthService {
     }
   }
 
+  Future<List<Map<String, dynamic>>> listMyRegistrationRequests() async {
+    if (_currentUser == null) await initialize();
+    if (_currentUser == null) throw Exception('سجّل الدخول أولاً.');
+    if (!await isRegistrationSubmissionEnabled()) return [];
+
+    final jwt = await _api.createJwt();
+    if (jwt.isEmpty) throw Exception('تعذر إنشاء رمز جلسة آمن.');
+    final response = await _api.executeFunction(
+      path: '/registration-requests',
+      method: 'GET',
+      headers: {'X-Appwrite-User-JWT': jwt},
+    );
+
+    Map<String, dynamic> payload = {};
+    try {
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map) payload = Map<String, dynamic>.from(decoded);
+    } catch (_) {}
+    if (response.statusCode != 200 || payload['ok'] != true) {
+      final message = payload['message']?.toString();
+      throw Exception(message?.isNotEmpty == true
+          ? message
+          : 'تعذر تحميل طلبات التسجيل (رمز ${response.statusCode}).');
+    }
+    final requests = payload['requests'];
+    if (requests is! List) return [];
+    return requests
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList(growable: false);
+  }
+
   Future<Map<String, dynamic>> submitRegistrationRequest({
     required String officeName,
     String phone = '',
