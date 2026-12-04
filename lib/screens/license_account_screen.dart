@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:uuid/uuid.dart';
 
 import '../services/appwrite_auth_service.dart';
 
@@ -27,6 +28,8 @@ class _LicenseAccountScreenState extends State<LicenseAccountScreen> {
   String? _error;
   String? _success;
   String? _requestId;
+  String? _registrationSnapshot;
+  String? _registrationIdempotencyKey;
 
   @override
   void initState() {
@@ -136,16 +139,28 @@ class _LicenseAccountScreenState extends State<LicenseAccountScreen> {
       _success = null;
       _requestId = null;
     });
+    final snapshot = [
+      _officeName.text.trim(),
+      _phone.text.trim(),
+      _address.text.trim(),
+    ].join('|');
+    if (_registrationIdempotencyKey == null || _registrationSnapshot != snapshot) {
+      _registrationSnapshot = snapshot;
+      _registrationIdempotencyKey = 'registration-${const Uuid().v4()}';
+    }
     try {
       final result = await _service.submitRegistrationRequest(
         officeName: _officeName.text,
         phone: _phone.text,
         address: _address.text,
+        idempotencyKey: _registrationIdempotencyKey,
       );
       if (!mounted) return;
       setState(() {
         _requestId = result['registrationRequestId']?.toString();
         _success = 'تم إرسال طلب تسجيل المكتب. سيبقى الطلب قيد المراجعة.';
+        _registrationSnapshot = null;
+        _registrationIdempotencyKey = null;
         _officeName.clear();
         _phone.clear();
         _address.clear();
