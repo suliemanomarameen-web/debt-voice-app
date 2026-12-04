@@ -197,7 +197,7 @@ void main() {
     });
 
 
-    test('loads only the authenticated user's registration history', () async {
+    test("loads only the authenticated user's registration history", () async {
       final api = FakeApi();
       final service = AppwriteAuthService.forTesting(api: api);
       await service.signIn(email: 'user@example.com', password: 'password123');
