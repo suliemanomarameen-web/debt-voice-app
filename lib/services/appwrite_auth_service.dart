@@ -54,7 +54,7 @@ abstract class LicensingAuthApi {
     required String path,
     required String method,
     String? body,
-    Map<String, String> headers,
+    Map<String, String> headers = const {},
   });
 }
 
