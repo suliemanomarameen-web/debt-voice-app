@@ -88,6 +88,12 @@ class FakeApi implements LicensingAuthApi {
         }),
       );
     }
+    if (path == '/registration-requests' && method == 'GET') {
+      return const LicensingFunctionResponse(
+        statusCode: 200,
+        body: '{"ok":true,"total":1,"requests":[{"id":"request_1","officeName":"مكتب صنعاء","status":"pending"}]}',
+      );
+    }
     return const LicensingFunctionResponse(
       statusCode: 201,
       body: '{"ok":true,"registrationRequestId":"request_1","status":"pending"}',
@@ -188,6 +194,23 @@ void main() {
       );
       expect(api.createJwtCalls, 0);
       expect(api.executions.last['path'], '/health');
+    });
+
+
+    test('loads only the authenticated user's registration history', () async {
+      final api = FakeApi();
+      final service = AppwriteAuthService.forTesting(api: api);
+      await service.signIn(email: 'user@example.com', password: 'password123');
+
+      final requests = await service.listMyRegistrationRequests();
+
+      expect(requests, hasLength(1));
+      expect(requests.single['id'], 'request_1');
+      expect(api.createJwtCalls, 1);
+      final execution = api.executions.last;
+      expect(execution['path'], '/registration-requests');
+      expect(execution['method'], 'GET');
+      expect(execution['headers']['X-Appwrite-User-JWT'], 'short-lived-user-jwt');
     });
 
     test('signs out and asks Appwrite to revoke the persistent session', () async {
