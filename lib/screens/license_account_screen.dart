@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 
@@ -139,11 +141,11 @@ class _LicenseAccountScreenState extends State<LicenseAccountScreen> {
       _success = null;
       _requestId = null;
     });
-    final snapshot = [
+    final snapshot = jsonEncode([
       _officeName.text.trim(),
       _phone.text.trim(),
       _address.text.trim(),
-    ].join('|');
+    ]);
     if (_registrationIdempotencyKey == null || _registrationSnapshot != snapshot) {
       _registrationSnapshot = snapshot;
       _registrationIdempotencyKey = 'registration-${const Uuid().v4()}';
