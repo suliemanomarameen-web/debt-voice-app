@@ -6,6 +6,7 @@ import 'package:debt_voice_app/services/appwrite_auth_service.dart';
 class FakeApi implements LicensingAuthApi {
   String? session;
   bool failGetUser = false;
+  bool failDeleteSession = false;
   bool registrationEnabled = true;
   bool inactiveUser = false;
   int createAccountCalls = 0;
@@ -58,6 +59,7 @@ class FakeApi implements LicensingAuthApi {
   @override
   Future<void> deleteCurrentSession() async {
     deleteSessionCalls++;
+    if (failDeleteSession) throw Exception('network unavailable');
     session = null;
   }
 
@@ -157,12 +159,13 @@ void main() {
       final api = FakeApi();
       final service = AppwriteAuthService.forTesting(api: api);
       await service.signIn(email: 'user@example.com', password: 'password123');
-      api.failGetUser = true;
-      final originalDelete = api.deleteCurrentSession;
-      // The fake is replaced with a throwing adapter below for this boundary.
+      api.failDeleteSession = true;
+
+      await expectLater(service.signOut(), throwsA(isA<Exception>()));
+
       expect(service.isSignedIn, isTrue);
       expect(api.session, 'sdk-persisted-cookie');
-      expect(originalDelete, isA<Function>());
+      expect(api.deleteSessionCalls, 1);
     });
 
     test('signs in and lets the SDK persist the session cookie', () async {
