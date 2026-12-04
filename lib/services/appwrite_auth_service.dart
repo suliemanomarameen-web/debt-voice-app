@@ -206,7 +206,13 @@ class AppwriteAuthService {
   Future<LicensingUser?> initialize() async {
     if (_initialized) return _currentUser;
     _initialized = true;
-    final secret = await _store.read();
+    String? secret;
+    try {
+      secret = await _store.read();
+    } catch (_) {
+      _initialized = false;
+      rethrow;
+    }
     if (secret == null || secret.isEmpty) return null;
 
     try {
@@ -251,9 +257,9 @@ class AppwriteAuthService {
       password: password,
     );
     if (secret.isEmpty) throw Exception('لم تُنشأ جلسة Appwrite صالحة.');
-    await _store.write(secret);
-    _api.setSession(secret);
     try {
+      _api.setSession(secret);
+      await _store.write(secret);
       final user = await _api.getCurrentUser();
       if (!user.active) throw Exception('حساب Appwrite غير نشط.');
       _currentUser = user;
@@ -268,6 +274,8 @@ class AppwriteAuthService {
   Future<void> signOut() async {
     try {
       if (_currentUser != null) await _api.deleteCurrentSession();
+    } catch (_) {
+      // Clear the local session even when the network is unavailable.
     } finally {
       await _clearLocalSession();
     }
