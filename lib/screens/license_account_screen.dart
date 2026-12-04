@@ -1,0 +1,404 @@
+import 'package:flutter/material.dart';
+
+import '../services/appwrite_auth_service.dart';
+
+class LicenseAccountScreen extends StatefulWidget {
+  const LicenseAccountScreen({super.key});
+
+  @override
+  State<LicenseAccountScreen> createState() => _LicenseAccountScreenState();
+}
+
+class _LicenseAccountScreenState extends State<LicenseAccountScreen> {
+  final _service = AppwriteAuthService.instance;
+  final _name = TextEditingController();
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+  final _officeName = TextEditingController();
+  final _phone = TextEditingController();
+  final _address = TextEditingController();
+
+  LicensingUser? _user;
+  bool _loading = true;
+  bool _busy = false;
+  bool _registerMode = false;
+  bool _registrationEnabled = false;
+  bool _showPassword = false;
+  String? _error;
+  String? _success;
+  String? _requestId;
+
+  @override
+  void initState() {
+    super.initState();
+    _restore();
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _email.dispose();
+    _password.dispose();
+    _officeName.dispose();
+    _phone.dispose();
+    _address.dispose();
+    super.dispose();
+  }
+
+  Future<void> _restore() async {
+    try {
+      final user = await _service.initialize();
+      var enabled = false;
+      if (user != null) enabled = await _service.isRegistrationSubmissionEnabled();
+      if (!mounted) return;
+      setState(() {
+        _user = user;
+        _registrationEnabled = enabled;
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = _friendlyError(error);
+      });
+    }
+  }
+
+  Future<void> _authenticate() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+      _success = null;
+    });
+    try {
+      final user = _registerMode
+          ? await _service.signUp(
+              name: _name.text,
+              email: _email.text,
+              password: _password.text,
+            )
+          : await _service.signIn(
+              email: _email.text,
+              password: _password.text,
+            );
+      final enabled = await _service.isRegistrationSubmissionEnabled();
+      if (!mounted) return;
+      setState(() {
+        _user = user;
+        _registrationEnabled = enabled;
+        _password.clear();
+        _success = _registerMode
+            ? 'تم إنشاء الحساب وتسجيل الدخول.'
+            : 'تم تسجيل الدخول بنجاح.';
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _error = _friendlyError(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _signOut() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+      _success = null;
+    });
+    try {
+      await _service.signOut();
+      if (!mounted) return;
+      setState(() {
+        _user = null;
+        _registrationEnabled = false;
+        _requestId = null;
+        _success = 'تم تسجيل الخروج.';
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _error = _friendlyError(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _submitRegistration() async {
+    if (_busy) return;
+    if (_officeName.text.trim().isEmpty) {
+      setState(() => _error = 'اكتب اسم المكتب أولاً.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+      _success = null;
+      _requestId = null;
+    });
+    try {
+      final result = await _service.submitRegistrationRequest(
+        officeName: _officeName.text,
+        phone: _phone.text,
+        address: _address.text,
+      );
+      if (!mounted) return;
+      setState(() {
+        _requestId = result['registrationRequestId']?.toString();
+        _success = 'تم إرسال طلب تسجيل المكتب. سيبقى الطلب قيد المراجعة.';
+        _officeName.clear();
+        _phone.clear();
+        _address.clear();
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _error = _friendlyError(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  String _friendlyError(Object error) {
+    final text = error.toString().replaceFirst('Exception: ', '').trim();
+    if (text.isEmpty) return 'حدث خطأ غير متوقع. حاول مرة أخرى.';
+    if (text.contains('user_already_exists')) return 'هذا البريد مسجل مسبقاً؛ استخدم تسجيل الدخول.';
+    if (text.contains('user_invalid_credentials')) return 'البريد الإلكتروني أو كلمة المرور غير صحيحة.';
+    if (text.contains('user_password')) return 'كلمة المرور غير مقبولة. استخدم 8 أحرف على الأقل.';
+    if (text.length > 240) return 'تعذر إكمال العملية. تحقق من الاتصال ثم حاول مرة أخرى.';
+    return text;
+  }
+
+  Widget _message() {
+    if (_error == null && _success == null) return const SizedBox.shrink();
+    final isError = _error != null;
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: isError ? Colors.red.withOpacity(.08) : Colors.green.withOpacity(.08),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: isError ? Colors.red.shade200 : Colors.green.shade200),
+      ),
+      child: Text(
+        _error ?? _success!,
+        style: TextStyle(
+          color: isError ? Colors.red.shade800 : Colors.green.shade800,
+          fontSize: 13,
+        ),
+      ),
+    );
+  }
+
+  InputDecoration _decoration(String label, IconData icon) {
+    return InputDecoration(
+      labelText: label,
+      prefixIcon: Icon(icon),
+      border: const OutlineInputBorder(),
+      isDense: true,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        appBar: AppBar(title: const Text('حساب المكتب والتراخيص')),
+        body: _loading
+            ? const Center(child: CircularProgressIndicator())
+            : ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  _message(),
+                  if (_user == null) ...[
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const Icon(Icons.verified_user_outlined, size: 42, color: Colors.teal),
+                            const SizedBox(height: 8),
+                            Text(
+                              _registerMode ? 'إنشاء حساب Appwrite' : 'تسجيل الدخول',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                            ),
+                            const SizedBox(height: 16),
+                            if (_registerMode) ...[
+                              TextField(
+                                controller: _name,
+                                textInputAction: TextInputAction.next,
+                                decoration: _decoration('الاسم الكامل', Icons.person_outline),
+                              ),
+                              const SizedBox(height: 12),
+                            ],
+                            TextField(
+                              controller: _email,
+                              keyboardType: TextInputType.emailAddress,
+                              textInputAction: TextInputAction.next,
+                              autocorrect: false,
+                              decoration: _decoration('البريد الإلكتروني', Icons.email_outlined),
+                            ),
+                            const SizedBox(height: 12),
+                            TextField(
+                              controller: _password,
+                              obscureText: !_showPassword,
+                              textInputAction: TextInputAction.done,
+                              decoration: _decoration('كلمة المرور', Icons.lock_outline).copyWith(
+                                suffixIcon: IconButton(
+                                  onPressed: () => setState(() => _showPassword = !_showPassword),
+                                  icon: Icon(_showPassword ? Icons.visibility_off : Icons.visibility),
+                                ),
+                              ),
+                              onSubmitted: (_) => _authenticate(),
+                            ),
+                            const SizedBox(height: 16),
+                            FilledButton(
+                              onPressed: _busy ? null : _authenticate,
+                              child: _busy
+                                  ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                                  : Text(_registerMode ? 'إنشاء الحساب' : 'دخول'),
+                            ),
+                            TextButton(
+                              onPressed: _busy ? null : () => setState(() {
+                                _registerMode = !_registerMode;
+                                _error = null;
+                                _success = null;
+                              }),
+                              child: Text(_registerMode ? 'لديك حساب؟ تسجيل الدخول' : 'ليس لديك حساب؟ إنشاء حساب'),
+                            ),
+                            const Text(
+                              'هذا الحساب مخصص لهوية المكتب في نظام التراخيص، ولا يغيّر كلمة مرور قفل التطبيق المحلي.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(fontSize: 11, color: Colors.grey),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ] else ...[
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Row(
+                              children: [
+                                Icon(Icons.account_circle, color: Colors.teal, size: 32),
+                                SizedBox(width: 8),
+                                Text('الحساب متصل', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+                              ],
+                            ),
+                            const SizedBox(height: 12),
+                            Text(_user!.name, style: const TextStyle(fontWeight: FontWeight.bold)),
+                            Text(_user!.email, textDirection: TextDirection.ltr),
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                Icon(
+                                  _user!.emailVerified ? Icons.verified : Icons.info_outline,
+                                  size: 16,
+                                  color: _user!.emailVerified ? Colors.green : Colors.orange,
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  _user!.emailVerified ? 'البريد موثّق' : 'البريد لم يتم توثيقه بعد',
+                                  style: const TextStyle(fontSize: 12),
+                                ),
+                              ],
+                            ),
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: TextButton.icon(
+                                onPressed: _busy ? null : _signOut,
+                                icon: const Icon(Icons.logout),
+                                label: const Text('تسجيل الخروج'),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    if (_registrationEnabled) ...[
+                      Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              const Text('طلب تسجيل مكتب', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+                              const SizedBox(height: 8),
+                              const Text(
+                                'إرسال الطلب لا يفعّل المكتب. بعد المراجعة سيبقى المكتب والاشتراك بانتظار اعتماد الدفع أو المنحة المجانية.',
+                                style: TextStyle(fontSize: 12, color: Colors.grey),
+                              ),
+                              const SizedBox(height: 14),
+                              TextField(
+                                controller: _officeName,
+                                textInputAction: TextInputAction.next,
+                                decoration: _decoration('اسم المكتب', Icons.business_outlined),
+                              ),
+                              const SizedBox(height: 10),
+                              TextField(
+                                controller: _phone,
+                                keyboardType: TextInputType.phone,
+                                textInputAction: TextInputAction.next,
+                                decoration: _decoration('رقم الهاتف (اختياري)', Icons.phone_outlined),
+                              ),
+                              const SizedBox(height: 10),
+                              TextField(
+                                controller: _address,
+                                textInputAction: TextInputAction.done,
+                                decoration: _decoration('العنوان (اختياري)', Icons.location_on_outlined),
+                              ),
+                              const SizedBox(height: 14),
+                              FilledButton.icon(
+                                onPressed: _busy ? null : _submitRegistration,
+                                icon: const Icon(Icons.send),
+                                label: _busy
+                                    ? const Text('جارٍ الإرسال...')
+                                    : const Text('إرسال طلب التسجيل'),
+                              ),
+                              if (_requestId != null) ...[
+                                const SizedBox(height: 10),
+                                SelectableText('رقم الطلب: $_requestId', textDirection: TextDirection.ltr),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                    ] else ...[
+                      const Card(
+                        child: Padding(
+                          padding: EdgeInsets.all(16),
+                          child: Column(
+                            children: [
+                              Icon(Icons.hourglass_empty, color: Colors.orange, size: 32),
+                              SizedBox(height: 8),
+                              Text(
+                                'استقبال طلبات تسجيل المكاتب غير متاح حالياً',
+                                style: TextStyle(fontWeight: FontWeight.bold),
+                                textAlign: TextAlign.center,
+                              ),
+                              SizedBox(height: 6),
+                              Text(
+                                'تم تجهيز ربط الحساب، وسيظهر نموذج الطلب بعد تفعيل الخدمة الآمنة على الخادم.',
+                                style: TextStyle(fontSize: 12, color: Colors.grey),
+                                textAlign: TextAlign.center,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ],
+              ),
+      ),
+    );
+  }
+}
