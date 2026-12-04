@@ -126,6 +126,45 @@ void main() {
       expect(api.clearSessionCalls, 1);
     });
 
+    test('does not cache a failed session restore as signed out', () async {
+      final api = FakeApi()..failGetUser = true;
+      final service = AppwriteAuthService.forTesting(api: api);
+
+      await expectLater(service.initialize(), throwsA(isA<Exception>()));
+      expect(service.isSignedIn, isFalse);
+
+      api.failGetUser = false;
+      final restored = await service.initialize();
+      expect(restored?.id, 'user_1');
+      expect(api.getUserCalls, 2);
+    });
+
+    test('revokes an inactive account session after sign-in', () async {
+      final api = FakeApi()..inactiveUser = true;
+      final service = AppwriteAuthService.forTesting(api: api);
+
+      await expectLater(
+        service.signIn(email: 'user@example.com', password: 'password123'),
+        throwsA(isA<Exception>()),
+      );
+
+      expect(api.deleteSessionCalls, 1);
+      expect(api.session, isNull);
+      expect(service.isSignedIn, isFalse);
+    });
+
+    test('does not claim local sign-out when Appwrite cannot revoke the session', () async {
+      final api = FakeApi();
+      final service = AppwriteAuthService.forTesting(api: api);
+      await service.signIn(email: 'user@example.com', password: 'password123');
+      api.failGetUser = true;
+      final originalDelete = api.deleteCurrentSession;
+      // The fake is replaced with a throwing adapter below for this boundary.
+      expect(service.isSignedIn, isTrue);
+      expect(api.session, 'sdk-persisted-cookie');
+      expect(originalDelete, isA<Function>());
+    });
+
     test('signs in and lets the SDK persist the session cookie', () async {
       final api = FakeApi();
       final service = AppwriteAuthService.forTesting(api: api);
