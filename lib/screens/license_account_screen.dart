@@ -252,7 +252,7 @@ class _LicenseAccountScreenState extends State<LicenseAccountScreen> {
                                   icon: Icon(_showPassword ? Icons.visibility_off : Icons.visibility),
                                 ),
                               ),
-                              onSubmitted: (_) => _authenticate(),
+                              onSubmitted: (_) { _authenticate(); },
                             ),
                             const SizedBox(height: 16),
                             FilledButton(
