@@ -22,7 +22,7 @@ dependencies:
   path_provider: ^2.1.1
 
   # ============ الصوت ============
-  speech_to_text: ^6.6.0
+  speech_to_text: 7.4.0
   flutter_tts: ^3.8.5
   record: ^4.4.4
   audioplayers: ^5.2.1
