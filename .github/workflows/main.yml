@@ -44,7 +44,7 @@ jobs:
           # Flutter 3.29 generates Kotlin DSL by default. This workflow's
           # signing and SDK configuration uses Groovy, so create one
           # consistent Groovy app build file and remove the generated KTS file.
-          rm -f android/app/build.gradle.kts
+          rm -f android/app/build.gradle.kts android/settings.gradle.kts
           cat > android/app/build.gradle << 'GRADLEEOF'
           plugins {
               id "com.android.application"
@@ -55,7 +55,7 @@ jobs:
           android {
               namespace "ye.sulieman.debtbook"
               compileSdk 36
-              ndkVersion flutter.ndkVersion
+              ndkVersion "27.0.12077973"
 
               defaultConfig {
                   applicationId "ye.sulieman.debtbook"
