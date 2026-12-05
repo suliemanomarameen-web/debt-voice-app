@@ -417,7 +417,7 @@ void _startSTTInMain() async {
 
     await _globalSpeech.listen(
       listenFor: const Duration(minutes: 5),
-      pauseFor: const Duration(seconds: 5),
+      pauseFor: const Duration(milliseconds: 2500),
       onResult: listenHandler,
     );
 
@@ -431,7 +431,7 @@ void _startSTTInMain() async {
       await _globalSpeech.init();
       await _globalSpeech.listen(
         listenFor: const Duration(minutes: 5),
-        pauseFor: const Duration(seconds: 5),
+        pauseFor: const Duration(milliseconds: 2500),
         onResult: listenHandler,
       );
     }
