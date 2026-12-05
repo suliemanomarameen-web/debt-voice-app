@@ -2,7 +2,7 @@ name: Build APK
 
 on:
   push:
-    branches: [ main, fix/voice-cancel-all-entry-points ]
+    branches: [ main, fix/voice-cancel-all-entry-points, fix/flutter-3-29-dart-3-7-apk-build-2026-12-05 ]
   workflow_dispatch:
 
 permissions:
@@ -21,7 +21,7 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.24.0'
+          flutter-version: '3.29.0'
           channel: 'stable'
 
       - name: Update version in pubspec.yaml
@@ -40,6 +40,57 @@ jobs:
         run: |
           rm -rf android
           flutter create --platforms=android --org ye.sulieman --project-name debtbook .
+
+          # Flutter 3.29 generates Kotlin DSL by default. This workflow's
+          # signing and SDK configuration uses Groovy, so create one
+          # consistent Groovy app build file and remove the generated KTS file.
+          rm -f android/app/build.gradle.kts android/settings.gradle.kts
+          cat > android/app/build.gradle << 'GRADLEEOF'
+          plugins {
+              id "com.android.application"
+              id "org.jetbrains.kotlin.android"
+              id "dev.flutter.flutter-gradle-plugin"
+          }
+
+          android {
+              namespace "ye.sulieman.debtbook"
+              compileSdk 36
+              ndkVersion "27.0.12077973"
+
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_1_8
+                  targetCompatibility JavaVersion.VERSION_1_8
+                  coreLibraryDesugaringEnabled true
+              }
+
+              // Keep Kotlin bytecode aligned with Java 8 and core-library desugaring.
+              kotlinOptions {
+                  jvmTarget = "1.8"
+              }
+
+              defaultConfig {
+                  applicationId "ye.sulieman.debtbook"
+                  minSdk 23
+                  targetSdk 35
+                  versionCode flutter.versionCode
+                  versionName flutter.versionName
+              }
+
+              buildTypes {
+                  release {
+                      // Signing is configured in the dedicated workflow step.
+                  }
+              }
+          }
+
+          dependencies {
+              coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.1.4"
+          }
+
+          flutter {
+              source "../.."
+          }
+          GRADLEEOF
 
           mkdir -p android/app/src/main/kotlin/ye/sulieman/debtbook
           cat > android/app/src/main/kotlin/ye/sulieman/debtbook/MainActivity.kt << 'KOTEOF'
@@ -135,8 +186,8 @@ jobs:
 
           plugins {
               id "dev.flutter.flutter-plugin-loader" version "1.0.0"
-              id "com.android.application" version "8.1.0" apply false
-              id "org.jetbrains.kotlin.android" version "1.9.22" apply false
+              id "com.android.application" version "8.10.1" apply false
+              id "org.jetbrains.kotlin.android" version "2.2.0" apply false
           }
 
           include ":app"
@@ -215,7 +266,7 @@ jobs:
           distributionPath=wrapper/dists
           zipStoreBase=GRADLE_USER_HOME
           zipStorePath=wrapper/dists
-          distributionUrl=https\://services.gradle.org/distributions/gradle-8.0-all.zip
+          distributionUrl=https\://services.gradle.org/distributions/gradle-8.11.1-all.zip
           EOF
 
       - name: Create key.properties
@@ -230,7 +281,7 @@ jobs:
 
       - name: Fix SDK versions and namespace
         run: |
-          sed -i -E 's/^[[:space:]]*compileSdk.*$/        compileSdk = 35/' android/app/build.gradle
+          sed -i -E 's/^[[:space:]]*compileSdk.*$/        compileSdk = 36/' android/app/build.gradle
           sed -i -E 's/^[[:space:]]*targetSdk.*$/        targetSdk = 35/' android/app/build.gradle
           sed -i -E 's/^[[:space:]]*minSdk.*$/        minSdk = 23/' android/app/build.gradle
           sed -i 's/com\.example\.debt_voice_app/ye.sulieman.debtbook/g' android/app/build.gradle
@@ -325,6 +376,7 @@ jobs:
       # سنستخدم Create Release فقط (لا يُحسب ضد مساحة 500 MB)
       # ═══════════════════════════════════════════════════════════
       - name: Create Release
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
         with:
           files: build/app/outputs/flutter-apk/app-release.apk

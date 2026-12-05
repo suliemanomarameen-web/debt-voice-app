@@ -22,7 +22,7 @@ dependencies:
   path_provider: ^2.1.1
 
   # ============ الصوت ============
-  speech_to_text: ^6.6.0
+  speech_to_text: 7.4.0
   flutter_tts: ^3.8.5
   record: ^4.4.4
   audioplayers: ^5.2.1
@@ -64,7 +64,7 @@ dependencies:
   flutter_overlay_window: ^0.4.5
 
   # ============ المهام الخلفية ============
-  workmanager: ^0.5.2
+  workmanager: ^0.7.0
 
   # ============ الأمان ============
   crypto: ^3.0.3
