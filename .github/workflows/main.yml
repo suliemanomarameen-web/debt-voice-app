@@ -63,6 +63,11 @@ jobs:
                   coreLibraryDesugaringEnabled true
               }
 
+              // Keep Kotlin bytecode aligned with Java 8 and core-library desugaring.
+              kotlinOptions {
+                  jvmTarget = "1.8"
+              }
+
               defaultConfig {
                   applicationId "ye.sulieman.debtbook"
                   minSdk 23
