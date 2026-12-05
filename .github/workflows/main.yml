@@ -2,7 +2,7 @@ name: Build APK
 
 on:
   push:
-    branches: [ main, fix/voice-cancel-all-entry-points, fix/flutter-3-29-dart-3-7-apk-build-2026-12-05 ]
+    branches: [ main, fix/voice-cancel-all-entry-points, fix/flutter-3-29-dart-3-7-apk-build-2026-12-05, fix/android-overlay-notification-manifest-2026-12-06 ]
   workflow_dispatch:
 
 permissions:
@@ -129,7 +129,7 @@ jobs:
               <uses-permission android:name="android.permission.GET_ACCOUNTS"/>
               <application
                   android:label="دفتر الديون"
-                  android:name="${applicationName}"
+                  android:name="\${applicationName}"
                   android:icon="@mipmap/ic_launcher"
                   android:enableOnBackInvokedCallback="true"
                   tools:targetApi="34">
