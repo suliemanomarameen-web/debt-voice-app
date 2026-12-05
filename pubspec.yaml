@@ -5,7 +5,7 @@ publish_to: 'none'
 version: 1.0.0+1
 
 environment:
-  sdk: '>=3.0.0 <4.0.0'
+  sdk: '>=3.7.0 <4.0.0'
 
 dependencies:
   flutter:
@@ -14,6 +14,7 @@ dependencies:
   # ============ الحزم الأساسية ============
   cupertino_icons: ^1.0.6
   uuid: ^4.3.3  # 🆕 للمعرّف السحابي
+  appwrite: 27.0.0 # متوافق مع Flutter 3.29 / Dart 3.7، ويطابق Appwrite Cloud
 
   # ============ قاعدة البيانات ============
   sqflite: ^2.3.0
