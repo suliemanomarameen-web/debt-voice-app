@@ -54,7 +54,7 @@ jobs:
 
           android {
               namespace "ye.sulieman.debtbook"
-              compileSdk 35
+              compileSdk 36
               ndkVersion flutter.ndkVersion
 
               defaultConfig {
@@ -171,8 +171,8 @@ jobs:
 
           plugins {
               id "dev.flutter.flutter-plugin-loader" version "1.0.0"
-              id "com.android.application" version "8.1.0" apply false
-              id "org.jetbrains.kotlin.android" version "1.9.22" apply false
+              id "com.android.application" version "8.10.1" apply false
+              id "org.jetbrains.kotlin.android" version "2.2.0" apply false
           }
 
           include ":app"
@@ -251,7 +251,7 @@ jobs:
           distributionPath=wrapper/dists
           zipStoreBase=GRADLE_USER_HOME
           zipStorePath=wrapper/dists
-          distributionUrl=https\://services.gradle.org/distributions/gradle-8.0-all.zip
+          distributionUrl=https\://services.gradle.org/distributions/gradle-8.11.1-all.zip
           EOF
 
       - name: Create key.properties
@@ -266,7 +266,7 @@ jobs:
 
       - name: Fix SDK versions and namespace
         run: |
-          sed -i -E 's/^[[:space:]]*compileSdk.*$/        compileSdk = 35/' android/app/build.gradle
+          sed -i -E 's/^[[:space:]]*compileSdk.*$/        compileSdk = 36/' android/app/build.gradle
           sed -i -E 's/^[[:space:]]*targetSdk.*$/        targetSdk = 35/' android/app/build.gradle
           sed -i -E 's/^[[:space:]]*minSdk.*$/        minSdk = 23/' android/app/build.gradle
           sed -i 's/com\.example\.debt_voice_app/ye.sulieman.debtbook/g' android/app/build.gradle
