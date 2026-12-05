@@ -41,6 +41,42 @@ jobs:
           rm -rf android
           flutter create --platforms=android --org ye.sulieman --project-name debtbook .
 
+          # Flutter 3.29 generates Kotlin DSL by default. This workflow's
+          # signing and SDK configuration uses Groovy, so create one
+          # consistent Groovy app build file and remove the generated KTS file.
+          rm -f android/app/build.gradle.kts
+          cat > android/app/build.gradle << 'GRADLEEOF'
+          plugins {
+              id "com.android.application"
+              id "org.jetbrains.kotlin.android"
+              id "dev.flutter.flutter-gradle-plugin"
+          }
+
+          android {
+              namespace "ye.sulieman.debtbook"
+              compileSdk 35
+              ndkVersion flutter.ndkVersion
+
+              defaultConfig {
+                  applicationId "ye.sulieman.debtbook"
+                  minSdk 23
+                  targetSdk 35
+                  versionCode flutter.versionCode
+                  versionName flutter.versionName
+              }
+
+              buildTypes {
+                  release {
+                      // Signing is configured in the dedicated workflow step.
+                  }
+              }
+          }
+
+          flutter {
+              source "../.."
+          }
+          GRADLEEOF
+
           mkdir -p android/app/src/main/kotlin/ye/sulieman/debtbook
           cat > android/app/src/main/kotlin/ye/sulieman/debtbook/MainActivity.kt << 'KOTEOF'
           package ye.sulieman.debtbook
