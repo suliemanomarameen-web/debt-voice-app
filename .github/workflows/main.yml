@@ -325,6 +325,7 @@ jobs:
       # سنستخدم Create Release فقط (لا يُحسب ضد مساحة 500 MB)
       # ═══════════════════════════════════════════════════════════
       - name: Create Release
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
         with:
           files: build/app/outputs/flutter-apk/app-release.apk
