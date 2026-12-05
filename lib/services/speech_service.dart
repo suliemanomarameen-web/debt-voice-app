@@ -115,7 +115,7 @@ class SpeechService {
     }
 
     _lastText = '';
-\n
+
     try {
       await _speech.listen(
         localeId: _locale,
