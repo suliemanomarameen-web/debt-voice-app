@@ -50,6 +50,12 @@ class _OverlayWidgetState extends State<OverlayWidget> {
 
         switch (action) {
           case 'stt_started':
+            // تجاهل تأكيد متأخر إذا كان المستخدم قد رفع إصبعه أو انتهت مهلة البدء.
+            if (!_starting) {
+              await LoggerService.devWarn(
+                  'overlay', 'Ignored stale stt_started confirmation');
+              break;
+            }
             _startTimeout?.cancel();
             if (mounted) {
               setState(() {
