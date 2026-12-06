@@ -72,10 +72,8 @@ class NotificationService {
     final payload = resp.payload ?? '';
     final actionId = resp.actionId;
 
-    if (actionId != null && actionId.isNotEmpty) {
-      _writeFlagForAction(actionId);
-    }
-
+    // واجهة التطبيق تعالج الإجراء مباشرة عبر onAction.
+    // كتابة flag هنا أيضاً كانت تكرر التسجيل عبر polling في overlay.
     if (actionId != null &&
         actionId.isNotEmpty &&
         actionId != 'default_action') {
