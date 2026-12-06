@@ -640,7 +640,7 @@ Future<void> _exportVoiceStatement(
   } catch (e, stack) {
     await LoggerService.devError(
       'statement-export',
-      '${print ? 'print' : 'send'} failed for customer ${customer.id}: $e\\n$stack',
+      '${print ? 'print' : 'send'} failed for customer ${customer.id}: $e\n$stack',
     );
     final current = navigatorKey.currentContext;
     if (current != null) {
