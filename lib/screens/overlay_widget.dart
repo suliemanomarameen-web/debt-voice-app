@@ -95,10 +95,22 @@ class _OverlayWidgetState extends State<OverlayWidget> {
         final prefs = await SharedPreferences.getInstance();
 
         if (prefs.getBool('pending_overlay_record') == true) {
+          final requestedAt = prefs.getInt('pending_overlay_record_at_ms');
+          final now = DateTime.now().millisecondsSinceEpoch;
+          final isFresh = requestedAt != null &&
+              now >= requestedAt &&
+              now - requestedAt <= 60000;
+          // استهلاك الأمر مرة واحدة، وإهمال أي طلب قديم عند تشغيل التطبيق.
           await prefs.setBool('pending_overlay_record', false);
-          await LoggerService.devInfo(
-              'overlay', 'Poll: pending_overlay_record → start');
-          if (!_recording) _startRecording();
+          await prefs.remove('pending_overlay_record_at_ms');
+          if (isFresh) {
+            await LoggerService.devInfo(
+                'overlay', 'Poll: fresh pending_overlay_record → start');
+            if (!_recording && !_starting) _startRecording();
+          } else {
+            await LoggerService.devWarn(
+                'overlay', 'Ignored expired pending_overlay_record');
+          }
           return;
         }
 
