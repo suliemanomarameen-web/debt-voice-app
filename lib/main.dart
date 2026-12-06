@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:printing/printing.dart';
 import 'package:flutter_overlay_window/flutter_overlay_window.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -24,6 +25,8 @@ import 'services/notification_service.dart';
 import 'services/overlay_service.dart';
 import 'services/pending_notification_service.dart';
 import 'services/permission_service.dart';
+import 'services/permission_gate.dart';
+import 'services/pdf_service.dart';
 import 'services/reminder_service.dart';
 import 'services/settings_service.dart';
 import 'services/speech_service.dart';
@@ -563,10 +566,16 @@ Future<void> _handleVoiceTargetScreen(VoiceConversationResult result) async {
 
     case 'print':
     case 'send':
-      if (result.matchedCustomer != null) {
-        await _showStatementDialog(result.matchedCustomer!);
+      try {
+        if (result.matchedCustomer != null) {
+          await _exportVoiceStatement(
+            result.matchedCustomer!,
+            print: result.targetScreen == 'print',
+          );
+        }
+      } finally {
+        VoiceConversationService.cancelSession();
       }
-      VoiceConversationService.cancelSession();
       break;
 
     case 'search':
@@ -581,6 +590,75 @@ Future<void> _handleVoiceTargetScreen(VoiceConversationResult result) async {
 
     default:
       VoiceConversationService.cancelSession();
+  }
+}
+
+/// تنفيذ أمر كشف الحساب من الصوت: الإرسال يفتح المشاركة والطباعة تفتح معاينة الطباعة.
+Future<void> _exportVoiceStatement(
+  Customer customer, {
+  required bool print,
+}) async {
+  final ctx = navigatorKey.currentContext;
+  if (ctx == null) return;
+
+  if (!await PermissionGate.require(
+    ctx,
+    'export_data',
+    message: 'ليس لديك صلاحية تصدير البيانات',
+  )) {
+    return;
+  }
+
+  var loadingDialogOpen = false;
+  try {
+    final dialogContext = navigatorKey.currentContext;
+    if (dialogContext == null) return;
+
+    showDialog<void>(
+      context: dialogContext,
+      barrierDismissible: false,
+      builder: (_) => const Center(child: CircularProgressIndicator()),
+    );
+    loadingDialogOpen = true;
+
+    final file = await PdfService.generateStatement(customer);
+
+    final navigator = navigatorKey.currentState;
+    if (loadingDialogOpen && navigator != null && navigator.canPop()) {
+      navigator.pop();
+      loadingDialogOpen = false;
+    }
+
+    if (print) {
+      await Printing.layoutPdf(
+        name: 'كشف حساب ${customer.name}',
+        onLayout: (_) => file.readAsBytes(),
+      );
+    } else {
+      await PdfService.share(file, customer.name);
+    }
+  } catch (e, stack) {
+    await LoggerService.devError(
+      'statement-export',
+      '${print ? 'print' : 'send'} failed for customer ${customer.id}: $e\\n$stack',
+    );
+    final current = navigatorKey.currentContext;
+    if (current != null) {
+      ScaffoldMessenger.of(current).showSnackBar(
+        SnackBar(
+          content: Text(print
+              ? 'فشلت طباعة كشف الحساب: $e'
+              : 'فشل إرسال كشف الحساب: $e'),
+          backgroundColor: Colors.red,
+          duration: const Duration(seconds: 5),
+        ),
+      );
+    }
+  } finally {
+    if (loadingDialogOpen) {
+      final navigator = navigatorKey.currentState;
+      if (navigator != null && navigator.canPop()) navigator.pop();
+    }
   }
 }
 
