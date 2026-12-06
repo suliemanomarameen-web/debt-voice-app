@@ -1297,13 +1297,15 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
 
     if (result == null) return;
 
+    var loadingDialogOpen = false;
     try {
       if (!mounted) return;
-      showDialog(
+      showDialog<void>(
         context: context,
         barrierDismissible: false,
         builder: (_) => const Center(child: CircularProgressIndicator()),
       );
+      loadingDialogOpen = true;
 
       final file = await PdfService.generateStatement(
         _customer,
@@ -1313,16 +1315,23 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
       );
 
       if (!mounted) return;
-      Navigator.pop(context);
+      if (loadingDialogOpen) {
+        Navigator.of(context, rootNavigator: true).pop();
+        loadingDialogOpen = false;
+      }
 
       await PdfService.share(file, _customer.name);
     } catch (e) {
+      if (loadingDialogOpen && mounted) {
+        Navigator.of(context, rootNavigator: true).maybePop();
+        loadingDialogOpen = false;
+      }
       if (!mounted) return;
-      Navigator.pop(context);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('فشل إنشاء PDF: $e'),
           backgroundColor: Colors.red,
+          duration: const Duration(seconds: 5),
         ),
       );
     }
