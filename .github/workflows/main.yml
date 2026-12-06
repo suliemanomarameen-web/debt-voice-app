@@ -53,7 +53,7 @@ jobs:
           else
             # Experimental builds use a separate visible series: run 717 => 101,
             # run 718 => 102, and so on. Public release tags remain independent.
-            TEST_BUILD_NUMBER=$((GITHUB_RUN_NUMBER - 617))
+            TEST_BUILD_NUMBER=$((GITHUB_RUN_NUMBER - 619))
             if (( TEST_BUILD_NUMBER < 101 )); then TEST_BUILD_NUMBER=101; fi
             VERSION_NAME="1.0.${TEST_BUILD_NUMBER}"
           fi
