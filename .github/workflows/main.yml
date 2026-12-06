@@ -42,7 +42,7 @@ jobs:
           numbers = []
           for tag in tags:
               match = re.fullmatch(r"v1\.0\.(\d+)", tag)
-              if match:
+              if match and tag != "v1.0.721":
                   numbers.append(int(match.group(1)))
           print(max(numbers, default=0) + 1)
           PY
@@ -51,11 +51,9 @@ jobs:
             echo "release_tag=v1.0.${NEXT_VERSION}" >> "$GITHUB_OUTPUT"
             echo "release_name=Release v1.0.${NEXT_VERSION}" >> "$GITHUB_OUTPUT"
           else
-            # Experimental builds use a separate visible series: run 717 => 101,
-            # run 718 => 102, and so on. Public release tags remain independent.
-            TEST_BUILD_NUMBER=$((GITHUB_RUN_NUMBER - 619))
-            if (( TEST_BUILD_NUMBER < 101 )); then TEST_BUILD_NUMBER=101; fi
-            VERSION_NAME="1.0.${TEST_BUILD_NUMBER}"
+            # Experimental builds validate the exact upcoming public version.
+            # They never create a Release or tag; only main publishes v1.0.711.
+            VERSION_NAME="1.0.711"
           fi
           VERSION="${VERSION_NAME}+${VERSION_CODE}"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
