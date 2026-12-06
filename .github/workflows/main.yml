@@ -51,8 +51,11 @@ jobs:
             echo "release_tag=v1.0.${NEXT_VERSION}" >> "$GITHUB_OUTPUT"
             echo "release_name=Release v1.0.${NEXT_VERSION}" >> "$GITHUB_OUTPUT"
           else
-            # Experimental builds use their own visible series, starting at 101.
-            VERSION_NAME="1.0.101"
+            # Experimental builds use a separate visible series: run 717 => 101,
+            # run 718 => 102, and so on. Public release tags remain independent.
+            TEST_BUILD_NUMBER=$((GITHUB_RUN_NUMBER - 616))
+            if (( TEST_BUILD_NUMBER < 101 )); then TEST_BUILD_NUMBER=101; fi
+            VERSION_NAME="1.0.${TEST_BUILD_NUMBER}"
           fi
           VERSION="${VERSION_NAME}+${VERSION_CODE}"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
