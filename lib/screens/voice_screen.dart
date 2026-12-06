@@ -109,12 +109,15 @@ class _VoiceScreenState extends State<VoiceScreen> {
       _listening = true;
     });
 
-    await _speech.listen(onResult: (text, isFinal) {
+    await _speech.listen(onResult: (text, isFinal) async {
       if (!mounted) return;
       setState(() => _text = text);
       if (isFinal) {
+        // أوقف التعرف صراحةً قبل أي معالجة قد تنطق رداً عبر TTS.
+        await _speech.stop();
+        if (!mounted) return;
         setState(() => _listening = false);
-        _process(text);
+        await _process(text);
       }
     });
   }

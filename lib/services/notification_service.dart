@@ -72,10 +72,8 @@ class NotificationService {
     final payload = resp.payload ?? '';
     final actionId = resp.actionId;
 
-    if (actionId != null && actionId.isNotEmpty) {
-      _writeFlagForAction(actionId);
-    }
-
+    // واجهة التطبيق تعالج الإجراء مباشرة عبر onAction.
+    // كتابة flag هنا أيضاً كانت تكرر التسجيل عبر polling في overlay.
     if (actionId != null &&
         actionId.isNotEmpty &&
         actionId != 'default_action') {
@@ -96,6 +94,9 @@ class NotificationService {
 
       switch (actionId) {
         case 'overlay_record':
+          await prefs.setInt(
+              'pending_overlay_record_at_ms',
+              DateTime.now().millisecondsSinceEpoch);
           await prefs.setBool('pending_overlay_record', true);
           await LoggerService.devInfo(
               'notif', 'Set flag: pending_overlay_record');
@@ -305,6 +306,9 @@ void notificationTapBackground(NotificationResponse response) async {
 
     switch (actionId) {
       case 'overlay_record':
+        await prefs.setInt(
+            'pending_overlay_record_at_ms',
+            DateTime.now().millisecondsSinceEpoch);
         await prefs.setBool('pending_overlay_record', true);
         await LoggerService.devInfo(
             'notif-bg', 'Set pending_overlay_record = true');
