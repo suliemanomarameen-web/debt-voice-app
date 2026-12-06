@@ -366,8 +366,10 @@ Future<void> _startSTTInMain() async {
       VoiceConversationService.startSession(source: 'overlay_main');
     }
 
+    var finalResultReceived = false;
     final listenHandler = (String text, bool isFinal) async {
-      if (!isFinal) return;
+      if (!isFinal || finalResultReceived) return;
+      finalResultReceived = true;
 
       await _globalSpeech.stop();
       final finalText = text.trim();
@@ -436,6 +438,8 @@ Future<void> _startSTTInMain() async {
 
     // انتظر تأكيد Android أن جلسة التعرف بدأت فعلاً قبل إضاءة الزر.
     await Future.delayed(const Duration(milliseconds: 800));
+    // قد تصل النتيجة النهائية سريعاً؛ لا تعِد تشغيل الميكروفون بعدها.
+    if (finalResultReceived) return;
     if (_sttStartCancelled) {
       await _globalSpeech.stop();
       return;
@@ -457,6 +461,7 @@ Future<void> _startSTTInMain() async {
       }
     }
 
+    if (finalResultReceived) return;
     if (_sttStartCancelled) {
       await _globalSpeech.stop();
       return;
