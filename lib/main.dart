@@ -414,7 +414,7 @@ Future<void> _startSTTInMain() async {
 
         if (result.startListening) {
           await Future.delayed(const Duration(milliseconds: 500));
-          await _startSTTInMain();
+          await _continueSTTInMain();
         } else if (result.targetScreen != null) {
           await _handleVoiceTargetScreen(result);
         } else {
@@ -446,7 +446,8 @@ Future<void> _startSTTInMain() async {
           'main', 'STT did not start; resetting once and retrying');
       await _globalSpeech.reset();
       final ready = await _globalSpeech.init();
-      if (ready) {
+      // إذا رفع المستخدم إصبعه أثناء إعادة التهيئة، لا نبدأ الميكروفون بعدها.
+      if (ready && !_sttStartCancelled) {
         await _globalSpeech.listen(
           listenFor: const Duration(minutes: 5),
           pauseFor: const Duration(seconds: 3),
@@ -479,6 +480,27 @@ Future<void> _startSTTInMain() async {
   } finally {
     _sttStarting = false;
   }
+}
+
+/// انتظار انتهاء محاولة البدء الحالية قبل استئناف جلسة الحوار.
+Future<void> _continueSTTInMain() async {
+  // قد تصل النتيجة النهائية قبل انتهاء مهلة تأكيد البدء (800ms).
+  // انتظر تحرير القفل بدلاً من إسقاط خطوة الحوار بصمت.
+  for (var attempt = 0; _sttStarting && attempt < 30; attempt++) {
+    await Future.delayed(const Duration(milliseconds: 100));
+  }
+
+  if (_sttStarting) {
+    await LoggerService.devError(
+        'main', 'Could not continue STT because start lock remained active');
+    VoiceConversationService.cancelSession();
+    FlutterOverlayWindow.shareData(
+        {'action': 'stt_result', 'text': '__ERROR__'});
+    return;
+  }
+
+  if (_userCancelled) return;
+  await _startSTTInMain();
 }
 
 /// إيقاف مؤقت (عند رفع الإصبع من الزر العائم)
