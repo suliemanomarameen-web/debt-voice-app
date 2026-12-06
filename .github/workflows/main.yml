@@ -38,7 +38,7 @@ jobs:
           ).splitlines()
           numbers = []
           for tag in tags:
-              match = re.fullmatch(r"v1\\.0\\.(\\d+)", tag)
+              match = re.fullmatch(r"v1\.0\.(\d+)", tag)
               if match:
                   numbers.append(int(match.group(1)))
           print(max(numbers, default=0) + 1)
