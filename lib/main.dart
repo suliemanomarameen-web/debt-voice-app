@@ -44,6 +44,7 @@ final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 final SpeechService _globalSpeech = SpeechService();
 bool _userCancelled = false;
 bool _sttStarting = false;
+bool _sttStartCancelled = false;
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -356,6 +357,7 @@ Future<void> _startSTTInMain() async {
   }
 
   _sttStarting = true;
+  _sttStartCancelled = false;
   _userCancelled = false;
   try {
     await LoggerService.devInfo('main', 'Starting STT in main isolate');
@@ -434,6 +436,10 @@ Future<void> _startSTTInMain() async {
 
     // انتظر تأكيد Android أن جلسة التعرف بدأت فعلاً قبل إضاءة الزر.
     await Future.delayed(const Duration(milliseconds: 800));
+    if (_sttStartCancelled) {
+      await _globalSpeech.stop();
+      return;
+    }
     if (!_globalSpeech.isListening &&
         VoiceConversationService.hasActiveSession) {
       await LoggerService.devWarn(
@@ -448,6 +454,11 @@ Future<void> _startSTTInMain() async {
         );
         await Future.delayed(const Duration(milliseconds: 800));
       }
+    }
+
+    if (_sttStartCancelled) {
+      await _globalSpeech.stop();
+      return;
     }
 
     if (_globalSpeech.isListening) {
@@ -472,6 +483,7 @@ Future<void> _startSTTInMain() async {
 
 /// إيقاف مؤقت (عند رفع الإصبع من الزر العائم)
 void _stopSTTInMain() async {
+  _sttStartCancelled = true;
   await LoggerService.devInfo('main', 'Stopping STT (temporary pause)');
   try {
     await _globalSpeech.stop();
@@ -484,6 +496,7 @@ void _stopSTTInMain() async {
 
 /// إلغاء كامل (عند النقر على الزر العائم أثناء التسجيل)
 void _cancelSTTInMain() async {
+  _sttStartCancelled = true;
   await LoggerService.devInfo('main', 'Cancelling STT (user action)');
   _userCancelled = true;
   try {
