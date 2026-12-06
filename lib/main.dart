@@ -43,6 +43,7 @@ final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 // متغير عام لخدمة الصوت (نستخدمها لتشغيل STT من الخيط الرئيسي)
 final SpeechService _globalSpeech = SpeechService();
 bool _userCancelled = false;
+bool _sttStarting = false;
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -346,102 +347,126 @@ class _BootstrapAppState extends State<BootstrapApp> {
   }
 }
 
-/// تشغيل STT من الخيط الرئيسي (مع استمرارية الحوار)
-void _startSTTInMain() async {
+/// تشغيل STT من الخيط الرئيسي بعد طلب صريح من المستخدم أو استمرار الحوار.
+Future<void> _startSTTInMain() async {
+  // منع بدء محركين بالتزامن من زر الإشعار والزر العائم.
+  if (_sttStarting || _globalSpeech.isListening) {
+    await LoggerService.devWarn('main', 'Ignoring duplicate STT start');
+    return;
+  }
+
+  _sttStarting = true;
   _userCancelled = false;
-  await LoggerService.devInfo('main', 'Starting STT in main isolate');
   try {
-    FlutterOverlayWindow.shareData({'action': 'stt_started'});
+    await LoggerService.devInfo('main', 'Starting STT in main isolate');
 
     if (!VoiceConversationService.hasActiveSession) {
       VoiceConversationService.startSession(source: 'overlay_main');
     }
 
     final listenHandler = (String text, bool isFinal) async {
-      if (isFinal) {
-        await _globalSpeech.stop();
-        final finalText = text.trim();
+      if (!isFinal) return;
 
-        if (_userCancelled) {
-          _userCancelled = false;
-          return;
-        }
+      await _globalSpeech.stop();
+      final finalText = text.trim();
 
-        if (finalText.isEmpty || finalText == '__EMPTY__') {
-          await LoggerService.devInfo(
-              'main', 'Empty result — restarting listen');
-          await Future.delayed(const Duration(milliseconds: 300));
-          _startSTTInMain();
-          return;
-        }
+      if (_userCancelled) {
+        _userCancelled = false;
+        return;
+      }
 
-        await LoggerService.devInfo('main', 'STT result: "$finalText"');
+      // كل نتيجة نهائية تنهي دورة التسجيل الحالية.
+      FlutterOverlayWindow.shareData({
+        'action': 'stt_result',
+        'text': finalText.isEmpty ? '__EMPTY__' : finalText,
+      });
+
+      // لا تعاود الاستماع تلقائياً عند عدم التقاط كلام.
+      if (finalText.isEmpty || finalText == '__EMPTY__') {
+        await LoggerService.devInfo('main', 'Empty STT result; returning to idle');
+        VoiceConversationService.cancelSession();
+        return;
+      }
+
+      await LoggerService.devInfo('main', 'STT result: "$finalText"');
+
+      if (_isCancelCommand(finalText)) {
+        await LoggerService.devInfo('main', 'Cancel command detected');
+        VoiceConversationService.cancelSession();
+        await TtsService.speak(VoicePromptsService.getResponse(
+            VoicePromptsService.rCancelled));
         FlutterOverlayWindow.shareData(
-            {'action': 'stt_result', 'text': finalText});
+            {'action': 'stt_result', 'text': 'cancelled'});
+        return;
+      }
 
-        if (_isCancelCommand(finalText)) {
-          await LoggerService.devInfo('main', 'Cancel command detected');
-          VoiceConversationService.cancelSession();
-          await TtsService.speak(VoicePromptsService.getResponse(
-              VoicePromptsService.rCancelled));
-          FlutterOverlayWindow.shareData(
-              {'action': 'stt_result', 'text': 'cancelled'});
-          return;
+      try {
+        final result =
+            await VoiceConversationService.processText(finalText);
+        await LoggerService.devInfo(
+            'main', 'VoiceConversationResult: ${result.step.name}');
+
+        if (result.ttsMessage != null && result.ttsMessage!.isNotEmpty) {
+          await TtsService.speak(result.ttsMessage!);
         }
 
-        try {
-          final result =
-              await VoiceConversationService.processText(finalText);
-          await LoggerService.devInfo(
-              'main', 'VoiceConversationResult: ${result.step.name}');
-
-          if (result.ttsMessage != null && result.ttsMessage!.isNotEmpty) {
-            await TtsService.speak(result.ttsMessage!);
-          }
-
-          if (result.startListening) {
-            await Future.delayed(const Duration(milliseconds: 500));
-            _startSTTInMain();
-          } else if (result.targetScreen != null) {
-            await _handleVoiceTargetScreen(result);
-          } else {
-            VoiceConversationService.cancelSession();
-          }
-        } catch (e) {
-          await LoggerService.devError('main', 'processText error: $e');
+        if (result.startListening) {
           await Future.delayed(const Duration(milliseconds: 500));
-          _startSTTInMain();
+          await _startSTTInMain();
+        } else if (result.targetScreen != null) {
+          await _handleVoiceTargetScreen(result);
+        } else {
+          VoiceConversationService.cancelSession();
         }
+      } catch (e) {
+        await LoggerService.devError('main', 'processText error: $e');
+        VoiceConversationService.cancelSession();
+        FlutterOverlayWindow.shareData(
+            {'action': 'stt_result', 'text': '__ERROR__'});
       }
     };
 
     await _globalSpeech.listen(
       listenFor: const Duration(minutes: 5),
-      pauseFor: const Duration(milliseconds: 2500),
+      pauseFor: const Duration(seconds: 3),
       onResult: listenHandler,
     );
 
-    // 🆕 إصلاح مشكلة أول تثبيت: إذا لم يبدأ المحرك فعلياً بعد 800 مللي ثانية، نعيد التهيئة والمحاولة
+    // انتظر تأكيد Android أن جلسة التعرف بدأت فعلاً قبل إضاءة الزر.
     await Future.delayed(const Duration(milliseconds: 800));
     if (!_globalSpeech.isListening &&
         VoiceConversationService.hasActiveSession) {
-      await LoggerService.devInfo(
-          'main', 'STT failed to start, resetting and retrying...');
+      await LoggerService.devWarn(
+          'main', 'STT did not start; resetting once and retrying');
       await _globalSpeech.reset();
-      await _globalSpeech.init();
-      await _globalSpeech.listen(
-        listenFor: const Duration(minutes: 5),
-        pauseFor: const Duration(milliseconds: 2500),
-        onResult: listenHandler,
-      );
+      final ready = await _globalSpeech.init();
+      if (ready) {
+        await _globalSpeech.listen(
+          listenFor: const Duration(minutes: 5),
+          pauseFor: const Duration(seconds: 3),
+          onResult: listenHandler,
+        );
+        await Future.delayed(const Duration(milliseconds: 800));
+      }
     }
 
+    if (_globalSpeech.isListening) {
+      FlutterOverlayWindow.shareData({'action': 'stt_started'});
+    } else {
+      VoiceConversationService.cancelSession();
+      FlutterOverlayWindow.shareData(
+          {'action': 'stt_result', 'text': '__ERROR__'});
+      await LoggerService.devError('main', 'STT failed to enter listening state');
+    }
   } catch (e) {
     await LoggerService.devError('main', 'STT listen error: $e');
+    VoiceConversationService.cancelSession();
     FlutterOverlayWindow.shareData({
       'action': 'stt_result',
       'text': '__ERROR__',
     });
+  } finally {
+    _sttStarting = false;
   }
 }
 
@@ -450,8 +475,10 @@ void _stopSTTInMain() async {
   await LoggerService.devInfo('main', 'Stopping STT (temporary pause)');
   try {
     await _globalSpeech.stop();
+    FlutterOverlayWindow.shareData({'action': 'stt_result', 'text': 'stopped'});
   } catch (e) {
     await LoggerService.devError('main', 'STT stop error: $e');
+    FlutterOverlayWindow.shareData({'action': 'stt_result', 'text': '__ERROR__'});
   }
 }
 
