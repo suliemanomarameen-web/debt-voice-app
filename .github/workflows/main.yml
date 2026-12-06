@@ -28,6 +28,9 @@ jobs:
         id: version
         shell: bash
         run: |
+          # Keep Android's internal versionCode monotonic across test and public
+          # builds so users can install a public release over a test APK.
+          VERSION_CODE=$((100000 + GITHUB_RUN_NUMBER))
           if [[ "${GITHUB_REF}" == "refs/heads/main" ]]; then
             git fetch --tags --force
             NEXT_VERSION="$(python3 - <<'PY'
@@ -44,18 +47,19 @@ jobs:
           print(max(numbers, default=0) + 1)
           PY
             )"
-            VERSION="1.0.${NEXT_VERSION}+${NEXT_VERSION}"
+            VERSION_NAME="1.0.${NEXT_VERSION}"
             echo "release_tag=v1.0.${NEXT_VERSION}" >> "$GITHUB_OUTPUT"
             echo "release_name=Release v1.0.${NEXT_VERSION}" >> "$GITHUB_OUTPUT"
           else
-            # Branch builds are verification builds only; they never consume
-            # the next public release number.
-            VERSION="1.0.0+${GITHUB_RUN_NUMBER}"
+            # Experimental builds use their own visible series, starting at 101.
+            VERSION_NAME="1.0.101"
           fi
+          VERSION="${VERSION_NAME}+${VERSION_CODE}"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
           sed -i "s/^version: .*/version: ${VERSION}/" pubspec.yaml
-          echo "Building application version: ${VERSION}"
-
+          echo "Building versionName=${VERSION_NAME}, versionCode=${VERSION_CODE}"
       - name: Restore keystore from secret
         run: |
           mkdir -p ~/.android
