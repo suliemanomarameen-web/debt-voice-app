@@ -1297,6 +1297,7 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
 
     if (result == null) return;
 
+    final rootNavigator = Navigator.of(context, rootNavigator: true);
     var loadingDialogOpen = false;
     try {
       if (!mounted) return;
@@ -1314,16 +1315,20 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
         fontName: result['font'] ?? 'Tajawal',
       );
 
-      if (!mounted) return;
       if (loadingDialogOpen) {
-        Navigator.of(context, rootNavigator: true).pop();
+        if (rootNavigator.mounted && rootNavigator.canPop()) {
+          rootNavigator.pop();
+        }
         loadingDialogOpen = false;
       }
+      if (!mounted) return;
 
       await PdfService.share(file, _customer.name);
     } catch (e) {
-      if (loadingDialogOpen && mounted) {
-        Navigator.of(context, rootNavigator: true).maybePop();
+      if (loadingDialogOpen) {
+        if (rootNavigator.mounted && rootNavigator.canPop()) {
+          rootNavigator.maybePop();
+        }
         loadingDialogOpen = false;
       }
       if (!mounted) return;
