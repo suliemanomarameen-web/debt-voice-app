@@ -176,9 +176,22 @@ class PdfService {
     pipelineOwner.flushCompositingBits();
     pipelineOwner.flushPaint();
 
-    final image = await repaintBoundary.toImage(pixelRatio: 2.5);
-    final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-    return byteData!.buffer.asUint8List();
+    ui.Image? image;
+    try {
+      image = await repaintBoundary.toImage(pixelRatio: 2.5);
+      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+      if (byteData == null) {
+        throw StateError('تعذر تحويل صفحة كشف الحساب إلى صورة PNG');
+      }
+      return Uint8List.fromList(
+        byteData.buffer.asUint8List(
+          byteData.offsetInBytes,
+          byteData.lengthInBytes,
+        ),
+      );
+    } finally {
+      image?.dispose();
+    }
   }
 
   /// بناء الإيصال كـ Widget
