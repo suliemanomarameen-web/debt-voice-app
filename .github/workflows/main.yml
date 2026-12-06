@@ -2,7 +2,7 @@ name: Build APK
 
 on:
   push:
-    branches: [ main, fix/voice-cancel-all-entry-points, fix/flutter-3-29-dart-3-7-apk-build-2026-12-05 ]
+    branches: [ main, fix/voice-cancel-all-entry-points, fix/flutter-3-29-dart-3-7-apk-build-2026-12-05, fix/android-overlay-notification-manifest-2026-12-06 ]
   workflow_dispatch:
 
 permissions:
@@ -24,11 +24,43 @@ jobs:
           flutter-version: '3.29.0'
           channel: 'stable'
 
-      - name: Update version in pubspec.yaml
+      - name: Calculate application version
+        id: version
+        shell: bash
         run: |
-          NEW_VERSION="1.0.${{ github.run_number }}+${{ github.run_number }}"
-          sed -i "s/^version: .*/version: $NEW_VERSION/" pubspec.yaml
-
+          # Keep Android's internal versionCode monotonic across test and public
+          # builds so users can install a public release over a test APK.
+          VERSION_CODE=$((100000 + GITHUB_RUN_NUMBER))
+          if [[ "${GITHUB_REF}" == "refs/heads/main" ]]; then
+            git fetch --tags --force
+            NEXT_VERSION="$(python3 - <<'PY'
+          import re
+          import subprocess
+          tags = subprocess.check_output(
+              ["git", "tag", "--list", "v1.0.*"], text=True
+          ).splitlines()
+          numbers = []
+          for tag in tags:
+              match = re.fullmatch(r"v1\.0\.(\d+)", tag)
+              if match and tag != "v1.0.721":
+                  numbers.append(int(match.group(1)))
+          print(max(numbers, default=0) + 1)
+          PY
+            )"
+            VERSION_NAME="1.0.${NEXT_VERSION}"
+            echo "release_tag=v1.0.${NEXT_VERSION}" >> "$GITHUB_OUTPUT"
+            echo "release_name=Release v1.0.${NEXT_VERSION}" >> "$GITHUB_OUTPUT"
+          else
+            # Experimental builds validate the exact upcoming public version.
+            # They never create a Release or tag; only main publishes v1.0.711.
+            VERSION_NAME="1.0.711"
+          fi
+          VERSION="${VERSION_NAME}+${VERSION_CODE}"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          sed -i "s/^version: .*/version: ${VERSION}/" pubspec.yaml
+          echo "Building versionName=${VERSION_NAME}, versionCode=${VERSION_CODE}"
       - name: Restore keystore from secret
         run: |
           mkdir -p ~/.android
@@ -102,23 +134,37 @@ jobs:
           KOTEOF
 
           cat > android/app/src/main/AndroidManifest.xml << 'EOF'
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-              <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+              xmlns:tools="http://schemas.android.com/tools">
               <uses-permission android:name="android.permission.INTERNET"/>
+              <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+              <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+              <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
               <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+              <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+              <uses-permission android:name="android.permission.VIBRATE"/>
+              <uses-permission android:name="android.permission.WAKE_LOCK"/>
               <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
               <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
-              <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
-              <uses-permission android:name="android.permission.WAKE_LOCK"/>
-              <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
               <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
+              <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
+              <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
+              <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+              <uses-permission android:name="android.permission.CAMERA"/>
+              <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>
+              <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>
+              <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28"/>
               <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
               <uses-permission android:name="android.permission.USE_FINGERPRINT"/>
               <uses-permission android:name="android.permission.GET_ACCOUNTS"/>
               <application
                   android:label="دفتر الديون"
                   android:name="${applicationName}"
-                  android:icon="@mipmap/ic_launcher">
+                  android:icon="@mipmap/ic_launcher"
+                  android:enableOnBackInvokedCallback="true"
+                  tools:targetApi="34">
                   <activity
                       android:name=".MainActivity"
                       android:exported="true"
@@ -127,9 +173,8 @@ jobs:
                       android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
                       android:hardwareAccelerated="true"
                       android:windowSoftInputMode="adjustResize">
-                      <meta-data
-                          android:name="io.flutter.embedding.android.NormalTheme"
-                          android:resource="@style/NormalTheme" />
+                      <meta-data android:name="io.flutter.embedding.android.NormalTheme"
+                          android:resource="@style/NormalTheme"/>
                       <intent-filter>
                           <action android:name="android.intent.action.MAIN"/>
                           <category android:name="android.intent.category.LAUNCHER"/>
@@ -138,15 +183,45 @@ jobs:
                   <service
                       android:name="flutter.overlay.window.flutter_overlay_window.OverlayService"
                       android:exported="false"
-                      android:foregroundServiceType="microphone"/>
-                  <meta-data
-                      android:name="flutterEmbedding"
-                      android:value="2"/>
+                      android:foregroundServiceType="specialUse"
+                      tools:ignore="ForegroundServicePermission">
+                      <property
+                          android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                          android:value="Screen overlay for voice input"/>
+                  </service>
+                  <service
+                      android:name="androidx.work.impl.foreground.SystemForegroundService"
+                      android:foregroundServiceType="dataSync"
+                      tools:node="merge"/>
+                  <receiver
+                      android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver"
+                      android:exported="false"/>
+                  <receiver
+                      android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver"
+                      android:exported="false">
+                      <intent-filter>
+                          <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                          <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+                          <action android:name="android.intent.action.QUICKBOOT_POWERON"/>
+                          <action android:name="com.htc.intent.action.QUICKBOOT_POWERON"/>
+                      </intent-filter>
+                  </receiver>
+                  <meta-data android:name="flutterEmbedding" android:value="2"/>
               </application>
               <queries>
+                  <package android:name="com.whatsapp"/>
+                  <package android:name="com.whatsapp.w4b"/>
                   <intent>
                       <action android:name="android.intent.action.PROCESS_TEXT"/>
                       <data android:mimeType="text/plain"/>
+                  </intent>
+                  <intent>
+                      <action android:name="android.intent.action.VIEW"/>
+                      <data android:scheme="https"/>
+                  </intent>
+                  <intent>
+                      <action android:name="android.intent.action.VIEW"/>
+                      <data android:scheme="http"/>
                   </intent>
               </queries>
           </manifest>
@@ -371,6 +446,16 @@ jobs:
             echo "❌ APK not found at $APK_PATH"
           fi
 
+      - name: Upload experimental APK
+        if: github.ref != 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: debt-voice-app-1.0.711-test
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
       # ═══════════════════════════════════════════════════════════
       # 🆕 تم حذف خطوة Upload Artifact لأنها تسبب خطأ المساحة
       # سنستخدم Create Release فقط (لا يُحسب ضد مساحة 500 MB)
@@ -380,8 +465,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: build/app/outputs/flutter-apk/app-release.apk
-          tag_name: v1.0.${{ github.run_number }}
-          name: Release v1.0.${{ github.run_number }}
+          tag_name: ${{ steps.version.outputs.release_tag }}
+          name: ${{ steps.version.outputs.release_name }}
           token: ${{ secrets.GITHUB_TOKEN }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
