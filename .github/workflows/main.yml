@@ -470,3 +470,5 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+# STT regression validation checkpoint: exercise the current voice-fix branch.
