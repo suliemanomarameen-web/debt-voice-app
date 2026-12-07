@@ -371,6 +371,7 @@ class _AdvancedSettingsScreenState extends State<AdvancedSettingsScreen> {
       AppSettings.compactMode: 'وضع مضغوط',
       AppSettings.developerModeEnabled: 'تفعيل وضع المطور',
       AppSettings.developerModeVerbose: 'سجل مفصّل (Verbose)',
+      AppSettings.crashDiagnosticsEnabled: 'تسجيل الأعطال غير المعالجة',
     };
     return map[key] ?? key;
   }
@@ -478,6 +479,7 @@ class _AdvancedSettingsScreenState extends State<AdvancedSettingsScreen> {
       AppSettings.developerModeEnabled:
           'مفعّل: الأخطاء والتحذيرات الحرجة تُسجَّل في سجل الأحداث',
       AppSettings.developerModeVerbose:
+      AppSettings.crashDiagnosticsEnabled: 'يحفظ نوع الخطأ ومكان حدوثه في سجل المطور على هذا الجهاز.',
           'مفعّل: كل خطوة تُسجَّل (أبطأ، للتشخيص العميق)',
     };
     return map[key] ?? '';
@@ -929,6 +931,7 @@ class _AdvancedSettingsScreenState extends State<AdvancedSettingsScreen> {
                 keys: const [
                   AppSettings.developerModeEnabled,
                   AppSettings.developerModeVerbose,
+                  AppSettings.crashDiagnosticsEnabled,
                 ],
                 children: [
                   Padding(
@@ -957,6 +960,7 @@ class _AdvancedSettingsScreenState extends State<AdvancedSettingsScreen> {
                   ),
                   _buildBoolTile(AppSettings.developerModeEnabled),
                   _buildBoolTile(AppSettings.developerModeVerbose),
+                  _buildBoolTile(AppSettings.crashDiagnosticsEnabled),
                   const Divider(height: 1),
                   ListTile(
                     leading: const Icon(Icons.code, color: Colors.purple),
