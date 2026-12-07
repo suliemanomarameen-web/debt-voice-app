@@ -139,9 +139,23 @@ class PdfService {
     final file = File(
       '${dir.path}/statement_${safeName}_${DateTime.now().millisecondsSinceEpoch}.pdf',
     );
+    await LoggerService.devInfo(
+      'statement-pdf',
+      'serializing PDF document',
+      metadata: {'pages': pages.length},
+    );
     final pdfBytes = await doc.save();
+    await LoggerService.devInfo(
+      'statement-pdf',
+      'PDF document serialized',
+      metadata: {'bytes': pdfBytes.length},
+    );
     await file.writeAsBytes(pdfBytes, flush: true);
-    await LoggerService.devInfo('statement-pdf', 'file saved', metadata: {'bytes': pdfBytes.length});
+    await LoggerService.devInfo(
+      'statement-pdf',
+      'PDF file saved',
+      metadata: {'bytes': pdfBytes.length},
+    );
 
     return file;
   }
