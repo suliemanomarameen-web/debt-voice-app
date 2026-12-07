@@ -1298,14 +1298,15 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
     if (result == null) return;
 
     final rootNavigator = Navigator.of(context, rootNavigator: true);
+    final loadingRoute = DialogRoute<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const Center(child: CircularProgressIndicator()),
+    );
     var loadingDialogOpen = false;
     try {
       if (!mounted) return;
-      showDialog<void>(
-        context: context,
-        barrierDismissible: false,
-        builder: (_) => const Center(child: CircularProgressIndicator()),
-      );
+      rootNavigator.push<void>(loadingRoute);
       loadingDialogOpen = true;
 
       final file = await PdfService.generateStatement(
@@ -1316,8 +1317,8 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
       );
 
       if (loadingDialogOpen) {
-        if (rootNavigator.mounted && rootNavigator.canPop()) {
-          rootNavigator.pop();
+        if (rootNavigator.mounted && loadingRoute.isActive) {
+          rootNavigator.removeRoute(loadingRoute);
         }
         loadingDialogOpen = false;
       }
@@ -1326,8 +1327,8 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
       await PdfService.share(file, _customer.name);
     } catch (e) {
       if (loadingDialogOpen) {
-        if (rootNavigator.mounted && rootNavigator.canPop()) {
-          rootNavigator.maybePop();
+        if (rootNavigator.mounted && loadingRoute.isActive) {
+          rootNavigator.removeRoute(loadingRoute);
         }
         loadingDialogOpen = false;
       }
