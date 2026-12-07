@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/customer.dart';
 import '../models/transaction.dart';
 import '../db/database_helper.dart';
+import 'logger_service.dart';
 
 class PdfService {
   static const int _transactionsPerPage = 20;
@@ -22,8 +23,10 @@ class PdfService {
     DateTime? toDate,
     String fontName = 'Tajawal',
   }) async {
+    await LoggerService.devInfo('statement-pdf', 'generation started');
     final db = DatabaseHelper.instance;
     final allTx = await db.customerTransactions(customer.id!);
+    await LoggerService.devInfo('statement-pdf', 'transactions loaded', metadata: {'count': allTx.length});
 
     // ===== إعدادات عرض =====
     final prefs = await SharedPreferences.getInstance();
@@ -85,9 +88,11 @@ class PdfService {
     }
 
     // ===== 4. إنشاء PDF =====
+    await LoggerService.devInfo('statement-pdf', 'page plan created', metadata: {'pages': pages.length});
     final doc = pw.Document();
 
     for (int pageIndex = 0; pageIndex < pages.length; pageIndex++) {
+      await LoggerService.devInfo('statement-pdf', 'rendering page', metadata: {'page': pageIndex + 1, 'total': pages.length});
       final pageTx = pages[pageIndex];
       final isFirstPage = pageIndex == 0;
       final isLastPage = pageIndex == pages.length - 1;
@@ -109,6 +114,7 @@ class PdfService {
       );
 
       final imageBytes = await _widgetToImage(widget);
+      await LoggerService.devInfo('statement-pdf', 'page rendered', metadata: {'page': pageIndex + 1, 'bytes': imageBytes.length});
       final image = pw.MemoryImage(imageBytes);
 
       doc.addPage(
@@ -133,7 +139,9 @@ class PdfService {
     final file = File(
       '${dir.path}/statement_${safeName}_${DateTime.now().millisecondsSinceEpoch}.pdf',
     );
-    await file.writeAsBytes(await doc.save());
+    final pdfBytes = await doc.save();
+    await file.writeAsBytes(pdfBytes, flush: true);
+    await LoggerService.devInfo('statement-pdf', 'file saved', metadata: {'bytes': pdfBytes.length});
 
     return file;
   }
@@ -176,9 +184,23 @@ class PdfService {
     pipelineOwner.flushCompositingBits();
     pipelineOwner.flushPaint();
 
-    final image = await repaintBoundary.toImage(pixelRatio: 2.5);
-    final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-    return byteData!.buffer.asUint8List();
+    ui.Image? image;
+    try {
+      image = await repaintBoundary.toImage(pixelRatio: 2.5);
+      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+      if (byteData == null) {
+        throw StateError('تعذر تحويل صفحة كشف الحساب إلى صورة PNG');
+      }
+      return Uint8List.fromList(
+        byteData.buffer.asUint8List(
+          byteData.offsetInBytes,
+          byteData.lengthInBytes,
+        ),
+      );
+    } finally {
+      // تحرير الصورة الأصلية فور استخراج بيانات PNG لتقليل استهلاك ذاكرة Android.
+      image?.dispose();
+    }
   }
 
   /// بناء الإيصال كـ Widget
@@ -676,6 +698,7 @@ class PdfService {
   }
 
   static Future<void> share(File file, String customerName) async {
+    await LoggerService.devInfo('statement-pdf', 'share chooser opening', metadata: {'file_exists': await file.exists(), 'file_bytes': await file.length()});
     await Share.shareXFiles(
       [XFile(file.path, mimeType: 'application/pdf')],
       text: 'كشف حساب $customerName',
