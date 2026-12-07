@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
@@ -61,13 +62,38 @@ class _LogsScreenState extends State<LogsScreen>
         ..writeln('Generated: ${DateTime.now().toIso8601String()}')
         ..writeln('Records: ${relevant.length}')
         ..writeln('---');
+      const safeMetadataKeys = {
+        'tag',
+        'source',
+        'stack',
+        'captured_at',
+        'page',
+        'total',
+        'bytes',
+        'count',
+        'pages',
+        'action',
+        'file_exists',
+        'file_bytes',
+      };
       for (final event in relevant.reversed) {
+        final safeMetadata = <String, dynamic>{};
+        try {
+          final decoded = jsonDecode(event.metadata ?? '');
+          if (decoded is Map<String, dynamic>) {
+            for (final entry in decoded.entries) {
+              if (safeMetadataKeys.contains(entry.key)) {
+                safeMetadata[entry.key] = entry.value;
+              }
+            }
+          }
+        } catch (_) {}
         report
           ..writeln('Time: ${event.createdAt}')
           ..writeln('Level: ${event.level.name}')
           ..writeln('Event: ${event.action}')
-          ..writeln('Details: ${event.description}')
-          ..writeln('Metadata: ${event.metadata ?? ''}')
+          ..writeln('Details: ${event.description.startsWith('نوع الخطأ:') ? event.description : 'مرحلة تشخيص مسجلة'}')
+          ..writeln('Metadata: ${jsonEncode(safeMetadata)}')
           ..writeln('---');
       }
 
