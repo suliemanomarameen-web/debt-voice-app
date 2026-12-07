@@ -444,41 +444,52 @@ class _VoiceScreenState extends State<VoiceScreen> {
       return;
     }
 
-    var loadingDialogOpen = false;
+    NavigatorState? loadingNavigator;
+    DialogRoute<void>? loadingRoute;
     try {
       if (!mounted) return;
-      showDialog<void>(
+      loadingNavigator = Navigator.of(context, rootNavigator: true);
+      loadingRoute = DialogRoute<void>(
         context: context,
         barrierDismissible: false,
         builder: (_) => const Center(child: CircularProgressIndicator()),
       );
-      loadingDialogOpen = true;
+      loadingNavigator.push<void>(loadingRoute);
 
-      await LoggerService.devInfo('statement-export', 'voice export started', metadata: {'action': print ? 'print' : 'send'});
+      await LoggerService.devInfo(
+        'statement-export',
+        'voice screen export started',
+        metadata: {'action': print ? 'print' : 'send'},
+      );
       final file = await PdfService.generateStatement(customer);
-      await LoggerService.devInfo('statement-export', 'voice PDF ready', metadata: {'action': print ? 'print' : 'send', 'bytes': await file.length()});
+      await LoggerService.devInfo(
+        'statement-export',
+        'voice screen PDF ready',
+        metadata: {'action': print ? 'print' : 'send', 'bytes': await file.length()},
+      );
 
-      if (!mounted) return;
-      Navigator.of(context, rootNavigator: true).pop();
-      loadingDialogOpen = false;
+      if (loadingNavigator.mounted && loadingRoute.isActive) {
+        loadingNavigator.removeRoute(loadingRoute);
+      }
+      loadingRoute = null;
 
       if (print) {
-        await LoggerService.devInfo('statement-export', 'voice print preview opening');
+        await LoggerService.devInfo('statement-export', 'voice screen print preview opening');
         await Printing.layoutPdf(
           name: 'كشف حساب ${customer.name}',
           onLayout: (_) => file.readAsBytes(),
         );
       } else {
-        await LoggerService.devInfo('statement-export', 'voice share chooser opening');
+        await LoggerService.devInfo('statement-export', 'voice screen share chooser opening');
         await PdfService.share(file, customer.name);
       }
     } catch (e, stack) {
-      await LoggerService.devError('statement-export', 'voice ${print ? 'print' : 'send'} failed (${e.runtimeType})', metadata: {'stack': stack.toString()});
+      await LoggerService.devError(
+        'statement-export',
+        'voice screen ${print ? 'print' : 'send'} failed (${e.runtimeType})',
+        metadata: {'stack': stack.toString()},
+      );
       if (mounted) {
-        // أغلق مؤشر الانتظار فقط إن كان ما زال معروضاً.
-        if (loadingDialogOpen) {
-          Navigator.of(context, rootNavigator: true).maybePop();
-        }
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(print
@@ -488,6 +499,15 @@ class _VoiceScreenState extends State<VoiceScreen> {
             duration: const Duration(seconds: 5),
           ),
         );
+      }
+    } finally {
+      final route = loadingRoute;
+      final navigator = loadingNavigator;
+      if (route != null &&
+          navigator != null &&
+          navigator.mounted &&
+          route.isActive) {
+        navigator.removeRoute(route);
       }
     }
   }
