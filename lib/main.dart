@@ -135,6 +135,7 @@ class _BootstrapAppState extends State<BootstrapApp> {
 
     try {
       await DatabaseHelper.instance.database;
+      await CrashDiagnosticsService.collectPreviousNativeCrash();
 
       if (SettingsService.getBool('auto_cleanup_deleted',
           defaultValue: true)) {
