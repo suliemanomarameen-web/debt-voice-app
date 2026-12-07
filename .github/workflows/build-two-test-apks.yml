@@ -62,7 +62,7 @@ jobs:
 
           gradle = Path('android/app/build.gradle')
           text = gradle.read_text(encoding='utf-8')
-          android_block = re.search(r'android\\s*\\{', text)
+          android_block = re.search(r'android\s*\{', text)
           if not android_block:
               raise SystemExit('android { } block was not found in generated Gradle file')
 
@@ -82,7 +82,7 @@ jobs:
               }
           '''
           text = text[:android_block.end()] + flavors + text[android_block.end():]
-          text = re.sub(r'minSdk\\s*=\\s*flutter\\.minSdkVersion', 'minSdk = 23', text)
+          text = re.sub(r'minSdk\s*=\s*flutter\.minSdkVersion', 'minSdk = 23', text)
           gradle.write_text(text, encoding='utf-8')
 
           variants = {
