@@ -609,25 +609,27 @@ Future<void> _exportVoiceStatement(
     return;
   }
 
-  var loadingDialogOpen = false;
+  NavigatorState? loadingNavigator;
+  DialogRoute<void>? loadingRoute;
   try {
     final dialogContext = navigatorKey.currentContext;
-    if (dialogContext == null) return;
+    if (dialogContext == null || !dialogContext.mounted) return;
 
-    showDialog<void>(
+    loadingNavigator = Navigator.of(dialogContext, rootNavigator: true);
+    loadingRoute = DialogRoute<void>(
       context: dialogContext,
       barrierDismissible: false,
       builder: (_) => const Center(child: CircularProgressIndicator()),
     );
-    loadingDialogOpen = true;
+    loadingNavigator.push<void>(loadingRoute);
 
     final file = await PdfService.generateStatement(customer);
 
-    final navigator = navigatorKey.currentState;
-    if (loadingDialogOpen && navigator != null && navigator.canPop()) {
-      navigator.pop();
-      loadingDialogOpen = false;
+    // أغلق نافذة الانتظار نفسها فقط، ولا تلمس أي نافذة أخرى في المكدس.
+    if (loadingNavigator.mounted && loadingRoute.isActive) {
+      loadingNavigator.removeRoute(loadingRoute);
     }
+    loadingRoute = null;
 
     if (print) {
       await Printing.layoutPdf(
@@ -655,9 +657,11 @@ Future<void> _exportVoiceStatement(
       );
     }
   } finally {
-    if (loadingDialogOpen) {
-      final navigator = navigatorKey.currentState;
-      if (navigator != null && navigator.canPop()) navigator.pop();
+    final route = loadingRoute;
+    final navigator = loadingNavigator;
+    if (route != null && navigator != null &&
+        navigator.mounted && route.isActive) {
+      navigator.removeRoute(route);
     }
   }
 }
