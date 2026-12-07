@@ -29,10 +29,14 @@ jobs:
           cache: true
 
       - name: Set isolated test version
-        run: sed -i 's/^version: .*/version: 1.0.101+101/' pubspec.yaml
+        run: |
+          sed -i 's/^version: .*/version: 1.0.101+101/' pubspec.yaml
 
       - name: Install dependencies
         run: flutter pub get
+
+      - name: Analyze Dart code
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
 
       - name: Run Flutter tests
         run: flutter test
