@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter/services.dart';
 
 import '../config/app_settings.dart';
 import '../db/database_helper.dart';
@@ -12,6 +13,9 @@ import '../models/log_event.dart';
 /// Captures uncaught Flutter/UI-isolate errors without recording customer data.
 class CrashDiagnosticsService {
   CrashDiagnosticsService._();
+
+  static const MethodChannel _nativeChannel =
+      MethodChannel('ye.sulieman.debtbook/crash_diagnostics');
 
   static bool _installed = false;
 
@@ -38,6 +42,40 @@ class CrashDiagnosticsService {
       ));
       return previousPlatformHandler?.call(error, stack) ?? false;
     };
+  }
+
+  /// Imports a previously saved uncaught Android/Java exception from the test MainActivity.
+  /// The native file is cleared only after the database insert succeeds.
+  static Future<void> collectPreviousNativeCrash() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (!(prefs.getBool(AppSettings.crashDiagnosticsEnabled) ?? false)) {
+        return;
+      }
+
+      final report = await _nativeChannel.invokeMethod<String>('readLastCrash');
+      if (report == null || report.trim().isEmpty) return;
+
+      final database = await DatabaseHelper.instance.database;
+      final event = LogEvent(
+        action: 'تعطل سابق في Android',
+        description: 'تم التقاط استثناء Android غير معالج.',
+        level: LogLevel.error,
+        category: LogCategory.developer,
+        metadata: LogEvent.encodeMetadata({
+          'source': 'android',
+          'stack': report,
+          'captured_at': DateTime.now().toIso8601String(),
+        }),
+        isAcknowledged: false,
+        needsAck: false,
+        createdAt: DateTime.now().toIso8601String(),
+      );
+      await database.insert('log_events', event.toMap());
+      await _nativeChannel.invokeMethod<bool>('clearLastCrash');
+    } catch (error) {
+      debugPrint('Could not import previous Android crash: ${error.runtimeType}');
+    }
   }
 
   static Future<void> _record({
