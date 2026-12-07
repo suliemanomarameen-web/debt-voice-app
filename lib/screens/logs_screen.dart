@@ -89,11 +89,14 @@ class _LogsScreenState extends State<LogsScreen>
             }
           }
         } catch (_) {}
+        final details = event.description.startsWith('نوع الخطأ:')
+            ? event.description
+            : 'مرحلة تشخيص مسجلة';
         report
           ..writeln('Time: ${event.createdAt}')
           ..writeln('Level: ${event.level.name}')
           ..writeln('Event: ${event.action}')
-          ..writeln('Details: ${event.description.startsWith('نوع الخطأ:') ? event.description : 'مرحلة تشخيص مسجلة'}')
+          ..writeln('Details: $details')
           ..writeln('Metadata: ${jsonEncode(safeMetadata)}')
           ..writeln('---');
       }
