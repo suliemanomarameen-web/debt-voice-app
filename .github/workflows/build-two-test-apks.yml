@@ -330,12 +330,6 @@ jobs:
           test -s build/app/outputs/flutter-apk/app-accountanttwo-debug.apk
           ls -lh build/app/outputs/flutter-apk/app-accountantone-debug.apk build/app/outputs/flutter-apk/app-accountanttwo-debug.apk
 
-      - name: Verify APK outputs
-        run: |
-          test -s build/app/outputs/flutter-apk/app-accountantone-debug.apk
-          test -s build/app/outputs/flutter-apk/app-accountanttwo-debug.apk
-          ls -lh build/app/outputs/flutter-apk/app-accountantone-debug.apk build/app/outputs/flutter-apk/app-accountanttwo-debug.apk
-
       - name: Upload accountant one APK
         uses: actions/upload-artifact@v4
         with:
