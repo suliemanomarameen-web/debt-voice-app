@@ -54,9 +54,68 @@ jobs:
           cat > android/app/src/main/kotlin/ye/sulieman/debtbook/MainActivity.kt <<'KOTEOF'
           package ye.sulieman.debtbook
 
+          import android.os.Bundle
           import io.flutter.embedding.android.FlutterFragmentActivity
+          import io.flutter.embedding.engine.FlutterEngine
+          import io.flutter.plugin.common.MethodChannel
+          import java.io.File
 
-          class MainActivity : FlutterFragmentActivity()
+          class MainActivity : FlutterFragmentActivity() {
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  if (!handlerInstalled) {
+                      val previous = Thread.getDefaultUncaughtExceptionHandler()
+                      Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+                          try {
+                              File(filesDir, CRASH_FILE).writeText(formatCrash(error))
+                          } catch (_: Throwable) {
+                          }
+                          previous?.uncaughtException(thread, error)
+                      }
+                      handlerInstalled = true
+                  }
+              }
+
+              override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+                  super.configureFlutterEngine(flutterEngine)
+                  MethodChannel(
+                      flutterEngine.dartExecutor.binaryMessenger,
+                      CHANNEL
+                  ).setMethodCallHandler { call, result ->
+                      val file = File(filesDir, CRASH_FILE)
+                      when (call.method) {
+                          "readLastCrash" -> result.success(if (file.exists()) file.readText() else null)
+                          "clearLastCrash" -> result.success(!file.exists() || file.delete())
+                          else -> result.notImplemented()
+                      }
+                  }
+              }
+
+              private fun formatCrash(error: Throwable): String {
+                  val output = StringBuilder()
+                  var current: Throwable? = error
+                  var depth = 0
+                  while (current != null && depth < 4) {
+                      output.append("type: ").append(current.javaClass.name).append('\\n')
+                      current.stackTrace.take(50).forEach { frame ->
+                          output.append("at ")
+                              .append(frame.className).append('.')
+                              .append(frame.methodName).append('(')
+                              .append(frame.fileName ?: "Unknown").append(':')
+                              .append(frame.lineNumber).append(")\\n")
+                      }
+                      current = current.cause
+                      depth++
+                  }
+                  return output.toString()
+              }
+
+              companion object {
+                  private const val CHANNEL = "ye.sulieman.debtbook/crash_diagnostics"
+                  private const val CRASH_FILE = "last_uncaught_android_exception.txt"
+                  private var handlerInstalled = false
+              }
+          }
           KOTEOF
 
           git show "${GITHUB_SHA}:android/app/src/main/AndroidManifest.xml" > android/app/src/main/AndroidManifest.xml
