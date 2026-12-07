@@ -1,6 +1,8 @@
 name: Flutter Tests
 
 on:
+  push:
+    branches: [ fix/statement-export-crash-2026-12-07 ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:

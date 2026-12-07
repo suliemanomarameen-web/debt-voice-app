@@ -2,7 +2,7 @@ name: Build APK
 
 on:
   push:
-    branches: [ main, fix/voice-cancel-all-entry-points, fix/flutter-3-29-dart-3-7-apk-build-2026-12-05, fix/android-overlay-notification-manifest-2026-12-06 ]
+    branches: [ main, fix/voice-cancel-all-entry-points, fix/flutter-3-29-dart-3-7-apk-build-2026-12-05, fix/android-overlay-notification-manifest-2026-12-06, fix/statement-export-crash-2026-12-07 ]
   workflow_dispatch:
 
 permissions:
