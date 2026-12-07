@@ -171,9 +171,19 @@ jobs:
                   }
               }
 
+              signingConfigs {
+                  test {
+                      storeFile file("test-signing.jks")
+                      storePassword System.getenv("TEST_KEYSTORE_PASSWORD")
+                      keyAlias System.getenv("TEST_KEY_ALIAS")
+                      keyPassword System.getenv("TEST_KEY_PASSWORD")
+                  }
+              }
+
               buildTypes {
                   debug {
                       applicationIdSuffix ".debug"
+                      signingConfig signingConfigs.test
                   }
                   release {
                   }
@@ -318,10 +328,26 @@ jobs:
           </vector>''', encoding='utf-8')
           PY
 
+      - name: Prepare stable test signing key
+        env:
+          TEST_KEYSTORE_BASE64: ${{ secrets.TEST_KEYSTORE_BASE64 }}
+        run: |
+          test -n "$TEST_KEYSTORE_BASE64" || { echo "Missing TEST_KEYSTORE_BASE64 repository secret"; exit 1; }
+          printf '%s' "$TEST_KEYSTORE_BASE64" | base64 --decode > android/app/test-signing.jks
+          test -s android/app/test-signing.jks
+
       - name: Build accountant one test APK
+        env:
+          TEST_KEYSTORE_PASSWORD: ${{ secrets.TEST_KEYSTORE_PASSWORD }}
+          TEST_KEY_ALIAS: ${{ secrets.TEST_KEY_ALIAS }}
+          TEST_KEY_PASSWORD: ${{ secrets.TEST_KEY_PASSWORD }}
         run: flutter build apk --debug --flavor accountantOne --build-name 1.0.101 --build-number 101
 
       - name: Build accountant two test APK
+        env:
+          TEST_KEYSTORE_PASSWORD: ${{ secrets.TEST_KEYSTORE_PASSWORD }}
+          TEST_KEY_ALIAS: ${{ secrets.TEST_KEY_ALIAS }}
+          TEST_KEY_PASSWORD: ${{ secrets.TEST_KEY_PASSWORD }}
         run: flutter build apk --debug --flavor accountantTwo --build-name 1.0.101 --build-number 101
 
       - name: Verify APK outputs
