@@ -191,6 +191,9 @@ class AppSettings {
   /// عند التفعيل: كل خطوة في الميزات الحرجة تُسجَّل (Verbose)
   static const String developerModeVerbose = 'developer_mode_verbose';
 
+  /// تسجيل الأخطاء غير المعالجة محلياً للمساعدة في التشخيص.
+  static const String crashDiagnosticsEnabled = 'crash_diagnostics_enabled';
+
   // ═══════════════════════════════════════════════════════════
   // 📋 القيم الافتراضية
   // ═══════════════════════════════════════════════════════════
@@ -315,6 +318,7 @@ class AppSettings {
     // 🔧 المطور
     developerModeEnabled: false,
     developerModeVerbose: false,
+    crashDiagnosticsEnabled: false,
   };
 
   // ═══════════════════════════════════════════════════════════
@@ -433,6 +437,7 @@ class AppSettings {
     // 🔧 المطور
     developerModeEnabled,
     developerModeVerbose,
+    crashDiagnosticsEnabled,
   };
 
   static bool isShared(String key) => sharedSettings.contains(key);
