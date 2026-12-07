@@ -454,21 +454,26 @@ class _VoiceScreenState extends State<VoiceScreen> {
       );
       loadingDialogOpen = true;
 
+      await LoggerService.devInfo('statement-export', 'voice export started', metadata: {'action': print ? 'print' : 'send'});
       final file = await PdfService.generateStatement(customer);
+      await LoggerService.devInfo('statement-export', 'voice PDF ready', metadata: {'action': print ? 'print' : 'send', 'bytes': await file.length()});
 
       if (!mounted) return;
       Navigator.of(context, rootNavigator: true).pop();
       loadingDialogOpen = false;
 
       if (print) {
+        await LoggerService.devInfo('statement-export', 'voice print preview opening');
         await Printing.layoutPdf(
           name: 'كشف حساب ${customer.name}',
           onLayout: (_) => file.readAsBytes(),
         );
       } else {
+        await LoggerService.devInfo('statement-export', 'voice share chooser opening');
         await PdfService.share(file, customer.name);
       }
-    } catch (e) {
+    } catch (e, stack) {
+      await LoggerService.devError('statement-export', 'voice ${print ? 'print' : 'send'} failed (${e.runtimeType})', metadata: {'stack': stack.toString()});
       if (mounted) {
         // أغلق مؤشر الانتظار فقط إن كان ما زال معروضاً.
         if (loadingDialogOpen) {
