@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/services.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 import '../config/app_settings.dart';
 import '../db/database_helper.dart';
@@ -56,6 +58,7 @@ class CrashDiagnosticsService {
       final report = await _nativeChannel.invokeMethod<String>('readLastCrash');
       if (report == null || report.trim().isEmpty) return;
 
+      final packageInfo = await PackageInfo.fromPlatform();
       final database = await DatabaseHelper.instance.database;
       final event = LogEvent(
         action: 'تعطل سابق في Android',
@@ -66,6 +69,9 @@ class CrashDiagnosticsService {
           'source': 'android',
           'stack': report,
           'captured_at': DateTime.now().toIso8601String(),
+          'app_version': '${packageInfo.version}+${packageInfo.buildNumber}',
+          'platform': Platform.operatingSystem,
+          'os_version': Platform.operatingSystemVersion,
         }),
         isAcknowledged: false,
         needsAck: false,
@@ -90,6 +96,7 @@ class CrashDiagnosticsService {
       }
 
       final stackText = stack?.toString().split('\n').take(35).join('\n') ?? '';
+      final packageInfo = await PackageInfo.fromPlatform();
       final db = DatabaseHelper.instance;
       final event = LogEvent(
         action: 'تعطل أو خطأ غير معالج ($source)',
@@ -100,6 +107,9 @@ class CrashDiagnosticsService {
           'source': source,
           'stack': stackText,
           'captured_at': DateTime.now().toIso8601String(),
+          'app_version': '${packageInfo.version}+${packageInfo.buildNumber}',
+          'platform': Platform.operatingSystem,
+          'os_version': Platform.operatingSystemVersion,
         }),
         isAcknowledged: false,
         needsAck: false,
