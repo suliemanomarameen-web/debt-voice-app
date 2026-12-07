@@ -46,7 +46,8 @@ class _LogsScreenState extends State<LogsScreen>
       final relevant = events.where((event) {
         return event.action.contains('statement-export') ||
             event.action.contains('statement-pdf') ||
-            event.action.contains('تعطل أو خطأ غير معالج');
+            event.action.contains('تعطل أو خطأ غير معالج') ||
+            event.action.contains('تعطل سابق في Android');
       }).toList();
 
       if (relevant.isEmpty) {
