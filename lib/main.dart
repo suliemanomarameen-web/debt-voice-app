@@ -625,7 +625,9 @@ Future<void> _exportVoiceStatement(
     );
     loadingNavigator.push<void>(loadingRoute);
 
+    await LoggerService.devInfo('statement-export', 'overlay voice export started', metadata: {'action': print ? 'print' : 'send'});
     final file = await PdfService.generateStatement(customer);
+    await LoggerService.devInfo('statement-export', 'overlay voice PDF ready', metadata: {'bytes': await file.length()});
 
     // أغلق نافذة الانتظار نفسها فقط، ولا تلمس أي نافذة أخرى في المكدس.
     if (loadingNavigator.mounted && loadingRoute.isActive) {
@@ -634,17 +636,20 @@ Future<void> _exportVoiceStatement(
     loadingRoute = null;
 
     if (print) {
+      await LoggerService.devInfo('statement-export', 'overlay print preview opening');
       await Printing.layoutPdf(
         name: 'كشف حساب ${customer.name}',
         onLayout: (_) => file.readAsBytes(),
       );
     } else {
+      await LoggerService.devInfo('statement-export', 'overlay share chooser opening');
       await PdfService.share(file, customer.name);
     }
   } catch (e, stack) {
     await LoggerService.devError(
       'statement-export',
-      '${print ? 'print' : 'send'} failed for customer ${customer.id}: $e\n$stack',
+      'overlay ${print ? 'print' : 'send'} failed (${e.runtimeType})',
+      metadata: {'stack': stack.toString()},
     );
     final current = navigatorKey.currentContext;
     if (current != null) {
