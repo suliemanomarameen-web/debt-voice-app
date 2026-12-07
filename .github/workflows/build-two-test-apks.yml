@@ -2,7 +2,7 @@ name: Build Two Isolated Test APKs
 
 on:
   push:
-    branches: [feature/dual-test-apps-crash-diagnostics-2026-12-08]
+    branches: [feature/isolated-test-apks-statement-diagnostics-2026-12-08]
   workflow_dispatch:
 
 permissions:
