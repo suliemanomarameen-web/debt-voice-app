@@ -27,8 +27,7 @@ jobs:
           cache: true
 
       - name: Set isolated test version
-        run: |
-          sed -i 's/^version: .*/version: 1.0.101+101/' pubspec.yaml
+        run: sed -i 's/^version: .*/version: 1.0.101+101/' pubspec.yaml
 
       - name: Install dependencies
         run: flutter pub get
@@ -41,6 +40,10 @@ jobs:
           rm -rf android
           flutter create --platforms=android --org ye.sulieman --project-name debtbook .
 
+          # Flutter 3.29 creates Kotlin DSL by default; use the same
+          # Groovy/AGP setup as the repository's validated Android workflow.
+          rm -f android/app/build.gradle.kts android/settings.gradle.kts
+
           mkdir -p android/app/src/main/kotlin/ye/sulieman/debtbook
           cat > android/app/src/main/kotlin/ye/sulieman/debtbook/MainActivity.kt <<'KOTEOF'
           package ye.sulieman.debtbook
@@ -50,23 +53,41 @@ jobs:
           class MainActivity : FlutterFragmentActivity()
           KOTEOF
 
-          # Restore the complete manifest maintained by this repository.
           git show "${GITHUB_SHA}:android/app/src/main/AndroidManifest.xml" > android/app/src/main/AndroidManifest.xml
           sed -i 's/android:label="دفتر الديون"/android:label="@string\/app_name"/' android/app/src/main/AndroidManifest.xml
 
-      - name: Configure two isolated Android flavors and launcher icons
+      - name: Configure Gradle and isolated test flavors
         run: |
-          python3 <<'PY'
-          from pathlib import Path
-          import re
+          cat > android/app/build.gradle <<'GRADLEEOF'
+          plugins {
+              id "com.android.application"
+              id "org.jetbrains.kotlin.android"
+              id "dev.flutter.flutter-gradle-plugin"
+          }
 
-          gradle = Path('android/app/build.gradle')
-          text = gradle.read_text(encoding='utf-8')
-          android_block = re.search(r'android\s*\{', text)
-          if not android_block:
-              raise SystemExit('android { } block was not found in generated Gradle file')
+          android {
+              namespace "ye.sulieman.debtbook"
+              compileSdk 36
+              ndkVersion "27.0.12077973"
 
-          flavors = r'''
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_1_8
+                  targetCompatibility JavaVersion.VERSION_1_8
+                  coreLibraryDesugaringEnabled true
+              }
+
+              kotlinOptions {
+                  jvmTarget = "1.8"
+              }
+
+              defaultConfig {
+                  applicationId "ye.sulieman.debtbook"
+                  minSdk 23
+                  targetSdk 35
+                  versionCode flutter.versionCode
+                  versionName flutter.versionName
+              }
+
               flavorDimensions "accountantTest"
               productFlavors {
                   accountantOne {
@@ -80,10 +101,120 @@ jobs:
                       resValue "string", "app_name", "دفتر الديون - اختبار 2"
                   }
               }
-          '''
-          text = text[:android_block.end()] + flavors + text[android_block.end():]
-          text = re.sub(r'minSdk\s*=\s*flutter\.minSdkVersion', 'minSdk = 23', text)
-          gradle.write_text(text, encoding='utf-8')
+
+              buildTypes {
+                  debug {
+                      applicationIdSuffix ".debug"
+                  }
+                  release {
+                  }
+              }
+          }
+
+          dependencies {
+              coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.1.4"
+          }
+
+          flutter {
+              source "../.."
+          }
+          GRADLEEOF
+
+          cat > android/settings.gradle <<'EOF'
+          pluginManagement {
+              def flutterSdkPath = {
+                  def properties = new Properties()
+                  file("local.properties").withInputStream { properties.load(it) }
+                  def flutterSdkPath = properties.getProperty("flutter.sdk")
+                  assert flutterSdkPath != null, "flutter.sdk not set in local.properties"
+                  return flutterSdkPath
+              }()
+
+              includeBuild("$flutterSdkPath/packages/flutter_tools/gradle")
+
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+                  maven { url 'https://maven.aliyun.com/repository/google' }
+                  maven { url 'https://maven.aliyun.com/repository/central' }
+              }
+          }
+
+          plugins {
+              id "dev.flutter.flutter-plugin-loader" version "1.0.0"
+              id "com.android.application" version "8.10.1" apply false
+              id "org.jetbrains.kotlin.android" version "2.2.0" apply false
+          }
+
+          include ":app"
+          EOF
+
+          cat > android/build.gradle <<'EOF'
+          allprojects {
+              repositories {
+                  google()
+                  mavenCentral()
+                  maven { url 'https://maven.aliyun.com/repository/google' }
+                  maven { url 'https://maven.aliyun.com/repository/central' }
+              }
+          }
+
+          rootProject.buildDir = "../build"
+          subprojects {
+              project.buildDir = "${rootProject.buildDir}/${project.name}"
+          }
+          subprojects { subproject ->
+              subproject.afterEvaluate {
+                  if (subproject.hasProperty('android')) {
+                      try {
+                          def androidExt = subproject.android
+                          def currentNs = null
+                          try { currentNs = androidExt.namespace } catch (Exception ignored) {}
+                          if (currentNs == null || currentNs.isEmpty()) {
+                              def pkgName = null
+                              def manifestFile = subproject.file('src/main/AndroidManifest.xml')
+                              if (manifestFile.exists()) {
+                                  def matcher = manifestFile.text =~ /package\s*=\s*"([^"]+)"/
+                                  if (matcher.find()) pkgName = matcher.group(1)
+                              }
+                              if (pkgName == null || pkgName.isEmpty()) {
+                                  def grp = subproject.group?.toString() ?: ''
+                                  pkgName = (grp.isEmpty() || grp == 'unspecified')
+                                      ? "com.${subproject.name.replaceAll('[^a-zA-Z0-9]', '')}" : grp
+                              }
+                              androidExt.namespace = pkgName
+                          }
+                      } catch (Exception e) {
+                          println "⚠️ [Auto-Namespace] ${subproject.name}: ${e.message}"
+                      }
+                  }
+              }
+          }
+          subprojects { project.evaluationDependsOn(":app") }
+          tasks.register("clean", Delete) { delete rootProject.buildDir }
+          EOF
+
+          cat > android/gradle.properties <<'EOF'
+          org.gradle.jvmargs=-Xmx4G -XX:MaxMetaspaceSize=2G
+          android.useAndroidX=true
+          android.enableJetifier=true
+          org.gradle.daemon=false
+          org.gradle.parallel=true
+          org.gradle.caching=true
+          EOF
+
+          cat > android/gradle/wrapper/gradle-wrapper.properties <<'EOF'
+          distributionBase=GRADLE_USER_HOME
+          distributionPath=wrapper/dists
+          zipStoreBase=GRADLE_USER_HOME
+          zipStorePath=wrapper/dists
+          distributionUrl=https\://services.gradle.org/distributions/gradle-8.11.1-all.zip
+          EOF
+
+          # Give each test install a visibly different Android 8.0+ launcher icon.
+          python3 <<'PY'
+          from pathlib import Path
 
           variants = {
               'accountantOne': ('#145DA0', '#EAF4FF'),
@@ -102,7 +233,7 @@ jobs:
           </adaptive-icon>''', encoding='utf-8')
 
               (root / 'values/colors.xml').write_text(
-                  f'''<resources><color name="test_icon_background">{background}</color></resources>''',
+                  f'<resources><color name="test_icon_background">{background}</color></resources>',
                   encoding='utf-8')
 
               (root / 'drawable/test_icon_foreground.xml').write_text(
