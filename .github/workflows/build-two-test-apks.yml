@@ -100,13 +100,13 @@ jobs:
                   var current: Throwable? = error
                   var depth = 0
                   while (current != null && depth < 4) {
-                      output.append("type: ").append(current.javaClass.name).append('\n')
+                      output.append("type: ").append(current.javaClass.name).append('\\n')
                       current.stackTrace.take(50).forEach { frame ->
                           output.append("at ")
                               .append(frame.className).append('.')
                               .append(frame.methodName).append('(')
                               .append(frame.fileName ?: "Unknown").append(':')
-                              .append(frame.lineNumber).append(")\n")
+                              .append(frame.lineNumber).append(")\\n")
                       }
                       current = current.cause
                       depth++
@@ -244,7 +244,7 @@ jobs:
                               def pkgName = null
                               def manifestFile = subproject.file('src/main/AndroidManifest.xml')
                               if (manifestFile.exists()) {
-                                  def matcher = manifestFile.text =~ /package\s*=\s*"([^"]+)"/
+                                  def matcher = manifestFile.text =~ /package\\s*=\\s*"([^"]+)"/
                                   if (matcher.find()) pkgName = matcher.group(1)
                               }
                               if (pkgName == null || pkgName.isEmpty()) {
@@ -278,7 +278,7 @@ jobs:
           distributionPath=wrapper/dists
           zipStoreBase=GRADLE_USER_HOME
           zipStorePath=wrapper/dists
-          distributionUrl=https\://services.gradle.org/distributions/gradle-8.11.1-all.zip
+          distributionUrl=https\\://services.gradle.org/distributions/gradle-8.11.1-all.zip
           EOF
 
           # Give each test install a visibly different Android 8.0+ launcher icon.
@@ -324,11 +324,17 @@ jobs:
       - name: Build accountant two test APK
         run: flutter build apk --debug --flavor accountantTwo --build-name 1.0.101 --build-number 101
 
+      - name: Verify APK outputs
+        run: |
+          test -s build/app/outputs/flutter-apk/app-accountantone-debug.apk
+          test -s build/app/outputs/flutter-apk/app-accountanttwo-debug.apk
+          ls -lh build/app/outputs/flutter-apk/app-accountantone-debug.apk build/app/outputs/flutter-apk/app-accountanttwo-debug.apk
+
       - name: Upload accountant one APK
         uses: actions/upload-artifact@v4
         with:
           name: debt-voice-test-accountant-1-v1.0.101
-          path: build/app/outputs/flutter-apk/app-accountantOne-debug.apk
+          path: build/app/outputs/flutter-apk/app-accountantone-debug.apk
           if-no-files-found: error
           retention-days: 14
 
@@ -336,6 +342,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: debt-voice-test-accountant-2-v1.0.101
-          path: build/app/outputs/flutter-apk/app-accountantTwo-debug.apk
+          path: build/app/outputs/flutter-apk/app-accountanttwo-debug.apk
           if-no-files-found: error
           retention-days: 14
