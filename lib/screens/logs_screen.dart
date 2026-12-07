@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:path_provider/path_provider.dart';
 import '../db/database_helper.dart';
 import '../models/log_event.dart';
 import '../services/audio_recorder_service.dart';
@@ -35,6 +36,59 @@ class _LogsScreenState extends State<LogsScreen>
     super.dispose();
   }
 
+  Future<void> _exportDiagnosticsReport() async {
+    try {
+      final events = await LoggerService.getLogs(
+        category: LogCategory.developer,
+        limit: 1000,
+      );
+      final relevant = events.where((event) {
+        return event.action.contains('statement-export') ||
+            event.action.contains('statement-pdf') ||
+            event.action.contains('تعطل أو خطأ غير معالج');
+      }).toList();
+
+      if (relevant.isEmpty) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('لا توجد سجلات تشخيص لكشف الحساب بعد')),
+        );
+        return;
+      }
+
+      final report = StringBuffer()
+        ..writeln('Debt Voice App - Statement Diagnostics')
+        ..writeln('Generated: ${DateTime.now().toIso8601String()}')
+        ..writeln('Records: ${relevant.length}')
+        ..writeln('---');
+      for (final event in relevant.reversed) {
+        report
+          ..writeln('Time: ${event.createdAt}')
+          ..writeln('Level: ${event.level.name}')
+          ..writeln('Event: ${event.action}')
+          ..writeln('Details: ${event.description}')
+          ..writeln('Metadata: ${event.metadata ?? ''}')
+          ..writeln('---');
+      }
+
+      final directory = await getTemporaryDirectory();
+      final file = File(
+        '${directory.path}/statement_diagnostics_${DateTime.now().millisecondsSinceEpoch}.txt',
+      );
+      await file.writeAsString(report.toString(), flush: true);
+      await Share.shareXFiles(
+        [XFile(file.path, mimeType: 'text/plain')],
+        text: 'تقرير تشخيص أعطال كشف الحساب',
+        subject: 'تقرير تشخيص التطبيق',
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('تعذر تصدير التقرير: ${error.runtimeType}')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -49,6 +103,15 @@ class _LogsScreenState extends State<LogsScreen>
           titleTextStyle: const TextStyle(
               fontSize: 16, fontWeight: FontWeight.bold),
           toolbarHeight: 44,
+          actions: widget.initialCategory == LogCategory.developer
+              ? [
+                  IconButton(
+                    tooltip: 'تصدير تقرير تشخيص كشف الحساب',
+                    onPressed: _exportDiagnosticsReport,
+                    icon: const Icon(Icons.ios_share),
+                  ),
+                ]
+              : null,
           bottom: TabBar(
             controller: _tabController,
             labelStyle: const TextStyle(
