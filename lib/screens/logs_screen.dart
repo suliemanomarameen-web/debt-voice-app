@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import '../db/database_helper.dart';
 import '../models/log_event.dart';
 import '../services/audio_recorder_service.dart';
@@ -58,8 +59,11 @@ class _LogsScreenState extends State<LogsScreen>
         return;
       }
 
+      final packageInfo = await PackageInfo.fromPlatform();
       final report = StringBuffer()
         ..writeln('Debt Voice App - Statement Diagnostics')
+        ..writeln('App version: ${packageInfo.version}+${packageInfo.buildNumber}')
+        ..writeln('OS: ${Platform.operatingSystem} ${Platform.operatingSystemVersion}')
         ..writeln('Generated: ${DateTime.now().toIso8601String()}')
         ..writeln('Records: ${relevant.length}')
         ..writeln('---');
@@ -76,6 +80,9 @@ class _LogsScreenState extends State<LogsScreen>
         'action',
         'file_exists',
         'file_bytes',
+        'app_version',
+        'platform',
+        'os_version',
       };
       for (final event in relevant.reversed) {
         final safeMetadata = <String, dynamic>{};
