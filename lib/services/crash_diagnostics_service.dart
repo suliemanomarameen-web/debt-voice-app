@@ -19,6 +19,15 @@ class CrashDiagnosticsService {
   static const MethodChannel _nativeChannel =
       MethodChannel('ye.sulieman.debtbook/crash_diagnostics');
 
+  static Future<String> _appVersion() async {
+    try {
+      final info = await PackageInfo.fromPlatform();
+      return '${info.version}+${info.buildNumber}';
+    } catch (_) {
+      return 'unknown';
+    }
+  }
+
   static bool _installed = false;
 
   static void install() {
@@ -58,7 +67,7 @@ class CrashDiagnosticsService {
       final report = await _nativeChannel.invokeMethod<String>('readLastCrash');
       if (report == null || report.trim().isEmpty) return;
 
-      final packageInfo = await PackageInfo.fromPlatform();
+      final appVersion = await _appVersion();
       final database = await DatabaseHelper.instance.database;
       final event = LogEvent(
         action: 'تعطل سابق في Android',
@@ -69,7 +78,7 @@ class CrashDiagnosticsService {
           'source': 'android',
           'stack': report,
           'captured_at': DateTime.now().toIso8601String(),
-          'app_version': '${packageInfo.version}+${packageInfo.buildNumber}',
+          'app_version': appVersion,
           'platform': Platform.operatingSystem,
           'os_version': Platform.operatingSystemVersion,
         }),
@@ -96,7 +105,7 @@ class CrashDiagnosticsService {
       }
 
       final stackText = stack?.toString().split('\n').take(35).join('\n') ?? '';
-      final packageInfo = await PackageInfo.fromPlatform();
+      final appVersion = await _appVersion();
       final db = DatabaseHelper.instance;
       final event = LogEvent(
         action: 'تعطل أو خطأ غير معالج ($source)',
@@ -107,7 +116,7 @@ class CrashDiagnosticsService {
           'source': source,
           'stack': stackText,
           'captured_at': DateTime.now().toIso8601String(),
-          'app_version': '${packageInfo.version}+${packageInfo.buildNumber}',
+          'app_version': appVersion,
           'platform': Platform.operatingSystem,
           'os_version': Platform.operatingSystemVersion,
         }),
