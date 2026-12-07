@@ -1120,11 +1120,13 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
                     onTap: () async {
                       Navigator.pop(context);
                       try {
+                        await LoggerService.devInfo('statement-export', 'customer transaction PDF started');
                         final file = await PdfService.generateStatement(
                           _customer,
                           fromDate: DateTime.parse(t.createdAt),
                           toDate: DateTime.parse(t.createdAt),
                         );
+                        await LoggerService.devInfo('statement-export', 'customer transaction PDF ready', metadata: {'bytes': await file.length()});
                         await PdfService.share(file, _customer.name);
                       } catch (e) {
                         if (mounted) {
@@ -1309,12 +1311,14 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
       rootNavigator.push<void>(loadingRoute);
       loadingDialogOpen = true;
 
+      await LoggerService.devInfo('statement-export', 'customer screen PDF started');
       final file = await PdfService.generateStatement(
         _customer,
         fromDate: result['from'],
         toDate: result['to'],
         fontName: result['font'] ?? 'Tajawal',
       );
+      await LoggerService.devInfo('statement-export', 'customer screen PDF ready', metadata: {'bytes': await file.length()});
 
       if (loadingDialogOpen) {
         if (rootNavigator.mounted && loadingRoute.isActive) {
@@ -1324,8 +1328,10 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
       }
       if (!mounted) return;
 
+      await LoggerService.devInfo('statement-export', 'customer screen share chooser opening');
       await PdfService.share(file, _customer.name);
-    } catch (e) {
+    } catch (e, stack) {
+      await LoggerService.devError('statement-export', 'customer screen PDF/share failed (${e.runtimeType})', metadata: {'stack': stack.toString()});
       if (loadingDialogOpen) {
         if (rootNavigator.mounted && loadingRoute.isActive) {
           rootNavigator.removeRoute(loadingRoute);
