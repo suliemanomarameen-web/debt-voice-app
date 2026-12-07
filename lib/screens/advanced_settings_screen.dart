@@ -479,8 +479,9 @@ class _AdvancedSettingsScreenState extends State<AdvancedSettingsScreen> {
       AppSettings.developerModeEnabled:
           'مفعّل: الأخطاء والتحذيرات الحرجة تُسجَّل في سجل الأحداث',
       AppSettings.developerModeVerbose:
-      AppSettings.crashDiagnosticsEnabled: 'يحفظ نوع الخطأ ومكان حدوثه في سجل المطور على هذا الجهاز.',
           'مفعّل: كل خطوة تُسجَّل (أبطأ، للتشخيص العميق)',
+      AppSettings.crashDiagnosticsEnabled:
+          'يحفظ نوع الخطأ ومكان حدوثه في سجل المطور على هذا الجهاز.',
     };
     return map[key] ?? '';
   }
