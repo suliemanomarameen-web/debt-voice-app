@@ -278,7 +278,7 @@ jobs:
           distributionPath=wrapper/dists
           zipStoreBase=GRADLE_USER_HOME
           zipStorePath=wrapper/dists
-          distributionUrl=https\\://services.gradle.org/distributions/gradle-8.11.1-all.zip
+          distributionUrl=https://services.gradle.org/distributions/gradle-8.11.1-all.zip
           EOF
 
           # Give each test install a visibly different Android 8.0+ launcher icon.
