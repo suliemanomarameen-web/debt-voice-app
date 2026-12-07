@@ -96,13 +96,13 @@ jobs:
                   var current: Throwable? = error
                   var depth = 0
                   while (current != null && depth < 4) {
-                      output.append("type: ").append(current.javaClass.name).append('\\n')
+                      output.append("type: ").append(current.javaClass.name).append('\n')
                       current.stackTrace.take(50).forEach { frame ->
                           output.append("at ")
                               .append(frame.className).append('.')
                               .append(frame.methodName).append('(')
                               .append(frame.fileName ?: "Unknown").append(':')
-                              .append(frame.lineNumber).append(")\\n")
+                              .append(frame.lineNumber).append(")\n")
                       }
                       current = current.cause
                       depth++
