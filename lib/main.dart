@@ -617,7 +617,7 @@ Future<void> _exportVoiceStatement(
 }
 
 /// 🆕 عرض كشف الحساب في نافذة (للطباعة والإرسال)
-(Customer customer) async {
+Future<void> _showStatementDialog(Customer customer) async {
   final ctx = navigatorKey.currentContext;
   if (ctx == null) return;
   final db = DatabaseHelper.instance;
