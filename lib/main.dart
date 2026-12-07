@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'services/crash_diagnostics_service.dart';
 import 'package:printing/printing.dart';
 import 'package:flutter_overlay_window/flutter_overlay_window.dart';
 import 'package:provider/provider.dart';
@@ -51,6 +52,7 @@ bool _sttStartCancelled = false;
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  CrashDiagnosticsService.install();
   runApp(const BootstrapApp());
 }
 
