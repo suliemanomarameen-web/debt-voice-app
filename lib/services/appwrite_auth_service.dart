@@ -288,7 +288,8 @@ class AppwriteAuthService {
         final decoded = jsonDecode(raw);
         if (decoded is! Map) return null;
         final value = Map<String, dynamic>.from(decoded);
-        if ((_currentUser != null && value['_leaseUserId'] != _currentUser!.id) ||
+        if (_currentUser == null ||
+            value['_leaseUserId'] != _currentUser!.id ||
             officeId == null ||
             officeId.isEmpty ||
             value['officeId'] != officeId ||
