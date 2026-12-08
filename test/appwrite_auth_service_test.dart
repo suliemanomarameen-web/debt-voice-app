@@ -8,6 +8,7 @@ class FakeApi implements LicensingAuthApi {
   bool failGetUser = false;
   bool failDeleteSession = false;
   bool registrationEnabled = true;
+  bool paymentEnabled = true;
   bool inactiveUser = false;
   int createAccountCalls = 0;
   int createSessionCalls = 0;
@@ -16,6 +17,7 @@ class FakeApi implements LicensingAuthApi {
   int getUserCalls = 0;
   int clearSessionCalls = 0;
   final List<Map<String, dynamic>> executions = [];
+  final List<Map<String, dynamic>> uploads = [];
 
   LicensingUser get user => LicensingUser(
         id: 'user_1',
@@ -70,6 +72,27 @@ class FakeApi implements LicensingAuthApi {
   }
 
   @override
+  Future<void> uploadPaymentProof({
+    required String bucketId,
+    required String fileId,
+    required String fileName,
+    required String contentType,
+    required String userId,
+    String? path,
+    List<int>? bytes,
+  }) async {
+    uploads.add({
+      'bucketId': bucketId,
+      'fileId': fileId,
+      'fileName': fileName,
+      'contentType': contentType,
+      'userId': userId,
+      'path': path,
+      'bytes': bytes,
+    });
+  }
+
+  @override
   Future<LicensingFunctionResponse> executeFunction({
     required String path,
     required String method,
@@ -87,9 +110,28 @@ class FakeApi implements LicensingAuthApi {
         statusCode: 200,
         body: jsonEncode({
           'officeRegistrationSubmission': registrationEnabled ? 'enabled' : 'disabled',
+          'officePaymentSubmission': paymentEnabled ? 'enabled' : 'disabled',
           'deviceRegistration': 'enabled',
           'deviceRegistrationApproval': 'enabled',
         }),
+      );
+    }
+    if (path == '/office-payment-context' && method == 'GET') {
+      return const LicensingFunctionResponse(
+        statusCode: 200,
+        body: '{"ok":true,"offices":[{"officeId":"office_1","officeName":"مكتب صنعاء"}],"plans":[{"planId":"plan_monthly","planName":"شهري","billingPeriod":"monthly","priceMinorUnits":5000,"currency":"YER","deviceLimit":3}],"paymentMethods":["bank_transfer","mobile_money","cash","other"],"maxProofBytes":10485760}',
+      );
+    }
+    if (path == '/office-payment-upload-intents' && method == 'POST') {
+      return const LicensingFunctionResponse(
+        statusCode: 200,
+        body: '{"ok":true,"fileId":"proof_1","bucketId":"payment-proofs","expiresAt":"2026-12-08T20:00:00.000Z","maxFileBytes":10485760}',
+      );
+    }
+    if (path == '/office-payments' && method == 'POST') {
+      return const LicensingFunctionResponse(
+        statusCode: 200,
+        body: '{"ok":true,"paymentId":"payment_1","subscriptionId":"subscription_1","status":"pending"}',
       );
     }
     if (path == '/device-registration-context' && method == 'GET') {
@@ -353,6 +395,99 @@ void main() {
       );
       expect(api.executions.last['path'], '/device-registration/device_2/reject');
       expect(jsonDecode(api.executions.last['body']), {'reason': 'جهاز غير معروف'});
+    });
+
+    test('loads pending-office payment context only when the server gate is enabled', () async {
+      final api = FakeApi();
+      final service = AppwriteAuthService.forTesting(api: api);
+      await service.signIn(email: 'user@example.com', password: 'password123');
+
+      final context = await service.getOfficePaymentContext();
+
+      expect(context['offices'], hasLength(1));
+      expect((context['plans'] as List).single['planId'], 'plan_monthly');
+      expect(api.executions.last['path'], '/office-payment-context');
+      expect(api.executions.last['method'], 'GET');
+      expect(api.executions.last['headers']['X-Appwrite-User-JWT'], 'short-lived-user-jwt');
+    });
+
+    test('creates a payment upload intent with the authenticated user JWT', () async {
+      final api = FakeApi();
+      final service = AppwriteAuthService.forTesting(api: api);
+      await service.signIn(email: 'user@example.com', password: 'password123');
+
+      final intent = await service.createOfficePaymentUploadIntent(officeId: 'office_1');
+
+      expect(intent['fileId'], 'proof_1');
+      expect(intent['bucketId'], 'payment-proofs');
+      expect(api.executions.last['path'], '/office-payment-upload-intents');
+      expect(api.executions.last['method'], 'POST');
+      expect(jsonDecode(api.executions.last['body']), {'officeId': 'office_1'});
+      expect(api.executions.last['headers']['X-Appwrite-User-JWT'], 'short-lived-user-jwt');
+    });
+
+    test('uploads proof through the signed-in Appwrite session and binds it to the current user', () async {
+      final api = FakeApi();
+      final service = AppwriteAuthService.forTesting(api: api);
+      await service.signIn(email: 'user@example.com', password: 'password123');
+
+      await service.uploadOfficePaymentProof(
+        bucketId: 'payment-proofs',
+        fileId: 'proof_1',
+        fileName: 'receipt.pdf',
+        contentType: 'application/pdf',
+        bytes: [1, 2, 3],
+      );
+
+      expect(api.uploads.single['bucketId'], 'payment-proofs');
+      expect(api.uploads.single['fileId'], 'proof_1');
+      expect(api.uploads.single['userId'], 'user_1');
+      expect(api.uploads.single['contentType'], 'application/pdf');
+      expect(api.uploads.single['bytes'], [1, 2, 3]);
+    });
+
+    test('submits payment with a JWT and idempotency key but no client role or approval', () async {
+      final api = FakeApi();
+      final service = AppwriteAuthService.forTesting(api: api);
+      await service.signIn(email: 'user@example.com', password: 'password123');
+
+      final result = await service.submitOfficePayment(
+        officeId: 'office_1',
+        planId: 'plan_monthly',
+        paymentMethod: 'bank_transfer',
+        paymentReference: 'TRANSFER-123',
+        proofFileId: 'proof_1',
+        uploadIntentId: 'proof_1',
+        idempotencyKey: 'payment-submission-key-1',
+      );
+
+      expect(result['status'], 'pending');
+      final execution = api.executions.last;
+      expect(execution['path'], '/office-payments');
+      expect(execution['method'], 'POST');
+      expect(execution['headers']['X-Appwrite-User-JWT'], 'short-lived-user-jwt');
+      expect(execution['headers']['X-Idempotency-Key'], 'payment-submission-key-1');
+      final body = jsonDecode(execution['body']);
+      expect(body, {
+        'officeId': 'office_1',
+        'planId': 'plan_monthly',
+        'paymentMethod': 'bank_transfer',
+        'paymentReference': 'TRANSFER-123',
+        'proofFileId': 'proof_1',
+        'uploadIntentId': 'proof_1',
+      });
+      expect(body.containsKey('role'), isFalse);
+      expect(body.containsKey('reviewDecision'), isFalse);
+    });
+
+    test('does not load payment context or submit when the server payment gate is disabled', () async {
+      final api = FakeApi()..paymentEnabled = false;
+      final service = AppwriteAuthService.forTesting(api: api);
+      await service.signIn(email: 'user@example.com', password: 'password123');
+
+      await expectLater(service.getOfficePaymentContext(), throwsA(isA<Exception>()));
+      expect(api.createJwtCalls, 0);
+      expect(api.executions.last['path'], '/health');
     });
   });
 }
