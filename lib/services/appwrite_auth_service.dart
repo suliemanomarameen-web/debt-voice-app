@@ -424,8 +424,9 @@ class AppwriteAuthService {
       throw Exception('استجابة الترخيص لا تطابق هذا المكتب والجهاز.');
     }
     final leasedPayload = OfficeAccessLease.issue(payload);
-    await DeviceService.setOfficeAccessLease(jsonEncode(leasedPayload));
-    return remember(leasedPayload);
+    final rememberedPayload = remember(leasedPayload);
+    await DeviceService.setOfficeAccessLease(jsonEncode(rememberedPayload));
+    return rememberedPayload;
   }
 
   void clearOfficeAccessCache() {
