@@ -293,7 +293,6 @@ class DuplicateResolver {
     final db = DatabaseHelper.instance;
     await db.requireOfficeWriteAccess('canAdd');
     await db.requireOfficeWriteAccess('canEdit');
-    await db.requireOfficeWriteAccess('canDelete');
 
     try {
       final dup = await db.getDuplicateByIdRaw(duplicateId);
