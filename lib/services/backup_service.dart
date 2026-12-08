@@ -146,6 +146,10 @@ class BackupService {
       final usedCodes =
           (data['used_codes'] as List?)?.cast<Map>() ?? <Map>[];
 
+      await DatabaseHelper.instance.requireOfficeWriteAccess('canAdd');
+      if (mode == 'replace') {
+        await DatabaseHelper.instance.requireOfficeWriteAccess('canDelete');
+      }
       final dbi = await DatabaseHelper.instance.database;
 
       int addedCustomers = 0;

@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
 import '../config/licensing_config.dart';
+import 'device_service.dart';
 
 class LicensingUser {
   final String id;
@@ -163,6 +164,9 @@ class AppwriteAuthService {
   final LicensingAuthApi _api;
   LicensingUser? _currentUser;
   bool _initialized = false;
+  Map<String, dynamic>? _officeAccessCache;
+  String? _officeAccessCacheKey;
+  DateTime? _officeAccessCacheUntil;
 
   LicensingUser? get currentUser => _currentUser;
   bool get isSignedIn => _currentUser != null;
@@ -178,6 +182,7 @@ class AppwriteAuthService {
       } else {
         _currentUser = user;
       }
+      clearOfficeAccessCache();
       _initialized = true;
       return _currentUser;
     } on AppwriteException catch (error) {
@@ -233,6 +238,7 @@ class AppwriteAuthService {
       }
       _currentUser = user;
       _initialized = true;
+      clearOfficeAccessCache();
       return user;
     } catch (_) {
       _currentUser = null;
@@ -248,6 +254,310 @@ class AppwriteAuthService {
     _api.clearSession();
     _currentUser = null;
     _initialized = true;
+    clearOfficeAccessCache();
+    await DeviceService.clearLicensedOfficeId();
+  }
+
+  Future<Map<String, dynamic>> _health() async {
+    try {
+      final response = await _api.executeFunction(path: '/health', method: 'GET');
+      if (response.statusCode != 200) return {'_httpStatus': response.statusCode};
+      final decoded = jsonDecode(response.body);
+      return decoded is Map ? Map<String, dynamic>.from(decoded) : {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<Map<String, dynamic>?> getOfficeAccessContext({
+    bool forceRefresh = false,
+    String? officeIdOverride,
+    String? deviceInstallationIdOverride,
+  }) async {
+    final officeId =
+        officeIdOverride ?? await DeviceService.getLicensedOfficeId();
+    final deviceInstallationId =
+        deviceInstallationIdOverride ?? await DeviceService.getDeviceId();
+    final cacheKey = '${_currentUser?.id ?? 'anonymous'}:${officeId ?? ''}:$deviceInstallationId';
+    final now = DateTime.now();
+
+    if (!forceRefresh &&
+        _officeAccessCache != null &&
+        _officeAccessCacheKey == cacheKey &&
+        _officeAccessCacheUntil != null &&
+        now.isBefore(_officeAccessCacheUntil!)) {
+      return Map<String, dynamic>.from(_officeAccessCache!);
+    }
+
+    Future<Map<String, dynamic>?> cachedLease() async {
+      try {
+        final raw = await DeviceService.getOfficeAccessLease();
+        if (raw == null || raw.isEmpty) return null;
+        final decoded = jsonDecode(raw);
+        if (decoded is! Map) return null;
+        final value = Map<String, dynamic>.from(decoded);
+        if ((_currentUser != null && value['_leaseUserId'] != _currentUser!.id) ||
+            officeId == null ||
+            officeId.isEmpty ||
+            value['officeId'] != officeId ||
+            value['deviceInstallationId'] != deviceInstallationId) {
+          return null;
+        }
+        final access = value['access'];
+        if (access == 'full') {
+          final expiry = DateTime.tryParse(
+            value['writeLeaseExpiresAt']?.toString() ?? '',
+          );
+          if (expiry == null || !DateTime.now().isBefore(expiry)) return null;
+        } else if (access != 'read_only' && access != 'blocked') {
+          return null;
+        }
+        _officeAccessCache = value;
+        _officeAccessCacheKey = cacheKey;
+        _officeAccessCacheUntil = DateTime.now().add(const Duration(seconds: 30));
+        return value;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    Map<String, dynamic> remember(Map<String, dynamic> value) {
+      final stored = <String, dynamic>{
+        ...value,
+        '_leaseUserId': _currentUser?.id,
+      };
+      _officeAccessCache = stored;
+      _officeAccessCacheKey = cacheKey;
+      _officeAccessCacheUntil = DateTime.now().add(const Duration(seconds: 30));
+      return Map<String, dynamic>.from(stored);
+    }
+
+    Map<String, dynamic> decode(LicensingFunctionResponse response) {
+      final decoded = jsonDecode(response.body);
+      if (decoded is! Map) {
+        throw Exception('استجابة صلاحية المكتب غير صالحة.');
+      }
+      final payload = Map<String, dynamic>.from(decoded);
+      if (response.statusCode != 200 || payload['ok'] != true) {
+        final message = payload['message']?.toString();
+        throw Exception(message?.isNotEmpty == true
+            ? message
+            : 'تعذر التحقق من صلاحية المكتب (رمز ${response.statusCode}).');
+      }
+      if (!['full', 'read_only', 'blocked'].contains(payload['access'])) {
+        throw Exception('حالة صلاحية المكتب غير معروفة؛ تم إيقاف الكتابة احتياطياً.');
+      }
+      return payload;
+    }
+
+    Map<String, dynamic> health;
+    try {
+      health = await _health();
+    } catch (_) {
+      final cached = await cachedLease();
+      if (cached != null) return cached;
+      rethrow;
+    }
+    if (health['_httpStatus'] == 401 || health['_httpStatus'] == 403) {
+      throw Exception('جلسة حساب المكتب غير صالحة؛ سجّل الدخول مجدداً.');
+    }
+    if (health.isEmpty || health['ok'] != true) {
+      final cached = await cachedLease();
+      if (cached != null) return cached;
+      throw Exception('تعذر الاتصال بخدمة الترخيص؛ لن يُسمح بتعديل البيانات دون تحقق.');
+    }
+    if (health['officeAccessContext'] == 'disabled') return null;
+    if (health['officeAccessContext'] != 'enabled') {
+      final cached = await cachedLease();
+      if (cached != null) return cached;
+      throw Exception('خدمة صلاحية المكتب غير مهيأة؛ تم إيقاف الكتابة احتياطياً.');
+    }
+    if (officeId == null || officeId.isEmpty) {
+      throw Exception('اختر المكتب وسجّل هذا الجهاز أولاً قبل إجراء أي تغيير.');
+    }
+
+    if (_currentUser == null) {
+      try {
+        await initialize();
+      } catch (_) {
+        final cached = await cachedLease();
+        if (cached != null) return cached;
+        rethrow;
+      }
+    }
+    if (_currentUser == null) {
+      throw Exception('سجّل الدخول إلى حساب المكتب للتحقق من الترخيص.');
+    }
+
+    LicensingFunctionResponse response;
+    try {
+      final jwt = await _api.createJwt();
+      if (jwt.isEmpty) throw Exception('تعذر إنشاء رمز جلسة آمن.');
+      response = await _api.executeFunction(
+        path: '/office-access-context?officeId=${Uri.encodeQueryComponent(officeId)}&deviceInstallationId=${Uri.encodeQueryComponent(deviceInstallationId)}',
+        method: 'GET',
+        headers: {'X-Appwrite-User-JWT': jwt},
+      );
+    } catch (_) {
+      final cached = await cachedLease();
+      if (cached != null) return cached;
+      rethrow;
+    }
+
+    if (response.statusCode >= 500) {
+      final cached = await cachedLease();
+      if (cached != null) return cached;
+    }
+    final payload = decode(response);
+    if (payload['officeId'] != officeId ||
+        payload['deviceInstallationId'] != deviceInstallationId) {
+      throw Exception('استجابة الترخيص لا تطابق هذا المكتب والجهاز.');
+    }
+    await DeviceService.setOfficeAccessLease(jsonEncode(payload));
+    return remember(payload);
+  }
+
+  void clearOfficeAccessCache() {
+    _officeAccessCache = null;
+    _officeAccessCacheKey = null;
+    _officeAccessCacheUntil = null;
+  }
+
+  Future<bool> isDeviceRegistrationEnabled() async {
+    final health = await _health();
+    return health['deviceRegistration'] == 'enabled';
+  }
+
+  Future<bool> isDeviceRegistrationApprovalEnabled() async {
+    final health = await _health();
+    return health['deviceRegistrationApproval'] == 'enabled';
+  }
+
+  Map<String, dynamic> _decodeFunctionResponse(
+    LicensingFunctionResponse response, {
+    required int expectedStatus,
+    required String fallback,
+  }) {
+    Map<String, dynamic> payload = {};
+    try {
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map) payload = Map<String, dynamic>.from(decoded);
+    } catch (_) {}
+    if (response.statusCode != expectedStatus || payload['ok'] != true) {
+      final message = payload['message']?.toString();
+      throw Exception(message?.isNotEmpty == true
+          ? message
+          : '$fallback (رمز ${response.statusCode}).');
+    }
+    return payload;
+  }
+
+  Future<List<Map<String, dynamic>>> getDeviceRegistrationOffices() async {
+    if (_currentUser == null) await initialize();
+    if (_currentUser == null) throw Exception('سجّل الدخول أولاً.');
+    if (!await isDeviceRegistrationEnabled()) return [];
+    final jwt = await _api.createJwt();
+    if (jwt.isEmpty) throw Exception('تعذر إنشاء رمز جلسة آمن.');
+    final response = await _api.executeFunction(
+      path: '/device-registration-context',
+      method: 'GET',
+      headers: {'X-Appwrite-User-JWT': jwt},
+    );
+    final payload = _decodeFunctionResponse(
+      response,
+      expectedStatus: 200,
+      fallback: 'تعذر تحميل مكاتب الجهاز',
+    );
+    final offices = payload['offices'];
+    if (offices is! List) return [];
+    return offices
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList(growable: false);
+  }
+
+  Future<Map<String, dynamic>> registerDevice({
+    required String officeId,
+    required String deviceInstallationId,
+    required String deviceName,
+    required String appVersion,
+    required String platform,
+  }) async {
+    if (_currentUser == null) await initialize();
+    if (_currentUser == null) throw Exception('سجّل الدخول أولاً.');
+    if (!await isDeviceRegistrationEnabled()) {
+      throw Exception('تسجيل الأجهزة غير مفعّل حالياً.');
+    }
+    final jwt = await _api.createJwt();
+    if (jwt.isEmpty) throw Exception('تعذر إنشاء رمز جلسة آمن.');
+    final response = await _api.executeFunction(
+      path: '/device-registration',
+      method: 'POST',
+      body: jsonEncode({
+        'officeId': officeId,
+        'deviceInstallationId': deviceInstallationId,
+        'deviceName': deviceName,
+        'appVersion': appVersion,
+        'platform': platform,
+      }),
+      headers: {'X-Appwrite-User-JWT': jwt},
+    );
+    return _decodeFunctionResponse(
+      response,
+      expectedStatus: 200,
+      fallback: 'تعذر تسجيل الجهاز',
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> listPendingDeviceRequests({
+    required String officeId,
+  }) async {
+    if (_currentUser == null) await initialize();
+    if (_currentUser == null) throw Exception('سجّل الدخول أولاً.');
+    if (!await isDeviceRegistrationApprovalEnabled()) return [];
+    final jwt = await _api.createJwt();
+    if (jwt.isEmpty) throw Exception('تعذر إنشاء رمز جلسة آمن.');
+    final response = await _api.executeFunction(
+      path: '/device-registration-requests?officeId=${Uri.encodeQueryComponent(officeId)}',
+      method: 'GET',
+      headers: {'X-Appwrite-User-JWT': jwt},
+    );
+    final payload = _decodeFunctionResponse(
+      response,
+      expectedStatus: 200,
+      fallback: 'تعذر تحميل طلبات الأجهزة',
+    );
+    final requests = payload['requests'];
+    if (requests is! List) return [];
+    return requests
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList(growable: false);
+  }
+
+  Future<Map<String, dynamic>> decideDeviceRegistration({
+    required String deviceId,
+    required bool approve,
+    String? reason,
+  }) async {
+    if (_currentUser == null) await initialize();
+    if (_currentUser == null) throw Exception('سجّل الدخول أولاً.');
+    if (!await isDeviceRegistrationApprovalEnabled()) {
+      throw Exception('إدارة طلبات الأجهزة غير مفعّلة حالياً.');
+    }
+    final jwt = await _api.createJwt();
+    if (jwt.isEmpty) throw Exception('تعذر إنشاء رمز جلسة آمن.');
+    final response = await _api.executeFunction(
+      path: '/device-registration/$deviceId/${approve ? 'approve' : 'reject'}',
+      method: 'POST',
+      body: approve ? '{}' : jsonEncode({'reason': reason?.trim() ?? ''}),
+      headers: {'X-Appwrite-User-JWT': jwt},
+    );
+    return _decodeFunctionResponse(
+      response,
+      expectedStatus: 200,
+      fallback: approve ? 'تعذر اعتماد الجهاز' : 'تعذر رفض الجهاز',
+    );
   }
 
   Future<bool> isRegistrationSubmissionEnabled() async {

@@ -1,0 +1,119 @@
+name: Device Enrollment Client Validation
+
+on:
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'lib/services/appwrite_auth_service.dart'
+      - 'lib/services/device_service.dart'
+      - 'lib/screens/license_account_screen.dart'
+      - 'lib/widgets/device_registration_management_section.dart'
+      - 'test/appwrite_auth_service_test.dart'
+      - 'pubspec.yaml'
+      - '.github/workflows/device-enrollment-client-validation.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  debug-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.29.0'
+          channel: stable
+      - name: Get dependencies
+        run: flutter pub get
+      - name: Add namespace to legacy record plugin for AGP 8 validation
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          plugin_dir = Path.home() / ".pub-cache/hosted/pub.dev/record-4.4.4/android"
+          manifest = plugin_dir / "src/main/AndroidManifest.xml"
+          gradle_file = plugin_dir / "build.gradle"
+          match = re.search(r'package="([^"]+)"', manifest.read_text())
+          if not match:
+              raise SystemExit("Could not determine the legacy record plugin namespace from its manifest.")
+          package_name = match.group(1)
+          gradle_text = gradle_file.read_text()
+          if "namespace" not in gradle_text:
+              marker = "android {"
+              position = gradle_text.find(marker)
+              if position < 0:
+                  raise SystemExit("Could not find the Android Gradle block in record-4.4.4.")
+              insert_at = position + len(marker)
+              gradle_text = gradle_text[:insert_at] + "\n    namespace '" + package_name + "'" + gradle_text[insert_at:]
+              gradle_file.write_text(gradle_text)
+          print(f"Applied CI-only namespace '{package_name}' to cached record plugin.")
+          PY
+      - name: Regenerate Android platform files
+        run: |
+          rm -rf android
+          flutter create --platforms=android --org ye.sulieman --project-name debtbook .
+          mkdir -p android/app/src/main/kotlin/ye/sulieman/debtbook
+          cat > android/app/src/main/kotlin/ye/sulieman/debtbook/MainActivity.kt << 'KOTEOF'
+          package ye.sulieman.debtbook
+
+          import io.flutter.embedding.android.FlutterFragmentActivity
+
+          class MainActivity : FlutterFragmentActivity()
+          KOTEOF
+      - name: Align regenerated Android build tools with resolved plugins (CI only)
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          settings = Path("android/settings.gradle.kts")
+          s = settings.read_text()
+          old_agp = 'id("com.android.application") version "8.7.0"'
+          new_agp = 'id("com.android.application") version "8.9.1"'
+          if old_agp not in s:
+              raise SystemExit("Expected generated Android Gradle Plugin 8.7.0 declaration.")
+          s = s.replace(old_agp, new_agp, 1)
+          kotlin_pattern = r'(id\("org\.jetbrains\.kotlin\.android"\)\s+version\s+")([^"]+)(")'
+          s, kotlin_matches = re.subn(kotlin_pattern, r'\g<1>2.2.0\g<3>', s, count=1)
+          if kotlin_matches != 1:
+              raise SystemExit("Could not find the generated Kotlin Android Gradle plugin version.")
+          settings.write_text(s)
+
+          wrapper = Path("android/gradle/wrapper/gradle-wrapper.properties")
+          w = wrapper.read_text()
+          old_wrapper = "gradle-8.10.2-all.zip"
+          new_wrapper = "gradle-8.11.1-all.zip"
+          if old_wrapper not in w:
+              raise SystemExit("Expected generated Gradle 8.10.2 wrapper.")
+          wrapper.write_text(w.replace(old_wrapper, new_wrapper, 1))
+
+          app = Path("android/app/build.gradle.kts")
+          a = app.read_text()
+          if "compileSdk = flutter.compileSdkVersion" not in a:
+              raise SystemExit("Expected generated Flutter compileSdk declaration.")
+          a = a.replace("compileSdk = flutter.compileSdkVersion", "compileSdk = 36", 1)
+          if "ndkVersion = flutter.ndkVersion" not in a:
+              raise SystemExit("Expected generated Flutter NDK declaration.")
+          a = a.replace("ndkVersion = flutter.ndkVersion", 'ndkVersion = "27.0.12077973"', 1)
+          marker = "    compileOptions {"
+          if marker not in a:
+              raise SystemExit("Generated app Gradle file has no compileOptions block.")
+          a = a.replace(marker, marker + "\n        isCoreLibraryDesugaringEnabled = true", 1)
+          dep_marker = "dependencies {"
+          dependency = '    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")'
+          if dep_marker in a:
+              a = a.replace(dep_marker, dep_marker + '\n' + dependency, 1)
+          else:
+              a = a.rstrip() + '\n\ndependencies {\n' + dependency + '\n}\n'
+          app.write_text(a)
+          print("Applied CI-only AGP 8.9.1, Kotlin 2.2.0, Gradle 8.11.1, compileSdk 36, NDK 27, and core-library desugaring.")
+          PY
+      - name: Build debug APK
+        run: flutter build apk --debug --no-pub

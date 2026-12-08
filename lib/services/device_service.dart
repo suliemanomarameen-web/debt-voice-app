@@ -13,6 +13,8 @@ class DeviceService {
   static const _keyDeviceStatus = 'device_status'; // pending | authorized | revoked
   static const _keyPrimaryDeviceId = 'primary_device_id';
   static const _keyDeviceAccountantCode = 'device_accountant_code';
+  static const _keyLicensedOfficeId = 'licensed_office_id';
+  static const _keyOfficeAccessLease = 'office_access_lease';
 
   static const String statusPending = 'pending';
   static const String statusAuthorized = 'authorized';
@@ -30,6 +32,7 @@ class DeviceService {
 
   static Future<void> resetDeviceId() async {
     await _storage.delete(key: _keyDeviceId);
+    await clearLicensedOfficeId();
   }
 
   // ========== device_name ==========
@@ -42,13 +45,24 @@ class DeviceService {
   }
 
   // ========== device_status ==========
+  static Future<String?> getStoredDeviceStatus() async {
+    return _storage.read(key: _keyDeviceStatus);
+  }
+
   static Future<String> getDeviceStatus() async {
     final v = await _storage.read(key: _keyDeviceStatus);
     return v ?? statusPending;
   }
 
   static Future<void> setDeviceStatus(String status) async {
+    final current = await _storage.read(key: _keyDeviceStatus);
+    if (current != status) await clearOfficeAccessLease();
     await _storage.write(key: _keyDeviceStatus, value: status);
+  }
+
+  static Future<void> clearDeviceStatus() async {
+    await _storage.delete(key: _keyDeviceStatus);
+    await clearOfficeAccessLease();
   }
 
   static Future<bool> isAuthorized() async {
@@ -71,6 +85,42 @@ class DeviceService {
     return primaryId == myId;
   }
 
+  // ========== المكتب المرتبط بترخيص هذا الجهاز ==========
+  static Future<String?> getLicensedOfficeId() async {
+    return _storage.read(key: _keyLicensedOfficeId);
+  }
+
+  static Future<void> setLicensedOfficeId(String officeId) async {
+    final value = officeId.trim();
+    final current = await _storage.read(key: _keyLicensedOfficeId);
+    if (current != value) {
+      await clearDeviceStatus();
+    }
+    if (value.isEmpty) {
+      await _storage.delete(key: _keyLicensedOfficeId);
+    } else {
+      await _storage.write(key: _keyLicensedOfficeId, value: value);
+    }
+  }
+
+  static Future<void> clearLicensedOfficeId() async {
+    await _storage.delete(key: _keyLicensedOfficeId);
+    await clearOfficeAccessLease();
+  }
+
+  // ========== مهلة صلاحية الكتابة دون اتصال ==========
+  static Future<String?> getOfficeAccessLease() async {
+    return _storage.read(key: _keyOfficeAccessLease);
+  }
+
+  static Future<void> setOfficeAccessLease(String leaseJson) async {
+    await _storage.write(key: _keyOfficeAccessLease, value: leaseJson);
+  }
+
+  static Future<void> clearOfficeAccessLease() async {
+    await _storage.delete(key: _keyOfficeAccessLease);
+  }
+
   // ========== رمز المحاسب على هذا الجهاز ==========
   static Future<String?> getAccountantCode() async {
     return _storage.read(key: _keyDeviceAccountantCode);
@@ -91,5 +141,7 @@ class DeviceService {
     await _storage.delete(key: _keyDeviceStatus);
     await _storage.delete(key: _keyPrimaryDeviceId);
     await _storage.delete(key: _keyDeviceAccountantCode);
+    await _storage.delete(key: _keyLicensedOfficeId);
+    await _storage.delete(key: _keyOfficeAccessLease);
   }
 }
