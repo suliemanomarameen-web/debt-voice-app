@@ -31,6 +31,20 @@ jobs:
           channel: stable
       - name: Get dependencies
         run: flutter pub get
+      - name: Add namespace to legacy record plugin for AGP 8 validation
+        run: |
+          plugin_dir="$HOME/.pub-cache/hosted/pub.dev/record-4.4.4/android"
+          manifest="$plugin_dir/src/main/AndroidManifest.xml"
+          gradle_file="$plugin_dir/build.gradle"
+          package_name="$(sed -n 's/.*package="\\([^"]*\\)".*/\\1/p' "$manifest" | head -n 1)"
+          if [ -z "$package_name" ]; then
+            echo "Could not determine the legacy record plugin namespace from its manifest."
+            exit 1
+          fi
+          if ! grep -q 'namespace' "$gradle_file"; then
+            sed -i "/^android[[:space:]]*{/a\\    namespace '$package_name'" "$gradle_file"
+          fi
+          echo "Applied CI-only namespace '$package_name' to cached record plugin."
       - name: Regenerate Android platform files
         run: |
           rm -rf android
