@@ -2,12 +2,16 @@ name: Build Two Isolated License Test APKs
 
 on:
   push:
-    branches: [feature/device-enrollment-office-primary-admin-2026-12-08]
+    branches: [feature/device-enrollment-office-primary-admin-2026-12-08, feature/flutter-office-entitlement-enforcement-2026-12-08]
   pull_request:
     branches: [main]
     paths:
       - 'lib/services/appwrite_auth_service.dart'
       - 'lib/services/device_service.dart'
+      - 'lib/db/database_helper.dart'
+      - 'lib/services/permission_gate.dart'
+      - 'lib/services/backup_service.dart'
+      - 'lib/services/duplicate_resolver.dart'
       - 'lib/screens/license_account_screen.dart'
       - 'lib/widgets/device_registration_management_section.dart'
       - 'test/appwrite_auth_service_test.dart'
