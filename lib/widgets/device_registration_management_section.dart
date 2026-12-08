@@ -61,13 +61,16 @@ class _DeviceRegistrationManagementSectionState
       final active = offices
           .where((office) => office['officeStatus'] == 'active')
           .toList(growable: false);
+      final savedOfficeId = await DeviceService.getLicensedOfficeId();
       final selected = active.any(
         (office) => office['officeId'] == _selectedOfficeId,
       )
           ? _selectedOfficeId
-          : (active.length == 1
-              ? active.first['officeId']?.toString()
-              : null);
+          : active.any((office) => office['officeId'] == savedOfficeId)
+              ? savedOfficeId
+              : (active.length == 1
+                  ? active.first['officeId']?.toString()
+                  : null);
       final pending = <String, List<Map<String, dynamic>>>{};
       if (approvalEnabled) {
         for (final office in active) {
@@ -139,6 +142,7 @@ class _DeviceRegistrationManagementSectionState
       );
       final status = result['deviceStatus']?.toString() ?? 'pending';
       await DeviceService.setDeviceStatus(status);
+      await DeviceService.setLicensedOfficeId(officeId);
       if (!mounted) return;
       setState(() {
         _deviceStatus = status;
@@ -317,7 +321,14 @@ class _DeviceRegistrationManagementSectionState
                   }).toList(),
                   onChanged: _busy
                       ? null
-                      : (value) => setState(() => _selectedOfficeId = value),
+                      : (value) async {
+                          setState(() => _selectedOfficeId = value);
+                          if (value != null && value.isNotEmpty) {
+                            await DeviceService.setLicensedOfficeId(value);
+                          } else {
+                            await DeviceService.clearLicensedOfficeId();
+                          }
+                        },
                 ),
                 const SizedBox(height: 8),
                 Text(
