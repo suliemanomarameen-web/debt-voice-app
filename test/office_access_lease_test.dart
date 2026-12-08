@@ -38,6 +38,20 @@ void main() {
     expect(issued['_leaseDurationMs'], const Duration(hours: 24).inMilliseconds);
   });
 
+  test('subtracts request latency so response transit cannot extend the lease', () {
+    final issued = OfficeAccessLease.issue(
+      serverPayload(),
+      localNow: localStart,
+      requestElapsedMilliseconds: const Duration(minutes: 10).inMilliseconds,
+    );
+
+    expect(issued['access'], 'full');
+    expect(
+      issued['_leaseDurationMs'],
+      const Duration(hours: 23, minutes: 50).inMilliseconds,
+    );
+  });
+
   test('fails closed to read-only when server lease timestamps are missing', () {
     final issued = OfficeAccessLease.issue(
       serverPayload()..remove('serverTime'),
