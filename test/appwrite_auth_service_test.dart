@@ -8,6 +8,18 @@ class FakeApi implements LicensingAuthApi {
   bool failGetUser = false;
   bool failDeleteSession = false;
   bool registrationEnabled = true;
+  bool officeAccessEnabled = false;
+  int officeAccessStatus = 200;
+  Map<String, dynamic> officeAccessPayload = {
+    'ok': true,
+    'access': 'full',
+    'officeId': 'office_1',
+    'deviceInstallationId': '123e4567-e89b-42d3-a456-426614174000',
+    'canAdd': true,
+    'canEdit': true,
+    'canDelete': true,
+    'writeLeaseExpiresAt': '2026-12-09T12:00:00.000Z',
+  };
   bool inactiveUser = false;
   int createAccountCalls = 0;
   int createSessionCalls = 0;
@@ -86,10 +98,18 @@ class FakeApi implements LicensingAuthApi {
       return LicensingFunctionResponse(
         statusCode: 200,
         body: jsonEncode({
+          'ok': true,
+          'officeAccessContext': officeAccessEnabled ? 'enabled' : 'disabled',
           'officeRegistrationSubmission': registrationEnabled ? 'enabled' : 'disabled',
           'deviceRegistration': 'enabled',
           'deviceRegistrationApproval': 'enabled',
         }),
+      );
+    }
+    if (path.startsWith('/office-access-context?') && method == 'GET') {
+      return LicensingFunctionResponse(
+        statusCode: officeAccessStatus,
+        body: jsonEncode(officeAccessPayload),
       );
     }
     if (path == '/device-registration-context' && method == 'GET') {
@@ -291,6 +311,69 @@ void main() {
       expect(api.deleteSessionCalls, 1);
       expect(api.session, isNull);
       expect(service.isSignedIn, isFalse);
+    });
+
+    test('loads server office access context using the authenticated user JWT', () async {
+      final api = FakeApi()..officeAccessEnabled = true;
+      final service = AppwriteAuthService.forTesting(api: api);
+      await service.signIn(email: 'user@example.com', password: 'password123');
+
+      final context = await service.getOfficeAccessContext(
+        officeIdOverride: 'office_1',
+        deviceInstallationIdOverride: '123e4567-e89b-42d3-a456-426614174000',
+      );
+
+      expect(context?['access'], 'full');
+      expect(context?['canAdd'], true);
+      expect(api.createJwtCalls, 1);
+      final execution = api.executions.last;
+      expect(execution['path'], contains('/office-access-context?officeId=office_1'));
+      expect(execution['path'], contains('deviceInstallationId=123e4567'));
+      expect(execution['method'], 'GET');
+      expect(execution['headers']['X-Appwrite-User-JWT'], 'short-lived-user-jwt');
+    });
+
+    test('does not call access endpoint when server enforcement is explicitly disabled', () async {
+      final api = FakeApi();
+      final service = AppwriteAuthService.forTesting(api: api);
+      await service.signIn(email: 'user@example.com', password: 'password123');
+
+      final context = await service.getOfficeAccessContext(
+        officeIdOverride: 'office_1',
+        deviceInstallationIdOverride: '123e4567-e89b-42d3-a456-426614174000',
+      );
+
+      expect(context, isNull);
+      expect(api.createJwtCalls, 0);
+      expect(api.executions.last['path'], '/health');
+    });
+
+    test('preserves read-only and blocked server decisions without promoting them', () async {
+      final api = FakeApi()
+        ..officeAccessEnabled = true
+        ..officeAccessPayload = {
+          'ok': true,
+          'access': 'read_only',
+          'officeId': 'office_1',
+          'deviceInstallationId': '123e4567-e89b-42d3-a456-426614174000',
+          'canView': true,
+          'canPrint': true,
+          'canAdd': false,
+          'canEdit': false,
+          'canDelete': false,
+          'writeLeaseExpiresAt': null,
+        };
+      final service = AppwriteAuthService.forTesting(api: api);
+      await service.signIn(email: 'user@example.com', password: 'password123');
+
+      final context = await service.getOfficeAccessContext(
+        officeIdOverride: 'office_1',
+        deviceInstallationIdOverride: '123e4567-e89b-42d3-a456-426614174000',
+      );
+
+      expect(context?['access'], 'read_only');
+      expect(context?['canView'], true);
+      expect(context?['canAdd'], false);
     });
 
     test('loads office memberships for device enrollment using a short-lived JWT', () async {
