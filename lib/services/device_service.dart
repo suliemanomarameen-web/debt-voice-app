@@ -42,6 +42,10 @@ class DeviceService {
   }
 
   // ========== device_status ==========
+  static Future<String?> getStoredDeviceStatus() async {
+    return _storage.read(key: _keyDeviceStatus);
+  }
+
   static Future<String> getDeviceStatus() async {
     final v = await _storage.read(key: _keyDeviceStatus);
     return v ?? statusPending;
