@@ -1,6 +1,8 @@
 name: Flutter Tests
 
 on:
+  push:
+    branches: [ feature/office-payment-submission-client-2026-12-08 ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:
