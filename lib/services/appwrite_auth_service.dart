@@ -250,6 +250,155 @@ class AppwriteAuthService {
     _initialized = true;
   }
 
+  Future<Map<String, dynamic>> _health() async {
+    if (!isSignedIn) return {};
+    try {
+      final response = await _api.executeFunction(path: '/health', method: 'GET');
+      if (response.statusCode != 200) return {};
+      final decoded = jsonDecode(response.body);
+      return decoded is Map ? Map<String, dynamic>.from(decoded) : {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<bool> isDeviceRegistrationEnabled() async {
+    final health = await _health();
+    return health['deviceRegistration'] == 'enabled';
+  }
+
+  Future<bool> isDeviceRegistrationApprovalEnabled() async {
+    final health = await _health();
+    return health['deviceRegistrationApproval'] == 'enabled';
+  }
+
+  Map<String, dynamic> _decodeFunctionResponse(
+    LicensingFunctionResponse response, {
+    required int expectedStatus,
+    required String fallback,
+  }) {
+    Map<String, dynamic> payload = {};
+    try {
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map) payload = Map<String, dynamic>.from(decoded);
+    } catch (_) {}
+    if (response.statusCode != expectedStatus || payload['ok'] != true) {
+      final message = payload['message']?.toString();
+      throw Exception(message?.isNotEmpty == true
+          ? message
+          : '$fallback (رمز ${response.statusCode}).');
+    }
+    return payload;
+  }
+
+  Future<List<Map<String, dynamic>>> getDeviceRegistrationOffices() async {
+    if (_currentUser == null) await initialize();
+    if (_currentUser == null) throw Exception('سجّل الدخول أولاً.');
+    if (!await isDeviceRegistrationEnabled()) return [];
+    final jwt = await _api.createJwt();
+    if (jwt.isEmpty) throw Exception('تعذر إنشاء رمز جلسة آمن.');
+    final response = await _api.executeFunction(
+      path: '/device-registration-context',
+      method: 'GET',
+      headers: {'X-Appwrite-User-JWT': jwt},
+    );
+    final payload = _decodeFunctionResponse(
+      response,
+      expectedStatus: 200,
+      fallback: 'تعذر تحميل مكاتب الجهاز',
+    );
+    final offices = payload['offices'];
+    if (offices is! List) return [];
+    return offices
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList(growable: false);
+  }
+
+  Future<Map<String, dynamic>> registerDevice({
+    required String officeId,
+    required String deviceInstallationId,
+    required String deviceName,
+    required String appVersion,
+    required String platform,
+  }) async {
+    if (_currentUser == null) await initialize();
+    if (_currentUser == null) throw Exception('سجّل الدخول أولاً.');
+    if (!await isDeviceRegistrationEnabled()) {
+      throw Exception('تسجيل الأجهزة غير مفعّل حالياً.');
+    }
+    final jwt = await _api.createJwt();
+    if (jwt.isEmpty) throw Exception('تعذر إنشاء رمز جلسة آمن.');
+    final response = await _api.executeFunction(
+      path: '/device-registration',
+      method: 'POST',
+      body: jsonEncode({
+        'officeId': officeId,
+        'deviceInstallationId': deviceInstallationId,
+        'deviceName': deviceName,
+        'appVersion': appVersion,
+        'platform': platform,
+      }),
+      headers: {'X-Appwrite-User-JWT': jwt},
+    );
+    return _decodeFunctionResponse(
+      response,
+      expectedStatus: 200,
+      fallback: 'تعذر تسجيل الجهاز',
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> listPendingDeviceRequests({
+    required String officeId,
+  }) async {
+    if (_currentUser == null) await initialize();
+    if (_currentUser == null) throw Exception('سجّل الدخول أولاً.');
+    if (!await isDeviceRegistrationApprovalEnabled()) return [];
+    final jwt = await _api.createJwt();
+    if (jwt.isEmpty) throw Exception('تعذر إنشاء رمز جلسة آمن.');
+    final response = await _api.executeFunction(
+      path: '/device-registration-requests?officeId=${Uri.encodeQueryComponent(officeId)}',
+      method: 'GET',
+      headers: {'X-Appwrite-User-JWT': jwt},
+    );
+    final payload = _decodeFunctionResponse(
+      response,
+      expectedStatus: 200,
+      fallback: 'تعذر تحميل طلبات الأجهزة',
+    );
+    final requests = payload['requests'];
+    if (requests is! List) return [];
+    return requests
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList(growable: false);
+  }
+
+  Future<Map<String, dynamic>> decideDeviceRegistration({
+    required String deviceId,
+    required bool approve,
+    String? reason,
+  }) async {
+    if (_currentUser == null) await initialize();
+    if (_currentUser == null) throw Exception('سجّل الدخول أولاً.');
+    if (!await isDeviceRegistrationApprovalEnabled()) {
+      throw Exception('إدارة طلبات الأجهزة غير مفعّلة حالياً.');
+    }
+    final jwt = await _api.createJwt();
+    if (jwt.isEmpty) throw Exception('تعذر إنشاء رمز جلسة آمن.');
+    final response = await _api.executeFunction(
+      path: '/device-registration/$deviceId/${approve ? 'approve' : 'reject'}',
+      method: 'POST',
+      body: approve ? '{}' : jsonEncode({'reason': reason?.trim() ?? ''}),
+      headers: {'X-Appwrite-User-JWT': jwt},
+    );
+    return _decodeFunctionResponse(
+      response,
+      expectedStatus: 200,
+      fallback: approve ? 'تعذر اعتماد الجهاز' : 'تعذر رفض الجهاز',
+    );
+  }
+
   Future<bool> isRegistrationSubmissionEnabled() async {
     if (!isSignedIn) return false;
     try {
