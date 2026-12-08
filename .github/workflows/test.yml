@@ -1,6 +1,8 @@
 name: Flutter Tests
 
 on:
+  push:
+    branches: [ feature/flutter-office-entitlement-enforcement-2026-12-08 ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:
