@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 
 import '../config/licensing_config.dart';
 import 'device_service.dart';
+import 'office_access_lease.dart';
 
 class LicensingUser {
   final String id;
@@ -279,15 +280,6 @@ class AppwriteAuthService {
     final deviceInstallationId =
         deviceInstallationIdOverride ?? await DeviceService.getDeviceId();
     final cacheKey = '${_currentUser?.id ?? 'anonymous'}:${officeId ?? ''}:$deviceInstallationId';
-    final now = DateTime.now();
-
-    if (!forceRefresh &&
-        _officeAccessCache != null &&
-        _officeAccessCacheKey == cacheKey &&
-        _officeAccessCacheUntil != null &&
-        now.isBefore(_officeAccessCacheUntil!)) {
-      return Map<String, dynamic>.from(_officeAccessCache!);
-    }
 
     Future<Map<String, dynamic>?> cachedLease() async {
       try {
@@ -303,19 +295,19 @@ class AppwriteAuthService {
             value['deviceInstallationId'] != deviceInstallationId) {
           return null;
         }
-        final access = value['access'];
-        if (access == 'full') {
-          final expiry = DateTime.tryParse(
-            value['writeLeaseExpiresAt']?.toString() ?? '',
-          );
-          if (expiry == null || !DateTime.now().isBefore(expiry)) return null;
-        } else if (access != 'read_only' && access != 'blocked') {
-          return null;
+        final validated = OfficeAccessLease.validateCached(value);
+        if (validated == null) return null;
+        final stored = <String, dynamic>{
+          ...validated,
+          '_leaseUserId': value['_leaseUserId'],
+        };
+        if (value['access'] == 'full') {
+          await DeviceService.setOfficeAccessLease(jsonEncode(stored));
         }
-        _officeAccessCache = value;
+        _officeAccessCache = stored;
         _officeAccessCacheKey = cacheKey;
         _officeAccessCacheUntil = DateTime.now().add(const Duration(seconds: 30));
-        return value;
+        return stored;
       } catch (_) {
         return null;
       }
@@ -413,8 +405,9 @@ class AppwriteAuthService {
         payload['deviceInstallationId'] != deviceInstallationId) {
       throw Exception('استجابة الترخيص لا تطابق هذا المكتب والجهاز.');
     }
-    await DeviceService.setOfficeAccessLease(jsonEncode(payload));
-    return remember(payload);
+    final leasedPayload = OfficeAccessLease.issue(payload);
+    await DeviceService.setOfficeAccessLease(jsonEncode(leasedPayload));
+    return remember(leasedPayload);
   }
 
   void clearOfficeAccessCache() {
