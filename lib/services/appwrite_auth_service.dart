@@ -239,7 +239,6 @@ class AppwriteAuthService {
       _currentUser = user;
       _initialized = true;
       clearOfficeAccessCache();
-      await DeviceService.clearOfficeAccessLease();
       return user;
     } catch (_) {
       _currentUser = null;
