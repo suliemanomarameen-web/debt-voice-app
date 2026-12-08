@@ -46,6 +46,16 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('pubspec.lock', '.github/workflows/build-two-license-test-apks.yml') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
       - name: Set isolated test version
         run: |
           sed -i 's/^version: .*/version: 1.0.101+101/' pubspec.yaml
@@ -394,12 +404,32 @@ jobs:
       - name: Build accountant one test APK
         env:
           TEST_KEYSTORE_PASSWORD: ${{ secrets.TEST_KEYSTORE_PASSWORD }}
-        run: flutter build apk --debug --flavor accountantOne --build-name 1.0.101 --build-number 101
+        run: |
+          for attempt in 1 2 3; do
+            if flutter build apk --debug --flavor accountantOne --build-name 1.0.101 --build-number 101; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Accountant one build attempt $attempt failed; retrying after a short delay."
+              sleep $((attempt * 30))
+            fi
+          done
+          exit 1
 
       - name: Build accountant two test APK
         env:
           TEST_KEYSTORE_PASSWORD: ${{ secrets.TEST_KEYSTORE_PASSWORD }}
-        run: flutter build apk --debug --flavor accountantTwo --build-name 1.0.101 --build-number 101
+        run: |
+          for attempt in 1 2 3; do
+            if flutter build apk --debug --flavor accountantTwo --build-name 1.0.101 --build-number 101; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Accountant two build attempt $attempt failed; retrying after a short delay."
+              sleep $((attempt * 30))
+            fi
+          done
+          exit 1
 
       - name: Verify APK identity, signing, and distinct launcher icons
         shell: bash
