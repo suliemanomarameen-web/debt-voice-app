@@ -33,18 +33,30 @@ jobs:
         run: flutter pub get
       - name: Add namespace to legacy record plugin for AGP 8 validation
         run: |
-          plugin_dir="$HOME/.pub-cache/hosted/pub.dev/record-4.4.4/android"
-          manifest="$plugin_dir/src/main/AndroidManifest.xml"
-          gradle_file="$plugin_dir/build.gradle"
-          package_name="$(sed -n 's/.*package="\\([^"]*\\)".*/\\1/p' "$manifest" | head -n 1)"
-          if [ -z "$package_name" ]; then
-            echo "Could not determine the legacy record plugin namespace from its manifest."
-            exit 1
-          fi
-          if ! grep -q 'namespace' "$gradle_file"; then
-            sed -i "/^android[[:space:]]*{/a\\    namespace '$package_name'" "$gradle_file"
-          fi
-          echo "Applied CI-only namespace '$package_name' to cached record plugin."
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          plugin_dir = Path.home() / ".pub-cache/hosted/pub.dev/record-4.4.4/android"
+          manifest = plugin_dir / "src/main/AndroidManifest.xml"
+          gradle_file = plugin_dir / "build.gradle"
+          match = re.search(r'package="([^"]+)"', manifest.read_text())
+          if not match:
+              raise SystemExit("Could not determine the legacy record plugin namespace from its manifest.")
+          package_name = match.group(1)
+          gradle_text = gradle_file.read_text()
+          if "namespace" not in gradle_text:
+              gradle_text, count = re.subn(
+                  r"(android\\s*\\{)",
+                  r"\\1\\n    namespace '" + package_name + "'",
+                  gradle_text,
+                  count=1,
+              )
+              if count != 1:
+                  raise SystemExit("Could not find the Android Gradle block in record-4.4.4.")
+              gradle_file.write_text(gradle_text)
+          print(f"Applied CI-only namespace '{package_name}' to cached record plugin.")
+          PY
       - name: Regenerate Android platform files
         run: |
           rm -rf android
