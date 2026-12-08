@@ -272,10 +272,7 @@ class AppwriteAuthService {
   }) async {
     final officeId = await DeviceService.getLicensedOfficeId();
     final deviceInstallationId = await DeviceService.getDeviceId();
-    if (officeId == null || officeId.isEmpty) {
-      throw Exception('اختر المكتب وسجّل هذا الجهاز أولاً قبل إجراء أي تغيير.');
-    }
-    final cacheKey = '$officeId:$deviceInstallationId';
+    final cacheKey = '${officeId ?? ''}:$deviceInstallationId';
     final now = DateTime.now();
 
     if (!forceRefresh &&
@@ -293,7 +290,9 @@ class AppwriteAuthService {
         final decoded = jsonDecode(raw);
         if (decoded is! Map) return null;
         final value = Map<String, dynamic>.from(decoded);
-        if (value['officeId'] != officeId ||
+        if (officeId == null ||
+            officeId.isEmpty ||
+            value['officeId'] != officeId ||
             value['deviceInstallationId'] != deviceInstallationId) {
           return null;
         }
@@ -358,6 +357,9 @@ class AppwriteAuthService {
       final cached = await cachedLease();
       if (cached != null) return cached;
       throw Exception('خدمة صلاحية المكتب غير مهيأة؛ تم إيقاف الكتابة احتياطياً.');
+    }
+    if (officeId == null || officeId.isEmpty) {
+      throw Exception('اختر المكتب وسجّل هذا الجهاز أولاً قبل إجراء أي تغيير.');
     }
 
     try {
