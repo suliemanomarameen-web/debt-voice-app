@@ -78,7 +78,7 @@ class _DeviceRegistrationManagementSectionState
               await widget.service.listPendingDeviceRequests(officeId: officeId);
         }
       }
-      final localStatus = await DeviceService.getDeviceStatus();
+      final localStatus = await DeviceService.getStoredDeviceStatus();
       if (!mounted) return;
       setState(() {
         _registrationEnabled = registrationEnabled;
@@ -224,6 +224,8 @@ class _DeviceRegistrationManagementSectionState
 
   String _statusLabel(String? status) {
     switch (status) {
+      case null:
+        return 'غير مسجل';
       case 'authorized':
         return 'معتمد';
       case 'pending':
