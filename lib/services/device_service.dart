@@ -55,7 +55,14 @@ class DeviceService {
   }
 
   static Future<void> setDeviceStatus(String status) async {
+    final current = await _storage.read(key: _keyDeviceStatus);
+    if (current != status) await clearOfficeAccessLease();
     await _storage.write(key: _keyDeviceStatus, value: status);
+  }
+
+  static Future<void> clearDeviceStatus() async {
+    await _storage.delete(key: _keyDeviceStatus);
+    await clearOfficeAccessLease();
   }
 
   static Future<bool> isAuthorized() async {
@@ -85,6 +92,10 @@ class DeviceService {
 
   static Future<void> setLicensedOfficeId(String officeId) async {
     final value = officeId.trim();
+    final current = await _storage.read(key: _keyLicensedOfficeId);
+    if (current != value) {
+      await clearDeviceStatus();
+    }
     if (value.isEmpty) {
       await _storage.delete(key: _keyLicensedOfficeId);
     } else {
