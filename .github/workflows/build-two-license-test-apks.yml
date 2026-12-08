@@ -398,7 +398,7 @@ jobs:
       - name: Verify APK identity, signing, and distinct launcher icons
         shell: bash
         run: |
-          set -euo pipefail
+          set -euxo pipefail
           APK_ONE="build/app/outputs/flutter-apk/app-accountantone-debug.apk"
           APK_TWO="build/app/outputs/flutter-apk/app-accountanttwo-debug.apk"
           test -s "$APK_ONE"
@@ -412,6 +412,7 @@ jobs:
 
           BADGING_ONE="$("$AAPT" dump badging "$APK_ONE")"
           BADGING_TWO="$("$AAPT" dump badging "$APK_TWO")"
+          printf '%s\n' "=== Accountant one APK metadata ===" "$BADGING_ONE" "=== Accountant two APK metadata ===" "$BADGING_TWO"
           grep -Fq "package: name='ye.sulieman.debtbook.test.accountant1.debug' versionCode='101' versionName='1.0.101'" <<< "$BADGING_ONE"
           grep -Fq "package: name='ye.sulieman.debtbook.test.accountant2.debug' versionCode='101' versionName='1.0.101'" <<< "$BADGING_TWO"
           grep -Fq "application-label:'دفتر الديون - اختبار 1'" <<< "$BADGING_ONE"
