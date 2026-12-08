@@ -141,8 +141,8 @@ class _DeviceRegistrationManagementSectionState
         platform: _platform(),
       );
       final status = result['deviceStatus']?.toString() ?? 'pending';
-      await DeviceService.setDeviceStatus(status);
       await DeviceService.setLicensedOfficeId(officeId);
+      await DeviceService.setDeviceStatus(status);
       if (!mounted) return;
       setState(() {
         _deviceStatus = status;
@@ -322,7 +322,10 @@ class _DeviceRegistrationManagementSectionState
                   onChanged: _busy
                       ? null
                       : (value) async {
-                          setState(() => _selectedOfficeId = value);
+                          setState(() {
+                            _selectedOfficeId = value;
+                            _deviceStatus = null;
+                          });
                           if (value != null && value.isNotEmpty) {
                             await DeviceService.setLicensedOfficeId(value);
                           } else {
