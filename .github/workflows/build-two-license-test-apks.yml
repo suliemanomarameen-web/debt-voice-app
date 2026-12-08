@@ -1,0 +1,379 @@
+name: Build Two Isolated License Test APKs
+
+on:
+  push:
+    branches: [feature/device-enrollment-office-primary-admin-2026-12-08]
+  pull_request:
+    branches: [main]
+    paths:
+      - 'lib/services/appwrite_auth_service.dart'
+      - 'lib/services/device_service.dart'
+      - 'lib/screens/license_account_screen.dart'
+      - 'lib/widgets/device_registration_management_section.dart'
+      - 'test/appwrite_auth_service_test.dart'
+      - 'pubspec.yaml'
+      - '.github/workflows/build-two-license-test-apks.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dual-test-apks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout licensing test branch
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.29.0'
+          channel: stable
+          cache: true
+
+      - name: Set isolated test version
+        run: |
+          sed -i 's/^version: .*/version: 1.0.101+101/' pubspec.yaml
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze Dart code
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - name: Run Flutter tests
+        run: flutter test
+
+      - name: Generate Android project
+        run: |
+          rm -rf android
+          flutter create --platforms=android --org ye.sulieman --project-name debtbook .
+
+          # Flutter 3.29 creates Kotlin DSL by default; use the same
+          # Groovy/AGP setup as the repository's validated Android workflow.
+          rm -f android/app/build.gradle.kts android/settings.gradle.kts
+
+          mkdir -p android/app/src/main/kotlin/ye/sulieman/debtbook
+          cat > android/app/src/main/kotlin/ye/sulieman/debtbook/MainActivity.kt <<'KOTEOF'
+          package ye.sulieman.debtbook
+
+          import android.os.Bundle
+          import io.flutter.embedding.android.FlutterFragmentActivity
+          import io.flutter.embedding.engine.FlutterEngine
+          import io.flutter.plugin.common.MethodChannel
+          import java.io.File
+
+          class MainActivity : FlutterFragmentActivity() {
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  if (!handlerInstalled) {
+                      val previous = Thread.getDefaultUncaughtExceptionHandler()
+                      Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+                          try {
+                              File(filesDir, CRASH_FILE).writeText(formatCrash(error))
+                          } catch (_: Throwable) {
+                          }
+                          previous?.uncaughtException(thread, error)
+                      }
+                      handlerInstalled = true
+                  }
+              }
+
+              override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+                  super.configureFlutterEngine(flutterEngine)
+                  MethodChannel(
+                      flutterEngine.dartExecutor.binaryMessenger,
+                      CHANNEL
+                  ).setMethodCallHandler { call, result ->
+                      val file = File(filesDir, CRASH_FILE)
+                      when (call.method) {
+                          "readLastCrash" -> result.success(if (file.exists()) file.readText() else null)
+                          "clearLastCrash" -> result.success(!file.exists() || file.delete())
+                          else -> result.notImplemented()
+                      }
+                  }
+              }
+
+              private fun formatCrash(error: Throwable): String {
+                  val output = StringBuilder()
+                  var current: Throwable? = error
+                  var depth = 0
+                  while (current != null && depth < 4) {
+                      output.append("type: ").append(current.javaClass.name).append('\n')
+                      current.stackTrace.take(50).forEach { frame ->
+                          output.append("at ")
+                              .append(frame.className).append('.')
+                              .append(frame.methodName).append('(')
+                              .append(frame.fileName ?: "Unknown").append(':')
+                              .append(frame.lineNumber).append(")\n")
+                      }
+                      current = current.cause
+                      depth++
+                  }
+                  return output.toString()
+              }
+
+              companion object {
+                  private const val CHANNEL = "ye.sulieman.debtbook/crash_diagnostics"
+                  private const val CRASH_FILE = "last_uncaught_android_exception.txt"
+                  private var handlerInstalled = false
+              }
+          }
+          KOTEOF
+
+          git show "${GITHUB_SHA}:android/app/src/main/AndroidManifest.xml" > android/app/src/main/AndroidManifest.xml
+          sed -i 's/android:label="دفتر الديون"/android:label="@string\/app_name"/' android/app/src/main/AndroidManifest.xml
+
+      - name: Configure Gradle and isolated test flavors
+        run: |
+          cat > android/app/build.gradle <<'GRADLEEOF'
+          plugins {
+              id "com.android.application"
+              id "org.jetbrains.kotlin.android"
+              id "dev.flutter.flutter-gradle-plugin"
+          }
+
+          android {
+              namespace "ye.sulieman.debtbook"
+              compileSdk 36
+              ndkVersion "27.0.12077973"
+
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_1_8
+                  targetCompatibility JavaVersion.VERSION_1_8
+                  coreLibraryDesugaringEnabled true
+              }
+
+              kotlinOptions {
+                  jvmTarget = "1.8"
+              }
+
+              defaultConfig {
+                  applicationId "ye.sulieman.debtbook"
+                  minSdk 23
+                  targetSdk 35
+                  versionCode flutter.versionCode
+                  versionName flutter.versionName
+              }
+
+              flavorDimensions "accountantTest"
+              productFlavors {
+                  accountantOne {
+                      dimension "accountantTest"
+                      applicationIdSuffix ".test.accountant1"
+                      resValue "string", "app_name", "دفتر الديون - اختبار 1"
+                  }
+                  accountantTwo {
+                      dimension "accountantTest"
+                      applicationIdSuffix ".test.accountant2"
+                      resValue "string", "app_name", "دفتر الديون - اختبار 2"
+                  }
+              }
+
+              signingConfigs {
+                  test {
+                      storeFile file("test-signing.jks")
+                      storePassword System.getenv("TEST_KEYSTORE_PASSWORD")
+                      keyAlias "debt-test"
+                      keyPassword System.getenv("TEST_KEYSTORE_PASSWORD")
+                  }
+              }
+
+              buildTypes {
+                  debug {
+                      applicationIdSuffix ".debug"
+                      signingConfig signingConfigs.test
+                  }
+                  release {
+                  }
+              }
+          }
+
+          dependencies {
+              coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.1.4"
+          }
+
+          flutter {
+              source "../.."
+          }
+          GRADLEEOF
+
+          cat > android/settings.gradle <<'EOF'
+          pluginManagement {
+              def flutterSdkPath = {
+                  def properties = new Properties()
+                  file("local.properties").withInputStream { properties.load(it) }
+                  def flutterSdkPath = properties.getProperty("flutter.sdk")
+                  assert flutterSdkPath != null, "flutter.sdk not set in local.properties"
+                  return flutterSdkPath
+              }()
+
+              includeBuild("$flutterSdkPath/packages/flutter_tools/gradle")
+
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+                  maven { url 'https://maven.aliyun.com/repository/google' }
+                  maven { url 'https://maven.aliyun.com/repository/central' }
+              }
+          }
+
+          plugins {
+              id "dev.flutter.flutter-plugin-loader" version "1.0.0"
+              id "com.android.application" version "8.10.1" apply false
+              id "org.jetbrains.kotlin.android" version "2.2.0" apply false
+          }
+
+          include ":app"
+          EOF
+
+          cat > android/build.gradle <<'EOF'
+          allprojects {
+              repositories {
+                  google()
+                  mavenCentral()
+                  maven { url 'https://maven.aliyun.com/repository/google' }
+                  maven { url 'https://maven.aliyun.com/repository/central' }
+              }
+          }
+
+          rootProject.buildDir = "../build"
+          subprojects {
+              project.buildDir = "${rootProject.buildDir}/${project.name}"
+          }
+          subprojects { subproject ->
+              subproject.afterEvaluate {
+                  if (subproject.hasProperty('android')) {
+                      try {
+                          def androidExt = subproject.android
+                          def currentNs = null
+                          try { currentNs = androidExt.namespace } catch (Exception ignored) {}
+                          if (currentNs == null || currentNs.isEmpty()) {
+                              def pkgName = null
+                              def manifestFile = subproject.file('src/main/AndroidManifest.xml')
+                              if (manifestFile.exists()) {
+                                  def matcher = manifestFile.text =~ /package\\s*=\\s*"([^"]+)"/
+                                  if (matcher.find()) pkgName = matcher.group(1)
+                              }
+                              if (pkgName == null || pkgName.isEmpty()) {
+                                  def grp = subproject.group?.toString() ?: ''
+                                  pkgName = (grp.isEmpty() || grp == 'unspecified')
+                                      ? "com.${subproject.name.replaceAll('[^a-zA-Z0-9]', '')}" : grp
+                              }
+                              androidExt.namespace = pkgName
+                          }
+                      } catch (Exception e) {
+                          println "⚠️ [Auto-Namespace] ${subproject.name}: ${e.message}"
+                      }
+                  }
+              }
+          }
+          subprojects { project.evaluationDependsOn(":app") }
+          tasks.register("clean", Delete) { delete rootProject.buildDir }
+          EOF
+
+          cat > android/gradle.properties <<'EOF'
+          org.gradle.jvmargs=-Xmx4G -XX:MaxMetaspaceSize=2G
+          android.useAndroidX=true
+          android.enableJetifier=true
+          org.gradle.daemon=false
+          org.gradle.parallel=true
+          org.gradle.caching=true
+          EOF
+
+          cat > android/gradle/wrapper/gradle-wrapper.properties <<'EOF'
+          distributionBase=GRADLE_USER_HOME
+          distributionPath=wrapper/dists
+          zipStoreBase=GRADLE_USER_HOME
+          zipStorePath=wrapper/dists
+          distributionUrl=https://services.gradle.org/distributions/gradle-8.11.1-all.zip
+          EOF
+
+          # Give each test install a visibly different Android 8.0+ launcher icon.
+          python3 <<'PY'
+          from pathlib import Path
+
+          variants = {
+              'accountantOne': ('#145DA0', '#EAF4FF'),
+              'accountantTwo': ('#9A3412', '#FFF1E8'),
+          }
+          for flavor, (background, accent) in variants.items():
+              root = Path(f'android/app/src/{flavor}/res')
+              (root / 'mipmap-anydpi-v26').mkdir(parents=True, exist_ok=True)
+              (root / 'values').mkdir(parents=True, exist_ok=True)
+              (root / 'drawable').mkdir(parents=True, exist_ok=True)
+
+              (root / 'mipmap-anydpi-v26/ic_launcher.xml').write_text(
+                  '''<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/test_icon_background"/>
+              <foreground android:drawable="@drawable/test_icon_foreground"/>
+          </adaptive-icon>''', encoding='utf-8')
+
+              (root / 'values/colors.xml').write_text(
+                  f'<resources><color name="test_icon_background">{background}</color></resources>',
+                  encoding='utf-8')
+
+              (root / 'drawable/test_icon_foreground.xml').write_text(
+                  f'''<vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp" android:height="108dp"
+              android:viewportWidth="108" android:viewportHeight="108">
+              <path android:fillColor="#FFFFFFFF"
+                  android:pathData="M30,18 L62,18 L78,34 L78,88 L30,88 Z"/>
+              <path android:fillColor="{accent}"
+                  android:pathData="M62,18 L62,35 L78,35 Z"/>
+              <path android:strokeColor="{background}" android:strokeWidth="4"
+                  android:strokeLineCap="round" android:pathData="M40,51 L68,51 M40,63 L68,63 M40,75 L59,75"/>
+          </vector>''', encoding='utf-8')
+          PY
+
+      - name: Prepare stable test signing key
+        env:
+          TEST_KEYSTORE_BASE64: ${{ secrets.TEST_KEYSTORE_BASE64 }}
+        run: |
+          test -n "$TEST_KEYSTORE_BASE64" || { echo "Missing TEST_KEYSTORE_BASE64 repository secret"; exit 1; }
+          printf '%s' "$TEST_KEYSTORE_BASE64" | base64 --decode > android/app/test-signing.jks
+          test -s android/app/test-signing.jks
+
+      - name: Build accountant one test APK
+        env:
+          TEST_KEYSTORE_PASSWORD: ${{ secrets.TEST_KEYSTORE_PASSWORD }}
+        run: flutter build apk --debug --flavor accountantOne --build-name 1.0.101 --build-number 101
+
+      - name: Build accountant two test APK
+        env:
+          TEST_KEYSTORE_PASSWORD: ${{ secrets.TEST_KEYSTORE_PASSWORD }}
+        run: flutter build apk --debug --flavor accountantTwo --build-name 1.0.101 --build-number 101
+
+      - name: Verify APK outputs
+        run: |
+          test -s build/app/outputs/flutter-apk/app-accountantone-debug.apk
+          test -s build/app/outputs/flutter-apk/app-accountanttwo-debug.apk
+          ls -lh build/app/outputs/flutter-apk/app-accountantone-debug.apk build/app/outputs/flutter-apk/app-accountanttwo-debug.apk
+
+      - name: Upload accountant one APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: debt-voice-test-accountant-1-v1.0.101
+          path: build/app/outputs/flutter-apk/app-accountantone-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload accountant two APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: debt-voice-test-accountant-2-v1.0.101
+          path: build/app/outputs/flutter-apk/app-accountanttwo-debug.apk
+          if-no-files-found: error
+          retention-days: 14
