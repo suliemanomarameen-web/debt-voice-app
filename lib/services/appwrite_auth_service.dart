@@ -401,14 +401,18 @@ class AppwriteAuthService {
     }
 
     LicensingFunctionResponse response;
+    var requestElapsedMilliseconds = 0;
     try {
       final jwt = await _api.createJwt();
       if (jwt.isEmpty) throw Exception('تعذر إنشاء رمز جلسة آمن.');
+      final requestTimer = Stopwatch()..start();
       response = await _api.executeFunction(
         path: '/office-access-context?officeId=${Uri.encodeQueryComponent(officeId)}&deviceInstallationId=${Uri.encodeQueryComponent(deviceInstallationId)}',
         method: 'GET',
         headers: {'X-Appwrite-User-JWT': jwt},
       );
+      requestTimer.stop();
+      requestElapsedMilliseconds = requestTimer.elapsedMilliseconds;
     } catch (_) {
       final cached = await cachedLease();
       if (cached != null) return cached;
@@ -424,7 +428,10 @@ class AppwriteAuthService {
         payload['deviceInstallationId'] != deviceInstallationId) {
       throw Exception('استجابة الترخيص لا تطابق هذا المكتب والجهاز.');
     }
-    final leasedPayload = OfficeAccessLease.issue(payload);
+    final leasedPayload = OfficeAccessLease.issue(
+      payload,
+      requestElapsedMilliseconds: requestElapsedMilliseconds,
+    );
     final rememberedPayload = remember(leasedPayload);
     await DeviceService.setOfficeAccessLease(jsonEncode(rememberedPayload));
     return rememberedPayload;
