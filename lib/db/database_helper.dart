@@ -2205,6 +2205,7 @@ class DatabaseHelper {
   }) async {
     if (oldPrefix.isEmpty || newPrefix.isEmpty) return 0;
     if (oldPrefix == newPrefix) return 0;
+    await requireOfficeWriteAccess('canEdit');
 
     final db = await database;
     int updatedCount = 0;
@@ -2606,6 +2607,7 @@ class DatabaseHelper {
   }
 
   Future<void> clearAll() async {
+    await requireOfficeWriteAccess('canDelete');
     final db = await database;
     await db.delete('transactions');
     await db.delete('customers');
