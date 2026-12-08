@@ -71,6 +71,7 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
+          import re
 
           settings = Path("android/settings.gradle.kts")
           s = settings.read_text()
@@ -78,7 +79,12 @@ jobs:
           new_agp = 'id("com.android.application") version "8.9.1"'
           if old_agp not in s:
               raise SystemExit("Expected generated Android Gradle Plugin 8.7.0 declaration.")
-          settings.write_text(s.replace(old_agp, new_agp, 1))
+          s = s.replace(old_agp, new_agp, 1)
+          kotlin_pattern = r'(id\("org\\.jetbrains\\.kotlin\\.android"\)\\s+version\\s+")([^"]+)(")'
+          s, kotlin_matches = re.subn(kotlin_pattern, r'\\g<1>2.2.0\\g<3>', s, count=1)
+          if kotlin_matches != 1:
+              raise SystemExit("Could not find the generated Kotlin Android Gradle plugin version.")
+          settings.write_text(s)
 
           wrapper = Path("android/gradle/wrapper/gradle-wrapper.properties")
           w = wrapper.read_text()
@@ -107,7 +113,7 @@ jobs:
           else:
               a = a.rstrip() + '\n\ndependencies {\n' + dependency + '\n}\n'
           app.write_text(a)
-          print("Applied CI-only AGP 8.9.1, Gradle 8.11.1, compileSdk 36, NDK 27, and core-library desugaring.")
+          print("Applied CI-only AGP 8.9.1, Kotlin 2.2.0, Gradle 8.11.1, compileSdk 36, NDK 27, and core-library desugaring.")
           PY
       - name: Build debug APK
         run: flutter build apk --debug --no-pub
