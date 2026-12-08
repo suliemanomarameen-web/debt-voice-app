@@ -2,7 +2,7 @@ name: Build Two Isolated License Test APKs
 
 on:
   push:
-    branches: [feature/device-enrollment-office-primary-admin-2026-12-08]
+    branches: [feature/device-enrollment-office-primary-admin-2026-12-08, feature/flutter-office-entitlement-enforcement-2026-12-08]
   pull_request:
     branches: [main, feature/device-enrollment-office-primary-admin-2026-12-08]
     paths:

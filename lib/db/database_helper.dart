@@ -9,8 +9,22 @@ import '../models/transaction.dart';
 import '../models/log_event.dart';
 import '../services/settings_service.dart';
 import '../services/device_service.dart';
+import '../services/appwrite_auth_service.dart';
 
 class DatabaseHelper {
+  Future<void> requireOfficeWriteAccess(String capability) async {
+    if (!const {'canAdd', 'canEdit', 'canDelete'}.contains(capability)) {
+      throw ArgumentError.value(capability, 'capability');
+    }
+    final context = await AppwriteAuthService.instance.getOfficeAccessContext();
+    if (context == null) return;
+    if (context['access'] != 'full' || context[capability] != true) {
+      throw StateError(
+        'انتهت صلاحية الكتابة لهذا المكتب. يمكنك عرض وطباعة البيانات، لكن لا يمكن إضافة البيانات أو تعديلها أو حذفها حالياً.',
+      );
+    }
+  }
+
   static final DatabaseHelper instance = DatabaseHelper._init();
   static Database? _db;
   DatabaseHelper._init();
@@ -1241,6 +1255,7 @@ class DatabaseHelper {
   // ═══════════════════════════════════════════════════════════
 
   Future<int> insertCustomer(Customer c) async {
+    await requireOfficeWriteAccess('canAdd');
     final db = await database;
     final map = c.toMap();
     map['created_from_device'] ??= await DeviceService.getDeviceId();
@@ -1279,6 +1294,7 @@ class DatabaseHelper {
   }
 
   Future<int> updateCustomer(Customer c, {String? by}) async {
+    await requireOfficeWriteAccess('canEdit');
     final db = await database;
     final data = c.toMap();
     data['updated_at'] = _now();
@@ -1300,6 +1316,7 @@ class DatabaseHelper {
   Future<int> updateCustomerFields(
       int id, Map<String, dynamic> fields, {String? by}) async {
     if (fields.isEmpty) return 0;
+    await requireOfficeWriteAccess('canEdit');
     try {
       final db = await database;
       final data = Map<String, dynamic>.from(fields);
@@ -1327,6 +1344,7 @@ class DatabaseHelper {
   }
 
   Future<int> softDeleteCustomer(int id, {String? by}) async {
+    await requireOfficeWriteAccess('canDelete');
     try {
       final db = await database;
       final now = _now();
@@ -1366,6 +1384,7 @@ class DatabaseHelper {
   }
 
   Future<int> restoreCustomer(int id, {String? by}) async {
+    await requireOfficeWriteAccess('canEdit');
     try {
       final db = await database;
       final now = _now();
@@ -1467,6 +1486,7 @@ class DatabaseHelper {
   }
 
   Future<int> hardDeleteCustomer(int id) async {
+    await requireOfficeWriteAccess('canDelete');
     try {
       final db = await database;
       final rows = await db.query('customers',
@@ -1701,6 +1721,7 @@ class DatabaseHelper {
   }
 
   Future<int> setCustomerActive(int id, bool active, {String? by}) async {
+    await requireOfficeWriteAccess('canEdit');
     final db = await database;
     try {
       final now = _now();
@@ -1739,6 +1760,7 @@ class DatabaseHelper {
   // ═══════════════════════════════════════════════════════════
 
   Future<int> insertTransaction(Transaction t) async {
+    await requireOfficeWriteAccess('canAdd');
     final db = await database;
     final map = t.toMap();
     map['created_from_device'] ??= await DeviceService.getDeviceId();
@@ -1789,6 +1811,7 @@ class DatabaseHelper {
   }
 
   Future<int> updateTransaction(Transaction t, {String? by}) async {
+    await requireOfficeWriteAccess('canEdit');
     final db = await database;
     final now = _now();
 
@@ -1808,6 +1831,7 @@ class DatabaseHelper {
   Future<int> updateTransactionFields(
       int id, Map<String, dynamic> fields, {String? by}) async {
     if (fields.isEmpty) return 0;
+    await requireOfficeWriteAccess('canEdit');
     try {
       final db = await database;
       final now = _now();
@@ -1830,6 +1854,7 @@ class DatabaseHelper {
   }
 
   Future<int> softDeleteTransaction(int id, {String? by}) async {
+    await requireOfficeWriteAccess('canDelete');
     try {
       final db = await database;
       final now = _now();
@@ -1854,6 +1879,7 @@ class DatabaseHelper {
   }
 
   Future<int> restoreTransaction(int id, {String? by}) async {
+    await requireOfficeWriteAccess('canEdit');
     try {
       final db = await database;
       final now = _now();
@@ -1909,6 +1935,7 @@ class DatabaseHelper {
   }
 
   Future<int> hardDeleteTransaction(int id) async {
+    await requireOfficeWriteAccess('canDelete');
     try {
       final db = await database;
       final rows = await db.query(
@@ -2178,6 +2205,7 @@ class DatabaseHelper {
   }) async {
     if (oldPrefix.isEmpty || newPrefix.isEmpty) return 0;
     if (oldPrefix == newPrefix) return 0;
+    await requireOfficeWriteAccess('canEdit');
 
     final db = await database;
     int updatedCount = 0;
@@ -2579,6 +2607,7 @@ class DatabaseHelper {
   }
 
   Future<void> clearAll() async {
+    await requireOfficeWriteAccess('canDelete');
     final db = await database;
     await db.delete('transactions');
     await db.delete('customers');
