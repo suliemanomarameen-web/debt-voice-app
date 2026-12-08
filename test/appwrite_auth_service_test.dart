@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:debt_voice_app/services/appwrite_auth_service.dart';
 
@@ -8,6 +9,19 @@ class FakeApi implements LicensingAuthApi {
   bool failGetUser = false;
   bool failDeleteSession = false;
   bool registrationEnabled = true;
+  bool officeAccessEnabled = false;
+  int officeAccessStatus = 200;
+  Map<String, dynamic> officeAccessPayload = {
+    'ok': true,
+    'access': 'full',
+    'officeId': 'office_1',
+    'deviceInstallationId': '123e4567-e89b-42d3-a456-426614174000',
+    'canAdd': true,
+    'canEdit': true,
+    'canDelete': true,
+    'serverTime': '2026-12-08T12:00:00.000Z',
+    'writeLeaseExpiresAt': '2026-12-09T12:00:00.000Z',
+  };
   bool inactiveUser = false;
   int createAccountCalls = 0;
   int createSessionCalls = 0;
@@ -86,8 +100,42 @@ class FakeApi implements LicensingAuthApi {
       return LicensingFunctionResponse(
         statusCode: 200,
         body: jsonEncode({
+          'ok': true,
+          'officeAccessContext': officeAccessEnabled ? 'enabled' : 'disabled',
           'officeRegistrationSubmission': registrationEnabled ? 'enabled' : 'disabled',
+          'deviceRegistration': 'enabled',
+          'deviceRegistrationApproval': 'enabled',
         }),
+      );
+    }
+    if (path.startsWith('/office-access-context?') && method == 'GET') {
+      return LicensingFunctionResponse(
+        statusCode: officeAccessStatus,
+        body: jsonEncode(officeAccessPayload),
+      );
+    }
+    if (path == '/device-registration-context' && method == 'GET') {
+      return const LicensingFunctionResponse(
+        statusCode: 200,
+        body: '{"ok":true,"offices":[{"officeId":"office_1","officeName":"مكتب صنعاء","officeStatus":"active","role":"primary_admin"}]}',
+      );
+    }
+    if (path == '/device-registration' && method == 'POST') {
+      return const LicensingFunctionResponse(
+        statusCode: 200,
+        body: '{"ok":true,"deviceId":"device_1","deviceStatus":"pending"}',
+      );
+    }
+    if (path.startsWith('/device-registration-requests?') && method == 'GET') {
+      return const LicensingFunctionResponse(
+        statusCode: 200,
+        body: '{"ok":true,"officeId":"office_1","requests":[{"deviceId":"device_2","deviceName":"هاتف","status":"pending"}]}',
+      );
+    }
+    if (path.startsWith('/device-registration/') && method == 'POST') {
+      return const LicensingFunctionResponse(
+        statusCode: 200,
+        body: '{"ok":true,"deviceId":"device_2","deviceStatus":"authorized"}',
       );
     }
     if (path == '/registration-requests' && method == 'GET') {
@@ -104,6 +152,10 @@ class FakeApi implements LicensingAuthApi {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  const secureStorageChannel = MethodChannel('plugins.it_nomads.com/flutter_secure_storage');
+  secureStorageChannel.setMockMethodCallHandler((call) async => null);
+
   group('AppwriteAuthService', () {
     test('restores a session persisted by the Appwrite SDK cookie jar', () async {
       final api = FakeApi()..session = 'persisted-cookie';
@@ -265,6 +317,131 @@ void main() {
       expect(api.deleteSessionCalls, 1);
       expect(api.session, isNull);
       expect(service.isSignedIn, isFalse);
+    });
+
+    test('loads server office access context using the authenticated user JWT', () async {
+      final api = FakeApi()..officeAccessEnabled = true;
+      final service = AppwriteAuthService.forTesting(api: api);
+      await service.signIn(email: 'user@example.com', password: 'password123');
+
+      final context = await service.getOfficeAccessContext(
+        officeIdOverride: 'office_1',
+        deviceInstallationIdOverride: '123e4567-e89b-42d3-a456-426614174000',
+      );
+
+      expect(context?['access'], 'full');
+      expect(context?['canAdd'], true);
+      expect(api.createJwtCalls, 1);
+      final execution = api.executions.last;
+      expect(execution['path'], contains('/office-access-context?officeId=office_1'));
+      expect(execution['path'], contains('deviceInstallationId=123e4567'));
+      expect(execution['method'], 'GET');
+      expect(execution['headers']['X-Appwrite-User-JWT'], 'short-lived-user-jwt');
+    });
+
+    test('does not call access endpoint when server enforcement is explicitly disabled', () async {
+      final api = FakeApi();
+      final service = AppwriteAuthService.forTesting(api: api);
+      await service.signIn(email: 'user@example.com', password: 'password123');
+
+      final context = await service.getOfficeAccessContext(
+        officeIdOverride: 'office_1',
+        deviceInstallationIdOverride: '123e4567-e89b-42d3-a456-426614174000',
+      );
+
+      expect(context, isNull);
+      expect(api.createJwtCalls, 0);
+      expect(api.executions.last['path'], '/health');
+    });
+
+    test('preserves read-only and blocked server decisions without promoting them', () async {
+      final api = FakeApi()
+        ..officeAccessEnabled = true
+        ..officeAccessPayload = {
+          'ok': true,
+          'access': 'read_only',
+          'officeId': 'office_1',
+          'deviceInstallationId': '123e4567-e89b-42d3-a456-426614174000',
+          'canView': true,
+          'canPrint': true,
+          'canAdd': false,
+          'canEdit': false,
+          'canDelete': false,
+          'writeLeaseExpiresAt': null,
+        };
+      final service = AppwriteAuthService.forTesting(api: api);
+      await service.signIn(email: 'user@example.com', password: 'password123');
+
+      final context = await service.getOfficeAccessContext(
+        officeIdOverride: 'office_1',
+        deviceInstallationIdOverride: '123e4567-e89b-42d3-a456-426614174000',
+      );
+
+      expect(context?['access'], 'read_only');
+      expect(context?['canView'], true);
+      expect(context?['canAdd'], false);
+    });
+
+    test('loads office memberships for device enrollment using a short-lived JWT', () async {
+      final api = FakeApi();
+      final service = AppwriteAuthService.forTesting(api: api);
+      await service.signIn(email: 'user@example.com', password: 'password123');
+
+      final offices = await service.getDeviceRegistrationOffices();
+
+      expect(offices.single['role'], 'primary_admin');
+      expect(api.executions.last['path'], '/device-registration-context');
+      expect(api.executions.last['headers']['X-Appwrite-User-JWT'], 'short-lived-user-jwt');
+    });
+
+    test('registers this device without sending any client-supplied role or status', () async {
+      final api = FakeApi();
+      final service = AppwriteAuthService.forTesting(api: api);
+      await service.signIn(email: 'user@example.com', password: 'password123');
+
+      final result = await service.registerDevice(
+        officeId: 'office_1',
+        deviceInstallationId: '123e4567-e89b-42d3-a456-426614174000',
+        deviceName: 'هاتف الاختبار',
+        appVersion: '1.0.101',
+        platform: 'android',
+      );
+
+      expect(result['deviceStatus'], 'pending');
+      final execution = api.executions.last;
+      expect(execution['path'], '/device-registration');
+      expect(jsonDecode(execution['body']), {
+        'officeId': 'office_1',
+        'deviceInstallationId': '123e4567-e89b-42d3-a456-426614174000',
+        'deviceName': 'هاتف الاختبار',
+        'appVersion': '1.0.101',
+        'platform': 'android',
+      });
+      expect(jsonDecode(execution['body']).containsKey('role'), isFalse);
+    });
+
+    test('loads pending requests and submits office-primary-admin decisions', () async {
+      final api = FakeApi();
+      final service = AppwriteAuthService.forTesting(api: api);
+      await service.signIn(email: 'user@example.com', password: 'password123');
+
+      final requests = await service.listPendingDeviceRequests(officeId: 'office_1');
+      expect(requests.single['deviceId'], 'device_2');
+
+      final approved = await service.decideDeviceRegistration(
+        deviceId: 'device_2',
+        approve: true,
+      );
+      expect(approved['deviceStatus'], 'authorized');
+      expect(api.executions.last['path'], '/device-registration/device_2/approve');
+
+      await service.decideDeviceRegistration(
+        deviceId: 'device_2',
+        approve: false,
+        reason: 'جهاز غير معروف',
+      );
+      expect(api.executions.last['path'], '/device-registration/device_2/reject');
+      expect(jsonDecode(api.executions.last['body']), {'reason': 'جهاز غير معروف'});
     });
   });
 }

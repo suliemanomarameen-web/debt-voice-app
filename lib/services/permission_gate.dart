@@ -4,11 +4,31 @@ import 'auth_service.dart';
 import 'device_service.dart';
 import 'settings_service.dart';
 import '../config/app_settings.dart';
+import 'appwrite_auth_service.dart';
 
 /// بوابة الصلاحيات — تُطبَّق على كل إجراء حساس
 class PermissionGate {
+  static const Map<String, String> _licenseWriteCapabilities = {
+    'add_customers': 'canAdd',
+    'edit_customers': 'canEdit',
+    'delete_customers': 'canDelete',
+    'toggle_customer_active': 'canEdit',
+    'edit_max_balance': 'canEdit',
+    'add_transactions': 'canAdd',
+    'edit_transactions': 'canEdit',
+    'delete_transactions': 'canDelete',
+  };
+
   static Future<bool> check(String permission) async {
     try {
+      final capability = _licenseWriteCapabilities[permission];
+      if (capability != null) {
+        final access = await AppwriteAuthService.instance.getOfficeAccessContext();
+        if (access != null &&
+            (access['access'] != 'full' || access[capability] != true)) {
+          return false;
+        }
+      }
       if (await DeviceService.isPrimaryDevice()) return true;
       return await AccountantsService.hasPermission(permission);
     } catch (_) {
@@ -22,7 +42,23 @@ class PermissionGate {
     String? message,
   }) async {
     if (await check(permission)) return true;
-    if (context.mounted) _showDenied(context, message);
+    var denialMessage = message;
+    if (_licenseWriteCapabilities.containsKey(permission)) {
+      try {
+        final access = await AppwriteAuthService.instance.getOfficeAccessContext();
+        if (access?['access'] == 'read_only') {
+          denialMessage =
+              'انتهت مهلة السماح للاشتراك. يمكنك عرض وطباعة الكشوف والتقارير، لكن الإضافة والتعديل والحذف متوقفة.';
+        } else if (access?['access'] == 'blocked') {
+          denialMessage =
+              'هذا الجهاز أو المكتب غير مخوّل حالياً. تحقق من تسجيل الجهاز وصلاحية المكتب.';
+        }
+      } catch (_) {
+        denialMessage =
+            'تعذر التحقق من صلاحية المكتب. أعد الاتصال بالإنترنت ثم حاول مجدداً.';
+      }
+    }
+    if (context.mounted) _showDenied(context, denialMessage);
     return false;
   }
 

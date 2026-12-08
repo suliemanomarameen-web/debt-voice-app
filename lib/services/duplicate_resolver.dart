@@ -23,6 +23,9 @@ class DuplicateResolver {
     String? by,
   }) async {
     final db = DatabaseHelper.instance;
+    await db.requireOfficeWriteAccess('canAdd');
+    await db.requireOfficeWriteAccess('canEdit');
+    await db.requireOfficeWriteAccess('canDelete');
 
     try {
       final dup = await db.getDuplicateByIdRaw(duplicateId);
@@ -164,6 +167,9 @@ class DuplicateResolver {
     String? by,
   }) async {
     final db = DatabaseHelper.instance;
+    await db.requireOfficeWriteAccess('canAdd');
+    await db.requireOfficeWriteAccess('canEdit');
+    await db.requireOfficeWriteAccess('canDelete');
 
     try {
       final dup = await db.getDuplicateByIdRaw(duplicateId);
@@ -285,6 +291,8 @@ class DuplicateResolver {
     String? by,
   }) async {
     final db = DatabaseHelper.instance;
+    await db.requireOfficeWriteAccess('canAdd');
+    await db.requireOfficeWriteAccess('canEdit');
 
     try {
       final dup = await db.getDuplicateByIdRaw(duplicateId);

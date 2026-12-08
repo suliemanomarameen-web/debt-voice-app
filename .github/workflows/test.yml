@@ -1,8 +1,10 @@
 name: Flutter Tests
 
 on:
+  push:
+    branches: [ feature/flutter-office-entitlement-enforcement-2026-12-08 ]
   pull_request:
-    branches: [ main ]
+    branches: [ main, feature/device-enrollment-office-primary-admin-2026-12-08 ]
   workflow_dispatch:
 
 permissions:
