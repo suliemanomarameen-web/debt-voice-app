@@ -99,11 +99,11 @@ jobs:
           marker = "    compileOptions {"
           if marker not in a:
               raise SystemExit("Generated app Gradle file has no compileOptions block.")
-          a = a.replace(marker, marker + "\\n        isCoreLibraryDesugaringEnabled = true", 1)
+          a = a.replace(marker, marker + "\n        isCoreLibraryDesugaringEnabled = true", 1)
           dep_marker = "dependencies {"
           if dep_marker not in a:
               raise SystemExit("Generated app Gradle file has no dependencies block.")
-          a = a.replace(dep_marker, dep_marker + '\\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")', 1)
+          a = a.replace(dep_marker, dep_marker + '\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")', 1)
           app.write_text(a)
           print("Applied CI-only AGP 8.9.1, Gradle 8.11.1, compileSdk 36, NDK 27, and core-library desugaring.")
           PY
