@@ -80,8 +80,8 @@ jobs:
           if old_agp not in s:
               raise SystemExit("Expected generated Android Gradle Plugin 8.7.0 declaration.")
           s = s.replace(old_agp, new_agp, 1)
-          kotlin_pattern = r'(id\("org\\.jetbrains\\.kotlin\\.android"\)\\s+version\\s+")([^"]+)(")'
-          s, kotlin_matches = re.subn(kotlin_pattern, r'\\g<1>2.2.0\\g<3>', s, count=1)
+          kotlin_pattern = r'(id\("org\.jetbrains\.kotlin\.android"\)\s+version\s+")([^"]+)(")'
+          s, kotlin_matches = re.subn(kotlin_pattern, r'\g<1>2.2.0\g<3>', s, count=1)
           if kotlin_matches != 1:
               raise SystemExit("Could not find the generated Kotlin Android Gradle plugin version.")
           settings.write_text(s)
