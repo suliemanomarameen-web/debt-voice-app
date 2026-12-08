@@ -4,11 +4,31 @@ import 'auth_service.dart';
 import 'device_service.dart';
 import 'settings_service.dart';
 import '../config/app_settings.dart';
+import 'appwrite_auth_service.dart';
 
 /// بوابة الصلاحيات — تُطبَّق على كل إجراء حساس
 class PermissionGate {
+  static const Map<String, String> _licenseWriteCapabilities = {
+    'add_customers': 'canAdd',
+    'edit_customers': 'canEdit',
+    'delete_customers': 'canDelete',
+    'toggle_customer_active': 'canEdit',
+    'edit_max_balance': 'canEdit',
+    'add_transactions': 'canAdd',
+    'edit_transactions': 'canEdit',
+    'delete_transactions': 'canDelete',
+  };
+
   static Future<bool> check(String permission) async {
     try {
+      final capability = _licenseWriteCapabilities[permission];
+      if (capability != null) {
+        final access = await AppwriteAuthService.instance.getOfficeAccessContext();
+        if (access != null &&
+            (access['access'] != 'full' || access[capability] != true)) {
+          return false;
+        }
+      }
       if (await DeviceService.isPrimaryDevice()) return true;
       return await AccountantsService.hasPermission(permission);
     } catch (_) {
