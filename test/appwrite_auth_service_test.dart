@@ -19,6 +19,7 @@ class FakeApi implements LicensingAuthApi {
     'canAdd': true,
     'canEdit': true,
     'canDelete': true,
+    'serverTime': '2026-12-08T12:00:00.000Z',
     'writeLeaseExpiresAt': '2026-12-09T12:00:00.000Z',
   };
   bool inactiveUser = false;
