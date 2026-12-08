@@ -182,6 +182,7 @@ class AppwriteAuthService {
       } else {
         _currentUser = user;
       }
+      clearOfficeAccessCache();
       _initialized = true;
       return _currentUser;
     } on AppwriteException catch (error) {
@@ -237,6 +238,8 @@ class AppwriteAuthService {
       }
       _currentUser = user;
       _initialized = true;
+      clearOfficeAccessCache();
+      await DeviceService.clearOfficeAccessLease();
       return user;
     } catch (_) {
       _currentUser = null;
@@ -276,7 +279,7 @@ class AppwriteAuthService {
         officeIdOverride ?? await DeviceService.getLicensedOfficeId();
     final deviceInstallationId =
         deviceInstallationIdOverride ?? await DeviceService.getDeviceId();
-    final cacheKey = '${officeId ?? ''}:$deviceInstallationId';
+    final cacheKey = '${_currentUser?.id ?? 'anonymous'}:${officeId ?? ''}:$deviceInstallationId';
     final now = DateTime.now();
 
     if (!forceRefresh &&
@@ -294,7 +297,8 @@ class AppwriteAuthService {
         final decoded = jsonDecode(raw);
         if (decoded is! Map) return null;
         final value = Map<String, dynamic>.from(decoded);
-        if (officeId == null ||
+        if ((_currentUser != null && value['_leaseUserId'] != _currentUser!.id) ||
+            officeId == null ||
             officeId.isEmpty ||
             value['officeId'] != officeId ||
             value['deviceInstallationId'] != deviceInstallationId) {
@@ -319,10 +323,14 @@ class AppwriteAuthService {
     }
 
     Map<String, dynamic> remember(Map<String, dynamic> value) {
-      _officeAccessCache = Map<String, dynamic>.from(value);
+      final stored = <String, dynamic>{
+        ...value,
+        '_leaseUserId': _currentUser?.id,
+      };
+      _officeAccessCache = stored;
       _officeAccessCacheKey = cacheKey;
       _officeAccessCacheUntil = DateTime.now().add(const Duration(seconds: 30));
-      return Map<String, dynamic>.from(value);
+      return Map<String, dynamic>.from(stored);
     }
 
     Map<String, dynamic> decode(LicensingFunctionResponse response) {
