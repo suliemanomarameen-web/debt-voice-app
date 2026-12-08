@@ -418,8 +418,11 @@ jobs:
           grep -Fq "application-label:'دفتر الديون - اختبار 1'" <<< "$BADGING_ONE"
           grep -Fq "application-label:'دفتر الديون - اختبار 2'" <<< "$BADGING_TWO"
 
-          CERT_ONE="$("$APKSIGNER" verify --print-certs "$APK_ONE" | awk -F': ' '/Signer #1 certificate SHA-256 digest/ {print $2; exit}')"
-          CERT_TWO="$("$APKSIGNER" verify --print-certs "$APK_TWO" | awk -F': ' '/Signer #1 certificate SHA-256 digest/ {print $2; exit}')"
+          CERT_OUTPUT_ONE="$("$APKSIGNER" verify --print-certs "$APK_ONE")"
+          CERT_OUTPUT_TWO="$("$APKSIGNER" verify --print-certs "$APK_TWO")"
+          printf '%s\\n' "=== Accountant one signer certificate ===" "$CERT_OUTPUT_ONE" "=== Accountant two signer certificate ===" "$CERT_OUTPUT_TWO"
+          CERT_ONE="$(grep -Eio '[0-9a-f]{64}' <<< "$CERT_OUTPUT_ONE" | head -n 1)"
+          CERT_TWO="$(grep -Eio '[0-9a-f]{64}' <<< "$CERT_OUTPUT_TWO" | head -n 1)"
           test -n "$CERT_ONE"
           test "$CERT_ONE" = "$CERT_TWO"
 
