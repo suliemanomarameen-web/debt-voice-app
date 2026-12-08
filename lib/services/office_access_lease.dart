@@ -16,6 +16,7 @@ class OfficeAccessLease {
   static Map<String, dynamic> issue(
     Map<String, dynamic> serverPayload, {
     DateTime? localNow,
+    int requestElapsedMilliseconds = 0,
   }) {
     final result = Map<String, dynamic>.from(serverPayload);
     if (result['access'] == 'read_only') {
@@ -40,7 +41,12 @@ class OfficeAccessLease {
       return _readOnly(result, 'offline_write_lease_invalid');
     }
 
-    final duration = serverExpiry.difference(serverTime).inMilliseconds;
+    final serverDuration = serverExpiry.difference(serverTime).inMilliseconds;
+    if (requestElapsedMilliseconds < 0 ||
+        requestElapsedMilliseconds >= serverDuration) {
+      return _readOnly(result, 'offline_write_lease_invalid');
+    }
+    final duration = serverDuration - requestElapsedMilliseconds;
     if (duration <= 0 || duration > maxLeaseMilliseconds) {
       return _readOnly(result, 'offline_write_lease_invalid');
     }
