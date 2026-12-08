@@ -42,7 +42,23 @@ class PermissionGate {
     String? message,
   }) async {
     if (await check(permission)) return true;
-    if (context.mounted) _showDenied(context, message);
+    var denialMessage = message;
+    if (_licenseWriteCapabilities.containsKey(permission)) {
+      try {
+        final access = await AppwriteAuthService.instance.getOfficeAccessContext();
+        if (access?['access'] == 'read_only') {
+          denialMessage =
+              'انتهت مهلة السماح للاشتراك. يمكنك عرض وطباعة الكشوف والتقارير، لكن الإضافة والتعديل والحذف متوقفة.';
+        } else if (access?['access'] == 'blocked') {
+          denialMessage =
+              'هذا الجهاز أو المكتب غير مخوّل حالياً. تحقق من تسجيل الجهاز وصلاحية المكتب.';
+        }
+      } catch (_) {
+        denialMessage =
+            'تعذر التحقق من صلاحية المكتب. أعد الاتصال بالإنترنت ثم حاول مجدداً.';
+      }
+    }
+    if (context.mounted) _showDenied(context, denialMessage);
     return false;
   }
 
