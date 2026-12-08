@@ -279,7 +279,9 @@ class AppwriteAuthService {
         officeIdOverride ?? await DeviceService.getLicensedOfficeId();
     final deviceInstallationId =
         deviceInstallationIdOverride ?? await DeviceService.getDeviceId();
-    final cacheKey = '${_currentUser?.id ?? 'anonymous'}:${officeId ?? ''}:$deviceInstallationId';
+    final storedDeviceStatus = await DeviceService.getDeviceStatus();
+    final cacheKey =
+        '${_currentUser?.id ?? 'anonymous'}:${officeId ?? ''}:$deviceInstallationId:$storedDeviceStatus';
 
     Future<Map<String, dynamic>?> cachedLease() async {
       try {
