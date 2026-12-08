@@ -71,30 +71,35 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          import re
 
           settings = Path("android/settings.gradle.kts")
           s = settings.read_text()
-          s2, count = re.subn(r'(id\\("com\\.android\\.application"\\) version ")8\\.7\\.0(")', r'\\g<1>8.9.1\\2', s, count=1)
-          if count != 1:
-              raise SystemExit("Expected generated Android Gradle Plugin 8.7.0 declaration exactly once.")
-          settings.write_text(s2)
+          old_agp = 'id("com.android.application") version "8.7.0"'
+          new_agp = 'id("com.android.application") version "8.9.1"'
+          if old_agp not in s:
+              raise SystemExit("Expected generated Android Gradle Plugin 8.7.0 declaration.")
+          settings.write_text(s.replace(old_agp, new_agp, 1))
 
           wrapper = Path("android/gradle/wrapper/gradle-wrapper.properties")
           w = wrapper.read_text()
-          w2, count = re.subn(r'gradle-8\\.10\\.2-(all|bin)\\.zip', r'gradle-8.11.1-\\1.zip', w, count=1)
-          if count != 1:
-              raise SystemExit("Expected generated Gradle 8.10.2 wrapper exactly once.")
-          wrapper.write_text(w2)
+          old_wrapper = "gradle-8.10.2-all.zip"
+          new_wrapper = "gradle-8.11.1-all.zip"
+          if old_wrapper not in w:
+              raise SystemExit("Expected generated Gradle 8.10.2 wrapper.")
+          wrapper.write_text(w.replace(old_wrapper, new_wrapper, 1))
 
           app = Path("android/app/build.gradle.kts")
           a = app.read_text()
+          if "compileSdk = flutter.compileSdkVersion" not in a:
+              raise SystemExit("Expected generated Flutter compileSdk declaration.")
           a = a.replace("compileSdk = flutter.compileSdkVersion", "compileSdk = 36", 1)
+          if "ndkVersion = flutter.ndkVersion" not in a:
+              raise SystemExit("Expected generated Flutter NDK declaration.")
           a = a.replace("ndkVersion = flutter.ndkVersion", 'ndkVersion = "27.0.12077973"', 1)
           marker = "    compileOptions {"
           if marker not in a:
               raise SystemExit("Generated app Gradle file has no compileOptions block.")
-          a = a.replace(marker, marker + '\\n        isCoreLibraryDesugaringEnabled = true', 1)
+          a = a.replace(marker, marker + "\\n        isCoreLibraryDesugaringEnabled = true", 1)
           dep_marker = "dependencies {"
           if dep_marker not in a:
               raise SystemExit("Generated app Gradle file has no dependencies block.")
