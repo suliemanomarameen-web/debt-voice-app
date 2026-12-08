@@ -47,8 +47,8 @@ jobs:
           gradle_text = gradle_file.read_text()
           if "namespace" not in gradle_text:
               gradle_text, count = re.subn(
-                  r"(android\\s*\\{)",
-                  r"\\1\\n    namespace '" + package_name + "'",
+                  r"(android\s*\{)",
+                  r"\1\n    namespace '" + package_name + "'",
                   gradle_text,
                   count=1,
               )
