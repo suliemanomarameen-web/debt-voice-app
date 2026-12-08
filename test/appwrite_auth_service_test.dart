@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:debt_voice_app/services/appwrite_auth_service.dart';
 
@@ -150,6 +151,10 @@ class FakeApi implements LicensingAuthApi {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  const secureStorageChannel = MethodChannel('plugins.it_nomads.com/flutter_secure_storage');
+  secureStorageChannel.setMockMethodCallHandler((call) async => null);
+
   group('AppwriteAuthService', () {
     test('restores a session persisted by the Appwrite SDK cookie jar', () async {
       final api = FakeApi()..session = 'persisted-cookie';
