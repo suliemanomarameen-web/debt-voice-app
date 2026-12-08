@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 
 import '../services/appwrite_auth_service.dart';
 import '../widgets/device_registration_management_section.dart';
+import '../widgets/office_payment_submission_section.dart';
 
 class LicenseAccountScreen extends StatefulWidget {
   const LicenseAccountScreen({super.key});
@@ -409,6 +410,8 @@ class _LicenseAccountScreenState extends State<LicenseAccountScreen> {
                     ),
                     const SizedBox(height: 12),
                     DeviceRegistrationManagementSection(service: _service),
+                    const SizedBox(height: 12),
+                    OfficePaymentSubmissionSection(service: _service),
                     const SizedBox(height: 12),
                     if (_registrationEnabled) ...[
                       if (_requests.isNotEmpty) ...[
