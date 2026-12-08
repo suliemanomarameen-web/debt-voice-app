@@ -313,6 +313,24 @@ class AppwriteAuthService {
       }
     }
 
+    if (!forceRefresh &&
+        _officeAccessCache != null &&
+        _officeAccessCacheKey == cacheKey &&
+        _officeAccessCacheUntil != null &&
+        DateTime.now().isBefore(_officeAccessCacheUntil!)) {
+      final validated = OfficeAccessLease.validateCached(
+        _officeAccessCache!,
+        localNow: DateTime.now().toUtc(),
+      );
+      if (validated != null) {
+        _officeAccessCache = validated;
+        _officeAccessCacheUntil =
+            DateTime.now().add(const Duration(seconds: 30));
+        await DeviceService.setOfficeAccessLease(jsonEncode(validated));
+        return Map<String, dynamic>.from(validated);
+      }
+    }
+
     Map<String, dynamic> remember(Map<String, dynamic> value) {
       final stored = <String, dynamic>{
         ...value,
