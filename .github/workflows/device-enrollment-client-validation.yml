@@ -27,5 +27,9 @@ jobs:
           channel: stable
       - name: Get dependencies
         run: flutter pub get
+      - name: Regenerate Android platform files
+        run: |
+          rm -rf android
+          flutter create --platforms=android --org ye.sulieman --project-name debtbook .
       - name: Build debug APK
         run: flutter build apk --debug --no-pub
