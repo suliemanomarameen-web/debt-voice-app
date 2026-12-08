@@ -87,7 +87,33 @@ class FakeApi implements LicensingAuthApi {
         statusCode: 200,
         body: jsonEncode({
           'officeRegistrationSubmission': registrationEnabled ? 'enabled' : 'disabled',
+          'deviceRegistration': 'enabled',
+          'deviceRegistrationApproval': 'enabled',
         }),
+      );
+    }
+    if (path == '/device-registration-context' && method == 'GET') {
+      return const LicensingFunctionResponse(
+        statusCode: 200,
+        body: '{"ok":true,"offices":[{"officeId":"office_1","officeName":"مكتب صنعاء","officeStatus":"active","role":"primary_admin"}]}',
+      );
+    }
+    if (path == '/device-registration' && method == 'POST') {
+      return const LicensingFunctionResponse(
+        statusCode: 200,
+        body: '{"ok":true,"deviceId":"device_1","deviceStatus":"pending"}',
+      );
+    }
+    if (path.startsWith('/device-registration-requests?') && method == 'GET') {
+      return const LicensingFunctionResponse(
+        statusCode: 200,
+        body: '{"ok":true,"officeId":"office_1","requests":[{"deviceId":"device_2","deviceName":"هاتف","status":"pending"}]}',
+      );
+    }
+    if (path.startsWith('/device-registration/') && method == 'POST') {
+      return const LicensingFunctionResponse(
+        statusCode: 200,
+        body: '{"ok":true,"deviceId":"device_2","deviceStatus":"authorized"}',
       );
     }
     if (path == '/registration-requests' && method == 'GET') {
@@ -265,6 +291,68 @@ void main() {
       expect(api.deleteSessionCalls, 1);
       expect(api.session, isNull);
       expect(service.isSignedIn, isFalse);
+    });
+
+    test('loads office memberships for device enrollment using a short-lived JWT', () async {
+      final api = FakeApi();
+      final service = AppwriteAuthService.forTesting(api: api);
+      await service.signIn(email: 'user@example.com', password: 'password123');
+
+      final offices = await service.getDeviceRegistrationOffices();
+
+      expect(offices.single['role'], 'primary_admin');
+      expect(api.executions.last['path'], '/device-registration-context');
+      expect(api.executions.last['headers']['X-Appwrite-User-JWT'], 'short-lived-user-jwt');
+    });
+
+    test('registers this device without sending any client-supplied role or status', () async {
+      final api = FakeApi();
+      final service = AppwriteAuthService.forTesting(api: api);
+      await service.signIn(email: 'user@example.com', password: 'password123');
+
+      final result = await service.registerDevice(
+        officeId: 'office_1',
+        deviceInstallationId: '123e4567-e89b-42d3-a456-426614174000',
+        deviceName: 'هاتف الاختبار',
+        appVersion: '1.0.101',
+        platform: 'android',
+      );
+
+      expect(result['deviceStatus'], 'pending');
+      final execution = api.executions.last;
+      expect(execution['path'], '/device-registration');
+      expect(jsonDecode(execution['body']), {
+        'officeId': 'office_1',
+        'deviceInstallationId': '123e4567-e89b-42d3-a456-426614174000',
+        'deviceName': 'هاتف الاختبار',
+        'appVersion': '1.0.101',
+        'platform': 'android',
+      });
+      expect(jsonDecode(execution['body']).containsKey('role'), isFalse);
+    });
+
+    test('loads pending requests and submits office-primary-admin decisions', () async {
+      final api = FakeApi();
+      final service = AppwriteAuthService.forTesting(api: api);
+      await service.signIn(email: 'user@example.com', password: 'password123');
+
+      final requests = await service.listPendingDeviceRequests(officeId: 'office_1');
+      expect(requests.single['deviceId'], 'device_2');
+
+      final approved = await service.decideDeviceRegistration(
+        deviceId: 'device_2',
+        approve: true,
+      );
+      expect(approved['deviceStatus'], 'authorized');
+      expect(api.executions.last['path'], '/device-registration/device_2/approve');
+
+      await service.decideDeviceRegistration(
+        deviceId: 'device_2',
+        approve: false,
+        reason: 'جهاز غير معروف',
+      );
+      expect(api.executions.last['path'], '/device-registration/device_2/reject');
+      expect(jsonDecode(api.executions.last['body']), {'reason': 'جهاز غير معروف'});
     });
   });
 }
