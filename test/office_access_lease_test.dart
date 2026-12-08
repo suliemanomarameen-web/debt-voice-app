@@ -127,6 +127,6 @@ void main() {
     expect(issued['access'], 'read_only');
     expect(issued['canView'], true);
     expect(issued['canPrint'], true);
-    expect(issued['canAdd'], true);
+    expect(issued['canAdd'], false);
   });
 }
