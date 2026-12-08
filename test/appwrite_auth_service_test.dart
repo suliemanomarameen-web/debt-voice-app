@@ -19,7 +19,8 @@ class FakeApi implements LicensingAuthApi {
     'canAdd': true,
     'canEdit': true,
     'canDelete': true,
-    'writeLeaseExpiresAt': '2026-12-09T12:00:00.000Z',
+    'serverTime': DateTime.now().toUtc().toIso8601String(),
+    'writeLeaseExpiresAt': DateTime.now().toUtc().add(const Duration(hours: 24)).toIso8601String(),
   };
   bool inactiveUser = false;
   int createAccountCalls = 0;
