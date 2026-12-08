@@ -269,9 +269,13 @@ class AppwriteAuthService {
 
   Future<Map<String, dynamic>?> getOfficeAccessContext({
     bool forceRefresh = false,
+    String? officeIdOverride,
+    String? deviceInstallationIdOverride,
   }) async {
-    final officeId = await DeviceService.getLicensedOfficeId();
-    final deviceInstallationId = await DeviceService.getDeviceId();
+    final officeId =
+        officeIdOverride ?? await DeviceService.getLicensedOfficeId();
+    final deviceInstallationId =
+        deviceInstallationIdOverride ?? await DeviceService.getDeviceId();
     final cacheKey = '${officeId ?? ''}:$deviceInstallationId';
     final now = DateTime.now();
 
