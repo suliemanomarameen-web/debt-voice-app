@@ -259,7 +259,7 @@ class AppwriteAuthService {
   Future<Map<String, dynamic>> _health() async {
     try {
       final response = await _api.executeFunction(path: '/health', method: 'GET');
-      if (response.statusCode != 200) return {};
+      if (response.statusCode != 200) return {'_httpStatus': response.statusCode};
       final decoded = jsonDecode(response.body);
       return decoded is Map ? Map<String, dynamic>.from(decoded) : {};
     } catch (_) {
@@ -351,6 +351,9 @@ class AppwriteAuthService {
       if (cached != null) return cached;
       rethrow;
     }
+    if (health['_httpStatus'] == 401 || health['_httpStatus'] == 403) {
+      throw Exception('جلسة حساب المكتب غير صالحة؛ سجّل الدخول مجدداً.');
+    }
     if (health.isEmpty || health['ok'] != true) {
       final cached = await cachedLease();
       if (cached != null) return cached;
@@ -366,34 +369,45 @@ class AppwriteAuthService {
       throw Exception('اختر المكتب وسجّل هذا الجهاز أولاً قبل إجراء أي تغيير.');
     }
 
-    try {
-      if (_currentUser == null) await initialize();
-      if (_currentUser == null) {
-        throw Exception('سجّل الدخول إلى حساب المكتب للتحقق من الترخيص.');
+    if (_currentUser == null) {
+      try {
+        await initialize();
+      } catch (_) {
+        final cached = await cachedLease();
+        if (cached != null) return cached;
+        rethrow;
       }
+    }
+    if (_currentUser == null) {
+      throw Exception('سجّل الدخول إلى حساب المكتب للتحقق من الترخيص.');
+    }
+
+    LicensingFunctionResponse response;
+    try {
       final jwt = await _api.createJwt();
       if (jwt.isEmpty) throw Exception('تعذر إنشاء رمز جلسة آمن.');
-      final response = await _api.executeFunction(
+      response = await _api.executeFunction(
         path: '/office-access-context?officeId=${Uri.encodeQueryComponent(officeId)}&deviceInstallationId=${Uri.encodeQueryComponent(deviceInstallationId)}',
         method: 'GET',
         headers: {'X-Appwrite-User-JWT': jwt},
       );
-      if (response.statusCode >= 500) {
-        final cached = await cachedLease();
-        if (cached != null) return cached;
-      }
-      final payload = decode(response);
-      if (payload['officeId'] != officeId ||
-          payload['deviceInstallationId'] != deviceInstallationId) {
-        throw Exception('استجابة الترخيص لا تطابق هذا المكتب والجهاز.');
-      }
-      await DeviceService.setOfficeAccessLease(jsonEncode(payload));
-      return remember(payload);
-    } catch (error) {
+    } catch (_) {
       final cached = await cachedLease();
       if (cached != null) return cached;
       rethrow;
     }
+
+    if (response.statusCode >= 500) {
+      final cached = await cachedLease();
+      if (cached != null) return cached;
+    }
+    final payload = decode(response);
+    if (payload['officeId'] != officeId ||
+        payload['deviceInstallationId'] != deviceInstallationId) {
+      throw Exception('استجابة الترخيص لا تطابق هذا المكتب والجهاز.');
+    }
+    await DeviceService.setOfficeAccessLease(jsonEncode(payload));
+    return remember(payload);
   }
 
   void clearOfficeAccessCache() {
