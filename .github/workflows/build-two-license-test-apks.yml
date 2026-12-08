@@ -1,6 +1,8 @@
 name: Build Two Isolated License Test APKs
 
 on:
+  push:
+    branches: [feature/office-payment-submission-client-2026-12-08]
   pull_request:
     branches: [main]
     paths:
@@ -8,6 +10,7 @@ on:
       - 'lib/services/device_service.dart'
       - 'lib/screens/license_account_screen.dart'
       - 'lib/widgets/device_registration_management_section.dart'
+      - 'lib/widgets/office_payment_submission_section.dart'
       - 'test/appwrite_auth_service_test.dart'
       - 'pubspec.yaml'
       - '.github/workflows/build-two-license-test-apks.yml'
