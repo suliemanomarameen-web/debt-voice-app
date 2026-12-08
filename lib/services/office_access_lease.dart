@@ -18,7 +18,21 @@ class OfficeAccessLease {
     DateTime? localNow,
   }) {
     final result = Map<String, dynamic>.from(serverPayload);
-    if (result['access'] != 'full') return result;
+    if (result['access'] == 'read_only') {
+      return _readOnly(result, result['code']?.toString() ?? 'read_only');
+    }
+    if (result['access'] == 'blocked') {
+      return {
+        ...result,
+        'canView': false,
+        'canPrint': false,
+        'canViewReports': false,
+        'canAdd': false,
+        'canEdit': false,
+        'canDelete': false,
+      };
+    }
+    if (result['access'] != 'full') return _readOnly(result, 'offline_access_invalid');
 
     final serverTime = _parse(result['serverTime']);
     final serverExpiry = _parse(result['writeLeaseExpiresAt']);
@@ -49,7 +63,20 @@ class OfficeAccessLease {
   }) {
     final result = Map<String, dynamic>.from(cachedPayload);
     final access = result['access'];
-    if (access == 'read_only' || access == 'blocked') return result;
+    if (access == 'read_only') {
+      return _readOnly(result, result['code']?.toString() ?? 'read_only');
+    }
+    if (access == 'blocked') {
+      return {
+        ...result,
+        'canView': false,
+        'canPrint': false,
+        'canViewReports': false,
+        'canAdd': false,
+        'canEdit': false,
+        'canDelete': false,
+      };
+    }
     if (access != 'full') return null;
 
     final receivedAt = _parse(result['_leaseReceivedLocalAt']);
