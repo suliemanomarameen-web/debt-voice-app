@@ -53,6 +53,14 @@ abstract class LicensingAuthApi {
     required String method,
     String? body,
     Map<String, String> headers = const {},
+  });  Future<void> uploadPaymentProof({
+    required String bucketId,
+    required String fileId,
+    required String fileName,
+    required String contentType,
+    required String userId,
+    String? path,
+    List<int>? bytes,
   });
 }
 
@@ -146,6 +154,30 @@ class AppwriteLicensingAuthApi implements LicensingAuthApi {
     return LicensingFunctionResponse(
       statusCode: execution.responseStatusCode,
       body: execution.responseBody,
+    );
+  }
+
+
+  @override
+  Future<void> uploadPaymentProof({
+    required String bucketId,
+    required String fileId,
+    required String fileName,
+    required String contentType,
+    required String userId,
+    String? path,
+    List<int>? bytes,
+  }) async {
+    final input = path != null && path.isNotEmpty
+        ? InputFile.fromPath(path: path, filename: fileName, contentType: contentType)
+        : bytes != null && bytes.isNotEmpty
+            ? InputFile.fromBytes(bytes: bytes, filename: fileName, contentType: contentType)
+            : throw ArgumentError('Payment proof file bytes or path are required.');
+    await Storage(_client).createFile(
+      bucketId: bucketId,
+      fileId: fileId,
+      file: input,
+      permissions: [Permission.read(Role.user(userId))],
     );
   }
 }
@@ -340,6 +372,137 @@ class AppwriteAuthService {
           : 'تعذر إرسال طلب التسجيل (رمز ${response.statusCode}).');
     }
     return payload;
+  }
+
+  Future<Map<String, dynamic>> _health() async {
+    if (!isSignedIn) return {};
+    try {
+      final response = await _api.executeFunction(path: '/health', method: 'GET');
+      if (response.statusCode != 200) return {};
+      final decoded = jsonDecode(response.body);
+      return decoded is Map ? Map<String, dynamic>.from(decoded) : {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<bool> isOfficePaymentSubmissionEnabled() async {
+    final health = await _health();
+    return health['officePaymentSubmission'] == 'enabled';
+  }
+
+  Map<String, dynamic> _decodePaymentResponse(
+    LicensingFunctionResponse response, {
+    required int expectedStatus,
+    required String fallback,
+  }) {
+    Map<String, dynamic> payload = {};
+    try {
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map) payload = Map<String, dynamic>.from(decoded);
+    } catch (_) {}
+    if (response.statusCode != expectedStatus || payload['ok'] != true) {
+      final message = payload['message']?.toString();
+      throw Exception(message?.isNotEmpty == true
+          ? message
+          : '$fallback (رمز ${response.statusCode}).');
+    }
+    return payload;
+  }
+
+  Future<Map<String, dynamic>> getOfficePaymentContext() async {
+    if (_currentUser == null) await initialize();
+    if (_currentUser == null) throw Exception('سجّل الدخول أولاً.');
+    if (!await isOfficePaymentSubmissionEnabled()) {
+      throw Exception('إرسال الدفعات غير مفعّل حالياً.');
+    }
+    final jwt = await _api.createJwt();
+    if (jwt.isEmpty) throw Exception('تعذر إنشاء رمز جلسة آمن.');
+    final response = await _api.executeFunction(
+      path: '/office-payment-context',
+      method: 'GET',
+      headers: {'X-Appwrite-User-JWT': jwt},
+    );
+    return _decodePaymentResponse(response, expectedStatus: 200,
+        fallback: 'تعذر تحميل خطط الدفع والمكاتب');
+  }
+
+  Future<Map<String, dynamic>> createOfficePaymentUploadIntent({
+    required String officeId,
+  }) async {
+    if (_currentUser == null) await initialize();
+    if (_currentUser == null) throw Exception('سجّل الدخول أولاً.');
+    if (!await isOfficePaymentSubmissionEnabled()) {
+      throw Exception('إرسال الدفعات غير مفعّل حالياً.');
+    }
+    final jwt = await _api.createJwt();
+    if (jwt.isEmpty) throw Exception('تعذر إنشاء رمز جلسة آمن.');
+    final response = await _api.executeFunction(
+      path: '/office-payment-upload-intents',
+      method: 'POST',
+      body: jsonEncode({'officeId': officeId}),
+      headers: {'X-Appwrite-User-JWT': jwt},
+    );
+    return _decodePaymentResponse(response, expectedStatus: 200,
+        fallback: 'تعذر تجهيز رفع إثبات الدفع');
+  }
+
+  Future<void> uploadOfficePaymentProof({
+    required String bucketId,
+    required String fileId,
+    required String fileName,
+    required String contentType,
+    String? path,
+    List<int>? bytes,
+  }) async {
+    if (_currentUser == null) await initialize();
+    final user = _currentUser;
+    if (user == null) throw Exception('سجّل الدخول أولاً.');
+    await _api.uploadPaymentProof(
+      bucketId: bucketId,
+      fileId: fileId,
+      fileName: fileName,
+      contentType: contentType,
+      userId: user.id,
+      path: path,
+      bytes: bytes,
+    );
+  }
+
+  Future<Map<String, dynamic>> submitOfficePayment({
+    required String officeId,
+    required String planId,
+    required String paymentMethod,
+    required String paymentReference,
+    required String proofFileId,
+    required String uploadIntentId,
+    required String idempotencyKey,
+  }) async {
+    if (_currentUser == null) await initialize();
+    if (_currentUser == null) throw Exception('سجّل الدخول أولاً.');
+    if (!await isOfficePaymentSubmissionEnabled()) {
+      throw Exception('إرسال الدفعات غير مفعّل حالياً.');
+    }
+    final jwt = await _api.createJwt();
+    if (jwt.isEmpty) throw Exception('تعذر إنشاء رمز جلسة آمن.');
+    final response = await _api.executeFunction(
+      path: '/office-payments',
+      method: 'POST',
+      body: jsonEncode({
+        'officeId': officeId,
+        'planId': planId,
+        'paymentMethod': paymentMethod,
+        'paymentReference': paymentReference,
+        'proofFileId': proofFileId,
+        'uploadIntentId': uploadIntentId,
+      }),
+      headers: {
+        'X-Appwrite-User-JWT': jwt,
+        'X-Idempotency-Key': idempotencyKey,
+      },
+    );
+    return _decodePaymentResponse(response, expectedStatus: 200,
+        fallback: 'تعذر إرسال طلب الدفع');
   }
 
   void _validateCredentials(String email, String password) {
