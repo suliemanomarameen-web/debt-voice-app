@@ -70,6 +70,17 @@ class FakeApi implements LicensingAuthApi {
   }
 
   @override
+  Future<void> uploadPaymentProof({
+    required String bucketId,
+    required String fileId,
+    required String fileName,
+    required String contentType,
+    required String userId,
+    String? path,
+    List<int>? bytes,
+  }) async {}
+
+  @override
   Future<LicensingFunctionResponse> executeFunction({
     required String path,
     required String method,
@@ -87,6 +98,7 @@ class FakeApi implements LicensingAuthApi {
         statusCode: 200,
         body: jsonEncode({
           'officeRegistrationSubmission': registrationEnabled ? 'enabled' : 'disabled',
+          'officePaymentSubmission': 'enabled',
         }),
       );
     }
