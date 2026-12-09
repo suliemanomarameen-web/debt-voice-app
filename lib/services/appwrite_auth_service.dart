@@ -53,7 +53,8 @@ abstract class LicensingAuthApi {
     required String method,
     String? body,
     Map<String, String> headers = const {},
-  });  Future<void> uploadPaymentProof({
+  });
+  Future<void> uploadPaymentProof({
     required String bucketId,
     required String fileId,
     required String fileName,
