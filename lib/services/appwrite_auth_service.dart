@@ -200,6 +200,25 @@ class AppwriteAuthService {
   LicensingUser? get currentUser => _currentUser;
   bool get isSignedIn => _currentUser != null;
 
+  /// Executes an authenticated licensing endpoint using a short-lived Appwrite JWT.
+  /// The JWT is sent only in the request header and is never persisted.
+  Future<LicensingFunctionResponse> executeAuthenticatedFunction({
+    required String path,
+    required String method,
+    String? body,
+  }) async {
+    if (_currentUser == null) await initialize();
+    if (_currentUser == null) throw Exception('سجّل الدخول أولاً.');
+    final jwt = await _api.createJwt();
+    if (jwt.isEmpty) throw Exception('تعذر إنشاء رمز جلسة آمن.');
+    return _api.executeFunction(
+      path: path,
+      method: method,
+      body: body,
+      headers: {'X-Appwrite-User-JWT': jwt},
+    );
+  }
+
   Future<LicensingUser?> initialize() async {
     if (_initialized) return _currentUser;
     try {
