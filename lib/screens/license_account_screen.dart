@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 
 import '../services/appwrite_auth_service.dart';
+import '../services/office_license_service.dart';
 import '../widgets/office_payment_submission_section.dart';
 
 class LicenseAccountScreen extends StatefulWidget {
@@ -34,6 +35,9 @@ class _LicenseAccountScreenState extends State<LicenseAccountScreen> {
   String? _registrationSnapshot;
   String? _registrationIdempotencyKey;
   List<Map<String, dynamic>> _requests = [];
+  Map<String, dynamic>? _licenseAccess;
+  bool _checkingLicense = false;
+  String? _licenseError;
 
   @override
   void initState() {
@@ -120,6 +124,21 @@ class _LicenseAccountScreenState extends State<LicenseAccountScreen> {
     }
   }
 
+  Future<void> _refreshLicense() async {
+    if (_checkingLicense) return;
+    setState(() { _checkingLicense = true; _licenseError = null; });
+    try {
+      final access = await OfficeLicenseService.instance.refresh();
+      if (!mounted) return;
+      setState(() => _licenseAccess = access);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _licenseError = _friendlyError(error));
+    } finally {
+      if (mounted) setState(() => _checkingLicense = false);
+    }
+  }
+
   Future<void> _signOut() async {
     setState(() {
       _busy = true;
@@ -133,6 +152,8 @@ class _LicenseAccountScreenState extends State<LicenseAccountScreen> {
         _user = null;
         _registrationEnabled = false;
         _requests = [];
+        _licenseAccess = null;
+        _licenseError = null;
         _requestId = null;
         _success = 'تم تسجيل الخروج.';
       });
@@ -402,6 +423,42 @@ class _LicenseAccountScreenState extends State<LicenseAccountScreen> {
                                 icon: const Icon(Icons.logout),
                                 label: const Text('تسجيل الخروج'),
                               ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const Text('حالة ترخيص المكتب والجهاز',
+                                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                            const SizedBox(height: 8),
+                            if (_licenseAccess != null) ...[
+                              Text('المكتب: ${_licenseAccess!['officeId'] ?? '—'}'),
+                              Text('حالة الجهاز: ${_licenseAccess!['deviceStatus'] ?? '—'}'),
+                              Text('حالة الترخيص: ${_licenseAccess!['access'] ?? '—'}'),
+                              if (_licenseAccess!['subscriptionEndsAt'] != null)
+                                Text('انتهاء الاشتراك: ${_licenseAccess!['subscriptionEndsAt']}'),
+                            ] else
+                              const Text('لم يتم التحقق من ترخيص هذا الجهاز بعد.',
+                                  style: TextStyle(color: Colors.grey)),
+                            if (_licenseError != null) ...[
+                              const SizedBox(height: 6),
+                              Text(_licenseError!, style: const TextStyle(color: Colors.red)),
+                            ],
+                            const SizedBox(height: 10),
+                            OutlinedButton.icon(
+                              onPressed: _checkingLicense ? null : _refreshLicense,
+                              icon: _checkingLicense
+                                  ? const SizedBox(width: 16, height: 16,
+                                      child: CircularProgressIndicator(strokeWidth: 2))
+                                  : const Icon(Icons.verified_user_outlined),
+                              label: Text(_checkingLicense ? 'جارٍ التحقق...' : 'التحقق من الترخيص وتسجيل الجهاز'),
                             ),
                           ],
                         ),
