@@ -13,6 +13,7 @@ class DeviceService {
   static const _keyDeviceStatus = 'device_status'; // pending | authorized | revoked
   static const _keyPrimaryDeviceId = 'primary_device_id';
   static const _keyDeviceAccountantCode = 'device_accountant_code';
+  static const _keyLicenseOfficeId = 'license_office_id';
 
   static const String statusPending = 'pending';
   static const String statusAuthorized = 'authorized';
@@ -71,6 +72,14 @@ class DeviceService {
     return primaryId == myId;
   }
 
+  // ========== المكتب المحدد للترخيص ==========
+  static Future<String?> getLicenseOfficeId() async =>
+      _storage.read(key: _keyLicenseOfficeId);
+
+  static Future<void> setLicenseOfficeId(String officeId) async {
+    await _storage.write(key: _keyLicenseOfficeId, value: officeId.trim());
+  }
+
   // ========== رمز المحاسب على هذا الجهاز ==========
   static Future<String?> getAccountantCode() async {
     return _storage.read(key: _keyDeviceAccountantCode);
@@ -79,6 +88,7 @@ class DeviceService {
   static Future<void> setAccountantCode(String code) async {
     if (code.trim().isEmpty) {
       await _storage.delete(key: _keyDeviceAccountantCode);
+    await _storage.delete(key: _keyLicenseOfficeId);
     } else {
       await _storage.write(key: _keyDeviceAccountantCode, value: code.trim());
     }
