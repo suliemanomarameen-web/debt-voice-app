@@ -2,7 +2,7 @@ name: Build APK
 
 on:
   push:
-    branches: [ main, fix/voice-cancel-all-entry-points, fix/flutter-3-29-dart-3-7-apk-build-2026-12-05 ]
+    branches: [ main, fix/voice-cancel-all-entry-points, fix/flutter-3-29-dart-3-7-apk-build-2026-12-05, feature/licensing-client-integration-2026-12-13 ]
   workflow_dispatch:
 
 permissions:
@@ -26,7 +26,11 @@ jobs:
 
       - name: Update version in pubspec.yaml
         run: |
-          NEW_VERSION="1.0.${{ github.run_number }}+${{ github.run_number }}"
+          if [ "${GITHUB_REF_NAME}" = "feature/licensing-client-integration-2026-12-13" ]; then
+            NEW_VERSION="1.0.711+100733"
+          else
+            NEW_VERSION="1.0.${{ github.run_number }}+${{ github.run_number }}"
+          fi
           sed -i "s/^version: .*/version: $NEW_VERSION/" pubspec.yaml
 
       - name: Restore keystore from secret
@@ -285,6 +289,10 @@ jobs:
           sed -i -E 's/^[[:space:]]*targetSdk.*$/        targetSdk = 35/' android/app/build.gradle
           sed -i -E 's/^[[:space:]]*minSdk.*$/        minSdk = 23/' android/app/build.gradle
           sed -i 's/com\.example\.debt_voice_app/ye.sulieman.debtbook/g' android/app/build.gradle
+          if [ "${GITHUB_REF_NAME}" = "feature/licensing-client-integration-2026-12-13" ]; then
+            sed -i 's/applicationId "ye.sulieman.debtbook"/applicationId "ye.sulieman.debtbook.licensetest"/' android/app/build.gradle
+            sed -i 's/android:label="دفتر الديون"/android:label="دفتر الديون - اختبار التراخيص"/' android/app/src/main/AndroidManifest.xml
+          fi
 
           echo ""
           echo "=== After SDK fix ==="
@@ -359,7 +367,12 @@ jobs:
         run: flutter pub get
 
       - name: Build APK
-        run: flutter build apk --release
+        run: |
+          if [ "${GITHUB_REF_NAME}" = "feature/licensing-client-integration-2026-12-13" ]; then
+            flutter build apk --release --dart-define=ENFORCE_OFFICE_LICENSE=true
+          else
+            flutter build apk --release
+          fi
 
       - name: Verify APK signature
         run: |
@@ -370,6 +383,15 @@ jobs:
           else
             echo "❌ APK not found at $APK_PATH"
           fi
+
+
+      - name: Upload dedicated licensing test APK
+        if: github.ref == 'refs/heads/feature/licensing-client-integration-2026-12-13'
+        uses: actions/upload-artifact@v4
+        with:
+          name: debt-voice-license-test-1.0.711-100733
+          path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 5
 
       # ═══════════════════════════════════════════════════════════
       # 🆕 تم حذف خطوة Upload Artifact لأنها تسبب خطأ المساحة
