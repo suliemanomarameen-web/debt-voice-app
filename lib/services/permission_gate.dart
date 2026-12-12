@@ -4,13 +4,24 @@ import 'auth_service.dart';
 import 'device_service.dart';
 import 'settings_service.dart';
 import '../config/app_settings.dart';
+import '../config/licensing_config.dart';
+import 'office_license_service.dart';
 
 /// بوابة الصلاحيات — تُطبَّق على كل إجراء حساس
 class PermissionGate {
   static Future<bool> check(String permission) async {
     try {
-      if (await DeviceService.isPrimaryDevice()) return true;
-      return await AccountantsService.hasPermission(permission);
+      final locallyAllowed = await DeviceService.isPrimaryDevice()
+          ? true
+          : await AccountantsService.hasPermission(permission);
+      if (!locallyAllowed) return false;
+
+      // صلاحية المحاسب المحلية لا تتجاوز قفل الاشتراك المركزي.
+      if (LicensingConfig.enforceOfficeLicense &&
+          OfficeLicenseService.isWritePermission(permission)) {
+        return OfficeLicenseService.instance.canWrite(permission);
+      }
+      return true;
     } catch (_) {
       return false;
     }
