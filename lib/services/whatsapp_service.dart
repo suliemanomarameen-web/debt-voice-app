@@ -1,4 +1,5 @@
 import 'package:url_launcher/url_launcher.dart';
+import 'whatsapp_template_service.dart';
 
 class WhatsAppService {
   /// فتح واتساب مع رسالة تذكير بالرصيد
@@ -20,48 +21,30 @@ $formattedBalance ريال
     await _openWhatsApp(phone: phone, message: message);
   }
 
-  /// إرسال رسالة تأكيد عملية جديدة للعميل
+  /// فتح رسالة العملية وفق النموذج المعتمد.
+  /// يفتح واتساب والرسالة جاهزة؛ ضغط المستخدم على إرسال مطلوب.
   static Future<void> sendTransactionNotification({
     String? phone,
     required String customerName,
     required String type,
     required double amount,
     required double newBalance,
+    String? code,
+    String? items,
+    String? accountant,
+    String? createdAt,
   }) async {
-    if (phone == null || phone.isEmpty) return;
-
-    String typeLabel;
-    String emoji;
-    switch (type) {
-      case 'debt':
-        typeLabel = 'دين جديد';
-        emoji = '📌';
-        break;
-      case 'payment':
-        typeLabel = 'دفعة سداد';
-        emoji = '✅';
-        break;
-      case 'return':
-        typeLabel = 'مرتجع';
-        emoji = '🔄';
-        break;
-      default:
-        typeLabel = 'عملية';
-        emoji = '📝';
-    }
-
-    final String message = '''
-السلام عليكم $customerName،
-$emoji تم تسجيل عملية جديدة في حسابكم:
-
-📋 النوع: $typeLabel
-💰 المبلغ: ${amount.toStringAsFixed(0)} ريال
-
-📊 الرصيد المتبقي: ${newBalance.toStringAsFixed(0)} ريال
-
-شكراً لتعاملكم معنا
-''';
-
+    if (phone == null || phone.trim().isEmpty) return;
+    final message = await WhatsAppTemplateService.renderMessage(
+      customerName: customerName,
+      type: type,
+      amount: amount,
+      newBalance: newBalance,
+      code: code,
+      items: items,
+      accountant: accountant,
+      createdAt: createdAt,
+    );
     await _openWhatsApp(phone: phone, message: message);
   }
 
