@@ -9,7 +9,7 @@ class WhatsAppTemplateService {
     'type': 'نوع العملية',
     'amount': 'المبلغ',
     'items': 'البيان / الأصناف',
-    'balance': 'الرصيد بعد العملية',
+    'balance': 'وصف الرصيد ومبلغه',
     'date': 'تاريخ العملية',
     'accountant': 'اسم المحاسب',
   };
@@ -28,18 +28,18 @@ class WhatsAppTemplateService {
         'يسعدنا إشعاركم بأنه تم تسجيل عملية جديدة في حسابكم.\n\n'
         'رقم العملية: {code}\nنوع العملية: {type}\n'
         'المبلغ: {amount} ريال\nالبيان: {items}\n'
-        'الرصيد الحالي: {balance} ريال\nالتاريخ: {date}\n'
+        '{balanceLabel}: {balance} ريال\nالتاريخ: {date}\n'
         'المحاسب: {accountant}\n\nنشكركم على ثقتكم وتعاملكم معنا.',
         'formal'),
       _template('minimal', 'مختصر وعملي',
         'مرحباً {customerName} 👋\n\nتم تسجيل {type} بقيمة {amount} ريال.\n'
-        'البيان: {items}\nالرصيد المتبقي: {balance} ريال\n'
+        'البيان: {items}\n{balanceLabel}: {balance} ريال\n'
         'رقم العملية: {code}\n\nشكراً لكم.',
         'minimal'),
       _template('detailed', 'تفصيلي مميز',
         '╭─ إشعار حركة حساب ─╮\nالعميل: {customerName}\n'
         'رقم المرجع: {code}\nالحركة: {type}\nالقيمة: {amount} ريال\n'
-        'التفاصيل: {items}\nالرصيد بعد الحركة: {balance} ريال\n'
+        'التفاصيل: {items}\n{balanceLabel}: {balance} ريال\n'
         'التاريخ: {date}\nالمسؤول: {accountant}\n'
         '╰────────────────╯\nتم إنشاء هذا الإشعار آلياً، مع خالص التقدير.',
         'detailed'),
@@ -117,7 +117,10 @@ class WhatsAppTemplateService {
       'type': _typeLabel(type),
       'amount': amount.toStringAsFixed(0),
       'items': (items ?? '').trim().isEmpty ? '—' : items!.trim(),
-      'balance': newBalance.toStringAsFixed(0),
+      'balance': (template['body'] as String).contains('{balanceLabel}')
+          ? newBalance.abs().toStringAsFixed(0)
+          : newBalance.toStringAsFixed(0),
+      'balanceLabel': _balanceLabel(type, newBalance),
       'date': _formatDate(createdAt),
       'accountant': (accountant ?? '').trim().isEmpty ? '—' : accountant!.trim(),
     };
@@ -125,7 +128,7 @@ class WhatsAppTemplateService {
     final output = <String>[];
     for (final line in (template['body'] as String).split('\n')) {
       final matches = token.allMatches(line).toList();
-      if (matches.any((m) => fields[m.group(1)] == false)) continue;
+      if (matches.any((m) => fields[_fieldForToken(m.group(1)!)] == false)) continue;
       var rendered = line;
       for (final m in matches.reversed) {
         final key = m.group(1)!;
@@ -134,6 +137,18 @@ class WhatsAppTemplateService {
       output.add(rendered);
     }
     return output.join('\n').trim();
+  }
+
+  static String _fieldForToken(String token) =>
+      token == 'balanceLabel' ? 'balance' : token;
+
+  static String _balanceLabel(String type, double balance) {
+    if (balance == 0) {
+      return type == 'debt' ? 'الرصيد الإجمالي متعادل' : 'الرصيد المتبقي متعادل';
+    }
+    final suffix = balance > 0 ? 'عليكم' : 'لكم';
+    if (type == 'debt') return 'الرصيد الإجمالي $suffix';
+    return 'الرصيد المتبقي $suffix';
   }
 
   static String _typeLabel(String type) {

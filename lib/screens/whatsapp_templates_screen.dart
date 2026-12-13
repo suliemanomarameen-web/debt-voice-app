@@ -66,7 +66,7 @@ class _WhatsAppTemplatesScreenState extends State<WhatsAppTemplatesScreen> {
               TextField(controller: body, minLines: 7, maxLines: 12,
                 decoration: const InputDecoration(border: OutlineInputBorder(), alignLabelWithHint: true)),
               const SizedBox(height: 8),
-              const Text('المتغيرات: {customerName} {code} {type} {amount} {items} {balance} {date} {accountant}',
+              const Text('المتغيرات: {customerName} {code} {type} {amount} {items} {balanceLabel} {balance} {date} {accountant}',
                 style: TextStyle(fontSize: 11, color: Colors.grey)),
               const Divider(height: 24),
               const Text('البيانات التي تظهر للعميل', style: TextStyle(fontWeight: FontWeight.bold)),
@@ -131,12 +131,12 @@ class _WhatsAppTemplatesScreenState extends State<WhatsAppTemplatesScreen> {
     final fields = Map<String, dynamic>.from(template['fields'] as Map);
     const sample = {
       'customerName':'أحمد محمد','code':'D-1024','type':'دين جديد',
-      'amount':'15,000','items':'مواد غذائية','balance':'22,500',
+      'amount':'15,000','items':'مواد غذائية','balance':'22,500','balanceLabel':'الرصيد المتبقي عليكم',
       'date':'14/12/2026','accountant':'المحاسب',
     };
     return (template['body'] as String).split('\n').where((line) {
       return !RegExp(r'\{([a-zA-Z]+)\}').allMatches(line)
-        .any((m) => fields[m.group(1)] == false);
+        .any((m) => fields[m.group(1) == 'balanceLabel' ? 'balance' : m.group(1)] == false);
     }).map((line) => line.replaceAllMapped(
       RegExp(r'\{([a-zA-Z]+)\}'), (m) => sample[m.group(1)] ?? '',
     )).join('\n');
