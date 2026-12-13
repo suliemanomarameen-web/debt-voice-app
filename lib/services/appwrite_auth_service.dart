@@ -318,6 +318,22 @@ class AppwriteAuthService {
     }
   }
 
+  Future<bool> isOfficeMemberInvitationsEnabled() async {
+    if (!isSignedIn) return false;
+    try {
+      final response = await _api.executeFunction(
+        path: '/health',
+        method: 'GET',
+      );
+      if (response.statusCode != 200) return false;
+      final decoded = jsonDecode(response.body);
+      if (decoded is! Map) return false;
+      return decoded['officeMemberInvitations'] == 'enabled';
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<List<Map<String, dynamic>>> listMyRegistrationRequests() async {
     if (_currentUser == null) await initialize();
     if (_currentUser == null) throw Exception('سجّل الدخول أولاً.');
