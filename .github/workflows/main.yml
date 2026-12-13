@@ -2,7 +2,7 @@ name: Build APK
 
 on:
   push:
-    branches: [ main, fix/voice-cancel-all-entry-points ]
+    branches: [ main, fix/voice-cancel-all-entry-points, restore/build-700-new-version ]
   workflow_dispatch:
 
 permissions:
