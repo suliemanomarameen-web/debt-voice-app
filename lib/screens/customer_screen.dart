@@ -14,6 +14,7 @@ import '../services/logger_service.dart';
 import '../services/pdf_service.dart';
 import '../services/permission_gate.dart';
 import '../services/whatsapp_service.dart';
+import '../services/notification_dispatcher.dart';
 import '../config/app_settings.dart';
 import '../services/settings_service.dart';
 import 'add_account_screen.dart';
@@ -551,28 +552,19 @@ class _CustomerScreenState extends State<CustomerScreen> {
                           Navigator.pop(dialogContext);
                           await _load();
 
-                          final autoWhatsApp = SettingsService.getBool(
-                              'auto_whatsapp',
-                              defaultValue: false);
-
-                          if (autoWhatsApp &&
-                              _customer.phone != null &&
-                              _customer.phone!.isNotEmpty) {
-                            await Future.delayed(
-                                const Duration(milliseconds: 500));
-                            try {
-                              await WhatsAppService
-                                  .sendTransactionNotification(
-                                phone: _customer.phone,
-                                customerName: _customer.name,
-                                type: type,
-                                amount: amt,
-                                newBalance: newBalance,
-                              );
-                            } catch (e) {
-                              debugPrint('WhatsApp error: $e');
-                            }
-                          }
+                          await NotificationDispatcher.afterTransactionAdded(
+                            customerId: _customer.id!,
+                            customerName: _customer.name,
+                            phone: _customer.phone,
+                            type: type,
+                            amount: amt,
+                            newBalance: newBalance,
+                            source: 'customer_screen',
+                            code: code,
+                            items: extraText,
+                            accountant: accountant,
+                            createdAt: DateTime.now().toIso8601String(),
+                          );
                         } finally {
                           if (mounted && dialogContext.mounted) {
                             setStateDialog(() => isSaving = false);
