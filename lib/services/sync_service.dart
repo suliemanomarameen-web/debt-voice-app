@@ -232,7 +232,20 @@ class SyncService {
   static Future<void> notifySharedConfigurationChanged() async {
     await _saveLastLocalChange(DateTime.now());
     await _saveHasPendingChanges(true);
-    await forceUploadNow();
+
+    if (!GDriveService.isSignedIn) {
+      await GDriveService.trySilentSignIn();
+    }
+    if (!GDriveService.isSignedIn) return;
+
+    final uploaded = await _uploadCurrentState();
+    if (!uploaded) return;
+
+    final now = DateTime.now();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_keyLastSyncTime, now.toIso8601String());
+    await prefs.setString(_keyLastUpload, now.toIso8601String());
+    await _saveHasPendingChanges(false);
   }
 
   static Future<void> forceUploadNow() async {
