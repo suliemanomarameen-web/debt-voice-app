@@ -31,6 +31,7 @@ class _LicenseAccountScreenState extends State<LicenseAccountScreen> {
   bool _busy = false;
   bool _registerMode = false;
   bool _registrationEnabled = false;
+  bool _officeInvitationsEnabled = false;
   bool _showPassword = false;
   String? _error;
   String? _success;
@@ -66,9 +67,11 @@ class _LicenseAccountScreenState extends State<LicenseAccountScreen> {
     try {
       final user = await _service.initialize();
       var enabled = false;
+      var invitationsEnabled = false;
       var requests = <Map<String, dynamic>>[];
       if (user != null) {
         enabled = await _service.isRegistrationSubmissionEnabled();
+        invitationsEnabled = await _service.isOfficeMemberInvitationsEnabled();
         if (enabled) {
           try { requests = await _service.listMyRegistrationRequests(); } catch (_) {}
         }
@@ -77,6 +80,7 @@ class _LicenseAccountScreenState extends State<LicenseAccountScreen> {
       setState(() {
         _user = user;
         _registrationEnabled = enabled;
+        _officeInvitationsEnabled = invitationsEnabled;
         _requests = requests;
         _loading = false;
       });
@@ -108,6 +112,7 @@ class _LicenseAccountScreenState extends State<LicenseAccountScreen> {
               password: _password.text,
             );
       final enabled = await _service.isRegistrationSubmissionEnabled();
+      final invitationsEnabled = await _service.isOfficeMemberInvitationsEnabled();
       var requests = <Map<String, dynamic>>[];
       if (enabled) {
         try { requests = await _service.listMyRegistrationRequests(); } catch (_) {}
@@ -116,6 +121,7 @@ class _LicenseAccountScreenState extends State<LicenseAccountScreen> {
       setState(() {
         _user = user;
         _registrationEnabled = enabled;
+        _officeInvitationsEnabled = invitationsEnabled;
         _requests = requests;
         _password.clear();
         _success = _registerMode
@@ -201,6 +207,7 @@ class _LicenseAccountScreenState extends State<LicenseAccountScreen> {
       setState(() {
         _user = null;
         _registrationEnabled = false;
+        _officeInvitationsEnabled = false;
         _requests = [];
         _licenseAccess = null;
         _licenseError = null;
@@ -517,6 +524,7 @@ class _LicenseAccountScreenState extends State<LicenseAccountScreen> {
                       ),
                     ),
                     const SizedBox(height: 12),
+                    if (_officeInvitationsEnabled) ...[
                     Card(
                       child: Padding(
                         padding: const EdgeInsets.all(16),
@@ -569,6 +577,19 @@ class _LicenseAccountScreenState extends State<LicenseAccountScreen> {
                         ),
                       ),
                     ),
+                    const SizedBox(height: 12),
+                    ] else ...[
+                      const Card(
+                        child: Padding(
+                          padding: EdgeInsets.all(16),
+                          child: Text(
+                            'خدمة دعوات أعضاء المكتب غير مفعّلة على الخادم حالياً.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: Colors.grey, fontSize: 12),
+                          ),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 12),
                     OfficePaymentSubmissionSection(service: _service),
                     const SizedBox(height: 12),
