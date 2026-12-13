@@ -1,0 +1,154 @@
+import 'dart:convert';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class WhatsAppTemplateService {
+  static const String syncKey = 'whatsapp_message_templates_v1';
+  static const Map<String, String> fieldLabels = {
+    'customerName': 'اسم العميل',
+    'code': 'رمز العملية',
+    'type': 'نوع العملية',
+    'amount': 'المبلغ',
+    'items': 'البيان / الأصناف',
+    'balance': 'الرصيد بعد العملية',
+    'date': 'تاريخ العملية',
+    'accountant': 'اسم المحاسب',
+  };
+
+  static Map<String, dynamic> _template(String id, String name, String body, String style) => {
+    'id': id, 'name': name, 'body': body, 'style': style,
+    'fields': {for (final key in fieldLabels.keys) key: true},
+  };
+
+  static Map<String, dynamic> defaultConfiguration() => {
+    'version': 1,
+    'defaultId': 'formal',
+    'templates': [
+      _template('formal', 'رسمي أنيق',
+        'السلام عليكم {customerName}،\n\n'
+        'يسعدنا إشعاركم بأنه تم تسجيل عملية جديدة في حسابكم.\n\n'
+        'رقم العملية: {code}\nنوع العملية: {type}\n'
+        'المبلغ: {amount} ريال\nالبيان: {items}\n'
+        'الرصيد الحالي: {balance} ريال\nالتاريخ: {date}\n'
+        'المحاسب: {accountant}\n\nنشكركم على ثقتكم وتعاملكم معنا.',
+        'formal'),
+      _template('minimal', 'مختصر وعملي',
+        'مرحباً {customerName} 👋\n\nتم تسجيل {type} بقيمة {amount} ريال.\n'
+        'البيان: {items}\nالرصيد المتبقي: {balance} ريال\n'
+        'رقم العملية: {code}\n\nشكراً لكم.',
+        'minimal'),
+      _template('detailed', 'تفصيلي مميز',
+        '╭─ إشعار حركة حساب ─╮\nالعميل: {customerName}\n'
+        'رقم المرجع: {code}\nالحركة: {type}\nالقيمة: {amount} ريال\n'
+        'التفاصيل: {items}\nالرصيد بعد الحركة: {balance} ريال\n'
+        'التاريخ: {date}\nالمسؤول: {accountant}\n'
+        '╰────────────────╯\nتم إنشاء هذا الإشعار آلياً، مع خالص التقدير.',
+        'detailed'),
+    ],
+  };
+
+  static Future<Map<String, dynamic>> loadConfiguration() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(syncKey);
+    if (raw == null || raw.trim().isEmpty) return defaultConfiguration();
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic> && decoded['templates'] is List &&
+          (decoded['templates'] as List).isNotEmpty) return _normalize(decoded);
+    } catch (_) {}
+    return defaultConfiguration();
+  }
+
+  static Map<String, dynamic> _normalize(Map<String, dynamic> source) {
+    final fallback = defaultConfiguration();
+    final list = (source['templates'] as List? ?? []).whereType<Map>().map((raw) {
+      final t = Map<String, dynamic>.from(raw);
+      final fields = t['fields'] is Map
+          ? Map<String, dynamic>.from(t['fields'] as Map)
+          : <String, dynamic>{};
+      for (final key in fieldLabels.keys) { fields.putIfAbsent(key, () => true); }
+      t['fields'] = fields;
+      t['id'] = (t['id'] ?? '').toString();
+      t['name'] = (t['name'] ?? 'نموذج').toString();
+      t['body'] = (t['body'] ?? '').toString();
+      return t;
+    }).where((t) => (t['id'] as String).isNotEmpty && (t['body'] as String).isNotEmpty).toList();
+    if (list.isEmpty) return fallback;
+    final wanted = (source['defaultId'] ?? '').toString();
+    return {
+      'version': 1,
+      'defaultId': list.any((t) => t['id'] == wanted) ? wanted : list.first['id'],
+      'templates': list,
+    };
+  }
+
+  static Future<void> saveConfiguration(Map<String, dynamic> value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(syncKey, jsonEncode(_normalize(value)));
+  }
+
+  static Future<String> getSerializedConfiguration() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(syncKey) ?? jsonEncode(defaultConfiguration());
+  }
+
+  static Future<void> importSerializedConfiguration(String value) async {
+    final decoded = jsonDecode(value);
+    if (decoded is Map<String, dynamic>) await saveConfiguration(decoded);
+  }
+
+  static Future<String> renderMessage({
+    required String customerName,
+    required String type,
+    required double amount,
+    required double newBalance,
+    String? code,
+    String? items,
+    String? accountant,
+    String? createdAt,
+  }) async {
+    final config = await loadConfiguration();
+    final templates = (config['templates'] as List).cast<Map<String, dynamic>>();
+    final template = templates.firstWhere(
+      (t) => t['id'] == config['defaultId'], orElse: () => templates.first);
+    final fields = Map<String, dynamic>.from(template['fields'] as Map);
+    final values = <String, String>{
+      'customerName': customerName.trim(),
+      'code': (code ?? '').trim().isEmpty ? 'غير متوفر' : code!.trim(),
+      'type': _typeLabel(type),
+      'amount': amount.toStringAsFixed(0),
+      'items': (items ?? '').trim().isEmpty ? '—' : items!.trim(),
+      'balance': newBalance.toStringAsFixed(0),
+      'date': _formatDate(createdAt),
+      'accountant': (accountant ?? '').trim().isEmpty ? '—' : accountant!.trim(),
+    };
+    final token = RegExp(r'\{([a-zA-Z]+)\}');
+    final output = <String>[];
+    for (final line in (template['body'] as String).split('\n')) {
+      final matches = token.allMatches(line).toList();
+      if (matches.any((m) => fields[m.group(1)] == false)) continue;
+      var rendered = line;
+      for (final m in matches.reversed) {
+        final key = m.group(1)!;
+        rendered = rendered.replaceRange(m.start, m.end, values[key] ?? '');
+      }
+      output.add(rendered);
+    }
+    return output.join('\n').trim();
+  }
+
+  static String _typeLabel(String type) {
+    switch (type) {
+      case 'debt': return 'دين جديد';
+      case 'payment': return 'سداد';
+      case 'return': return 'مرتجع';
+      default: return 'عملية';
+    }
+  }
+
+  static String _formatDate(String? value) {
+    final date = DateTime.tryParse(value ?? '') ?? DateTime.now();
+    final day = date.day.toString().padLeft(2, '0');
+    final month = date.month.toString().padLeft(2, '0');
+    return '$day/$month/' + date.year.toString();
+  }
+}
