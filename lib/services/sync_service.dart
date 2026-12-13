@@ -233,6 +233,9 @@ class SyncService {
     await _saveLastLocalChange(DateTime.now());
     await _saveHasPendingChanges(true);
 
+    if (!SettingsService.getBool(AppSettings.syncEnabled, defaultValue: true)) {
+      return;
+    }
     if (!GDriveService.isSignedIn) {
       await GDriveService.trySilentSignIn();
     }
