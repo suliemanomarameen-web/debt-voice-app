@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 
 import '../services/appwrite_auth_service.dart';
 import '../services/office_license_service.dart';
+import '../services/office_member_invitation_service.dart';
 import '../widgets/office_payment_submission_section.dart';
 
 class LicenseAccountScreen extends StatefulWidget {
@@ -22,6 +23,8 @@ class _LicenseAccountScreenState extends State<LicenseAccountScreen> {
   final _officeName = TextEditingController();
   final _phone = TextEditingController();
   final _address = TextEditingController();
+  final _inviteEmail = TextEditingController();
+  final _inviteToken = TextEditingController();
 
   LicensingUser? _user;
   bool _loading = true;
@@ -38,6 +41,7 @@ class _LicenseAccountScreenState extends State<LicenseAccountScreen> {
   Map<String, dynamic>? _licenseAccess;
   bool _checkingLicense = false;
   String? _licenseError;
+  String? _createdInvitationToken;
 
   @override
   void initState() {
@@ -53,6 +57,8 @@ class _LicenseAccountScreenState extends State<LicenseAccountScreen> {
     _officeName.dispose();
     _phone.dispose();
     _address.dispose();
+    _inviteEmail.dispose();
+    _inviteToken.dispose();
     super.dispose();
   }
 
@@ -139,6 +145,50 @@ class _LicenseAccountScreenState extends State<LicenseAccountScreen> {
     }
   }
 
+  Future<void> _createAccountantInvitation() async {
+    if (_busy) return;
+    setState(() { _busy = true; _error = null; _success = null; _createdInvitationToken = null; });
+    try {
+      final result = await OfficeMemberInvitationService.instance
+          .createAccountantInvitation(email: _inviteEmail.text);
+      if (!mounted) return;
+      setState(() {
+        _createdInvitationToken = result['invitationToken']?.toString();
+        _success = 'تم إنشاء دعوة المحاسب. شارك الرمز مع صاحب البريد المدعو فقط.';
+        _inviteEmail.clear();
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _error = _friendlyError(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _acceptAccountantInvitation() async {
+    if (_busy) return;
+    if (_inviteToken.text.trim().isEmpty) {
+      setState(() => _error = 'أدخل رمز الدعوة أولاً.');
+      return;
+    }
+    setState(() { _busy = true; _error = null; _success = null; });
+    try {
+      await OfficeMemberInvitationService.instance.acceptAccountantInvitation(
+        invitationToken: _inviteToken.text,
+      );
+      if (!mounted) return;
+      setState(() {
+        _inviteToken.clear();
+        _success = 'تم قبول الدعوة وإضافة الحساب كمحاسب في المكتب.';
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _error = _friendlyError(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _signOut() async {
     setState(() {
       _busy = true;
@@ -154,6 +204,8 @@ class _LicenseAccountScreenState extends State<LicenseAccountScreen> {
         _requests = [];
         _licenseAccess = null;
         _licenseError = null;
+        _createdInvitationToken = null;
+        _inviteToken.clear();
         _requestId = null;
         _success = 'تم تسجيل الخروج.';
       });
@@ -460,6 +512,59 @@ class _LicenseAccountScreenState extends State<LicenseAccountScreen> {
                                   : const Icon(Icons.verified_user_outlined),
                               label: Text(_checkingLicense ? 'جارٍ التحقق...' : 'التحقق من الترخيص وتسجيل الجهاز'),
                             ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const Text('دعوات أعضاء المكتب',
+                                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                            const SizedBox(height: 6),
+                            const Text(
+                              'يستطيع المسؤول الأساسي دعوة محاسب. بعد إنشاء الدعوة انسخ الرمز وشاركه مع صاحب البريد المحدد. يجب أن يسجل المحاسب الدخول بالبريد نفسه وأن يكون موثقاً.',
+                              style: TextStyle(fontSize: 12, color: Colors.grey),
+                            ),
+                            const SizedBox(height: 12),
+                            TextField(
+                              controller: _inviteEmail,
+                              keyboardType: TextInputType.emailAddress,
+                              autocorrect: false,
+                              decoration: _decoration('بريد المحاسب الإلكتروني', Icons.email_outlined),
+                            ),
+                            const SizedBox(height: 8),
+                            OutlinedButton.icon(
+                              onPressed: _busy || !_user!.emailVerified ? null : _createAccountantInvitation,
+                              icon: const Icon(Icons.person_add_alt_1),
+                              label: const Text('إنشاء دعوة محاسب'),
+                            ),
+                            if (_createdInvitationToken != null) ...[
+                              const SizedBox(height: 8),
+                              const Text('رمز الدعوة — انسخه وشاركه مع المحاسب فقط:',
+                                  style: TextStyle(fontWeight: FontWeight.w600)),
+                              SelectableText(_createdInvitationToken!,
+                                  textDirection: TextDirection.ltr),
+                            ],
+                            const Divider(height: 24),
+                            TextField(
+                              controller: _inviteToken,
+                              autocorrect: false,
+                              decoration: _decoration('رمز الدعوة المستلم', Icons.key_outlined),
+                            ),
+                            const SizedBox(height: 8),
+                            FilledButton.icon(
+                              onPressed: _busy || !_user!.emailVerified ? null : _acceptAccountantInvitation,
+                              icon: const Icon(Icons.group_add_outlined),
+                              label: const Text('قبول دعوة المحاسب'),
+                            ),
+                            if (!_user!.emailVerified)
+                              const Text('يجب توثيق البريد الإلكتروني أولاً قبل إرسال الدعوات أو قبولها.',
+                                  style: TextStyle(color: Colors.orange, fontSize: 12)),
                           ],
                         ),
                       ),
