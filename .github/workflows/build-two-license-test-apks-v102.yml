@@ -137,7 +137,7 @@ jobs:
           }
           KOTEOF
 
-          git show "${GITHUB_SHA}:android/app/src/main/AndroidManifest.xml" > android/app/src/main/AndroidManifest.xml
+          git show "HEAD:android/app/src/main/AndroidManifest.xml" > android/app/src/main/AndroidManifest.xml
           sed -i 's/android:label="دفتر الديون"/android:label="@string\/app_name"/' android/app/src/main/AndroidManifest.xml
 
       - name: Configure Gradle and isolated test flavors
