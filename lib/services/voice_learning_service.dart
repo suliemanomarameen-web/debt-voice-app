@@ -19,6 +19,12 @@ class VoiceLearningService {
     'theme_dark': ['حول التطبيق الى الوضع الليلي', 'حول الثيم الى الوضع الليلي', 'اجعل التطبيق داكنا', 'اجعل الشاشة داكنة', 'الوضع المظلم', 'فعل الوضع الليلي'],
     'theme_light': ['حول التطبيق الى الوضع النهاري', 'حول الثيم الى الوضع النهاري', 'اجعل التطبيق فاتحا', 'اجعل الشاشة فاتحة', 'الوضع الفاتح', 'فعل الوضع النهاري'],
     'open_advanced_settings': ['افتح الاعدادات المتقدمة', 'اذهب الى الاعدادات المتقدمة', 'افتح اعدادات المطور', 'افتح خيارات المطور', 'افتح مركز التحكم المتقدم'],
+    'tab_debts': ['افتح دفتر الديون', 'افتح تبويب الديون', 'اذهب الى الديون'],
+    'tab_customers': ['افتح العملاء', 'افتح الحسابات', 'اذهب الى الحسابات'],
+    'tab_transactions': ['افتح العمليات', 'افتح سجل العمليات', 'اذهب الى العمليات'],
+    'tab_logs': ['افتح السجل', 'افتح سجل النشاط', 'اذهب الى السجل'],
+    'tab_settings': ['افتح الاعدادات الاساسية', 'افتح الاعدادات', 'اذهب الى الاعدادات'],
+    'stats': ['افتح التقارير', 'افتح الاحصائيات', 'اعرض الاحصائيات'],
   };
 
   static String _normalize(String value) => value.trim()
@@ -64,6 +70,19 @@ class VoiceLearningService {
   }
 
   static Future<List<Map<String, String>>> listSkills() => _load();
+
+  /// خريطة القدرات التي يمكن استدعاؤها بأمان من الحوار الصوتي.
+  static List<Map<String, String>> listCapabilities() => const [
+    {'id': 'tab_debts', 'label': 'دفتر الديون', 'group': 'التبويبات'},
+    {'id': 'tab_customers', 'label': 'الحسابات والعملاء', 'group': 'التبويبات'},
+    {'id': 'tab_transactions', 'label': 'العمليات', 'group': 'التبويبات'},
+    {'id': 'tab_logs', 'label': 'السجل', 'group': 'التبويبات'},
+    {'id': 'tab_settings', 'label': 'الإعدادات الأساسية', 'group': 'التبويبات'},
+    {'id': 'open_advanced_settings', 'label': 'الإعدادات المتقدمة', 'group': 'الشاشات'},
+    {'id': 'stats', 'label': 'التقارير والإحصائيات', 'group': 'الشاشات'},
+    {'id': 'theme_dark', 'label': 'الوضع الليلي', 'group': 'المظهر'},
+    {'id': 'theme_light', 'label': 'الوضع النهاري', 'group': 'المظهر'},
+  ];
 
   static Future<VoiceLearningResponse?> process(String text) async {
     final normalized = _normalize(text);
@@ -147,6 +166,12 @@ class VoiceLearningService {
     if (text.contains('متقدم') || text.contains('مطوري') || text.contains('المطور')) {
       return _pendingAction = 'open_advanced_settings';
     }
+    if (text.contains('دفتر الديون') || text.contains('تبويب الديون')) return _pendingAction = 'tab_debts';
+    if (text.contains('العملاء') || text.contains('الحسابات')) return _pendingAction = 'tab_customers';
+    if (text.contains('العمليات')) return _pendingAction = 'tab_transactions';
+    if (text.contains('السجل')) return _pendingAction = 'tab_logs';
+    if (text.contains('الاعدادات الاساسيه') || text == 'الاعدادات') return _pendingAction = 'tab_settings';
+    if (text.contains('التقارير') || text.contains('الاحصائيات')) return _pendingAction = 'stats';
     return null;
   }
 

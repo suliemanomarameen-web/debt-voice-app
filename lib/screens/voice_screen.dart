@@ -22,6 +22,7 @@ import '../services/theme_service.dart';
 import '../config/app_settings.dart';
 import '../services/settings_service.dart';
 import 'stats_screen.dart';
+import '../tabs/tabs_screen.dart';
 import 'advanced_settings_screen.dart';
 import 'add_account_screen.dart';
 
@@ -375,6 +376,27 @@ class _VoiceScreenState extends State<VoiceScreen> {
     if (!mounted) return;
 
     switch (result.targetScreen) {
+
+      case 'tab_debts':
+        TabsScreen.openTab(0);
+        _resetSession();
+        break;
+      case 'tab_customers':
+        TabsScreen.openTab(1);
+        _resetSession();
+        break;
+      case 'tab_transactions':
+        TabsScreen.openTab(2);
+        _resetSession();
+        break;
+      case 'tab_logs':
+        TabsScreen.openTab(3);
+        _resetSession();
+        break;
+      case 'tab_settings':
+        TabsScreen.openTab(4);
+        _resetSession();
+        break;
 
       case 'theme_dark':
         await Provider.of<ThemeService>(context, listen: false).setMode(ThemeMode.dark);

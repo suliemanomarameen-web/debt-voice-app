@@ -478,6 +478,27 @@ Future<void> _handleVoiceTargetScreen(VoiceConversationResult result) async {
 
   switch (result.targetScreen) {
 
+    case 'tab_debts':
+      TabsScreen.openTab(0);
+      VoiceConversationService.cancelSession();
+      break;
+    case 'tab_customers':
+      TabsScreen.openTab(1);
+      VoiceConversationService.cancelSession();
+      break;
+    case 'tab_transactions':
+      TabsScreen.openTab(2);
+      VoiceConversationService.cancelSession();
+      break;
+    case 'tab_logs':
+      TabsScreen.openTab(3);
+      VoiceConversationService.cancelSession();
+      break;
+    case 'tab_settings':
+      TabsScreen.openTab(4);
+      VoiceConversationService.cancelSession();
+      break;
+
     case 'theme_dark':
       await Provider.of<ThemeService>(ctx, listen: false).setMode(ThemeMode.dark);
       ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content: Text('تم تفعيل الوضع الليلي')));
@@ -814,7 +835,7 @@ class _DebtAppState extends State<DebtApp> with WidgetsBindingObserver {
       theme: theme.light,
       darkTheme: theme.dark,
       themeMode: theme.mode,
-      home: const LockScreen(child: TabsScreen()),
+      home: LockScreen(child: TabsScreen(key: TabsScreen.globalKey)),
     );
   }
 }
