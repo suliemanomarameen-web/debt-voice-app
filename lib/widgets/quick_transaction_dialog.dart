@@ -12,7 +12,10 @@ class QuickTransactionDialog {
   /// عرض النافذة
   ///
   /// يعيد `true` إذا تم حفظ العملية، `null` أو `false` إذا أُلغيت
-  static Future<bool?> show(BuildContext context) async {
+  static Future<bool?> show(
+    BuildContext context, {
+    String source = 'overlay',
+  }) async {
     final db = DatabaseHelper.instance;
 
     // 1. جلب العملاء النشطين
@@ -421,7 +424,7 @@ class QuickTransactionDialog {
                             customerId: selectedCustomer!.id!,
                             code: code,
                             accountant: accountant,
-                            source: 'manual',
+                            source: source,
                             amount: amt,
                             type: storedType,
                             items: extraText,

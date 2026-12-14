@@ -140,8 +140,10 @@ class Transaction {
   static ({String label, String emoji, int color}) sourceInfo(String? source) {
     switch (source) {
       case 'overlay':
+      case 'overlay_main':
         return (label: 'الزر العائم', emoji: '🖼️', color: 0xFF9C27B0);
       case 'voice':
+      case 'voice_screen':
         return (label: 'التسجيل الصوتي', emoji: '🎤', color: 0xFF2196F3);
       case 'voice+manual':
         return (

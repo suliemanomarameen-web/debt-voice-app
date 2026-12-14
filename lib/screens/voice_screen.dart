@@ -279,7 +279,7 @@ class _VoiceScreenState extends State<VoiceScreen> {
   // ═══════════════════════════════════════════════════════════
   Future<void> _processConversation(String text) async {
     if (!VoiceConversationService.hasActiveSession) {
-      VoiceConversationService.startSession(source: 'voice_screen');
+      VoiceConversationService.startSession(source: 'voice');
     }
 
     final result = await VoiceConversationService.processText(text);

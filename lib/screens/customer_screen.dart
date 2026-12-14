@@ -1090,7 +1090,34 @@ class _CustomerScreenState extends State<CustomerScreen> {
     }
   }
 
+  /// يحسب الرصيد التاريخي مباشرة قبل العملية وبعدها من سجل العميل النشط.
+  /// الدين يزيد الرصيد، والسداد والمرتجع ينقصانه مرة واحدة.
+  (double previous, double after)? _transactionBalances(Transaction target) {
+    final ordered = List<Transaction>.from(_allTx);
+    ordered.sort((a, b) {
+      final dateCompare = DateTime.parse(a.createdAt)
+          .compareTo(DateTime.parse(b.createdAt));
+      if (dateCompare != 0) return dateCompare;
+      return (a.id ?? 0).compareTo(b.id ?? 0);
+    });
+
+    var balance = 0.0;
+    for (final tx in ordered) {
+      final isTarget = target.id != null
+          ? tx.id == target.id
+          : identical(tx, target);
+      if (isTarget) {
+        final previous = balance;
+        final change = tx.isDebt ? tx.amount : -tx.amount;
+        return (previous, previous + change);
+      }
+      balance += tx.isDebt ? tx.amount : -tx.amount;
+    }
+    return null;
+  }
+
   void _showTransactionMenu(Transaction t) {
+    final balances = _transactionBalances(t);
     final canEdit = PermissionCache.has('edit_transactions');
     final canDelete = PermissionCache.has('delete_transactions');
     final canExport = PermissionCache.has('export_data');
@@ -1248,6 +1275,51 @@ class _CustomerScreenState extends State<CustomerScreen> {
                           color: Colors.grey,
                         ),
                       ),
+                      if (balances != null) ...[
+                        const SizedBox(height: 14),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: Theme.of(context)
+                                .colorScheme.surfaceContainerHighest
+                                .withOpacity(0.45),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Column(
+                            children: [
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  const Text('الرصيد السابق'),
+                                  Text(
+                                    '${balances.previous.toStringAsFixed(0)} ${t.currency}',
+                                    style: const TextStyle(fontWeight: FontWeight.bold),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  const Text('الرصيد الإجمالي بعد العملية'),
+                                  Text(
+                                    '${balances.after.toStringAsFixed(0)} ${t.currency}',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      color: balances.after > 0
+                                          ? Colors.red
+                                          : balances.after < 0
+                                              ? Colors.green
+                                              : null,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
