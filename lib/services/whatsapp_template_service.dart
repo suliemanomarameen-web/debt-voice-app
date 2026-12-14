@@ -35,7 +35,7 @@ class WhatsAppTemplateService {
         '📊 {balanceLabel}: {balance} ريال\\n'
         '👤 المحاسب: {accountant}\\n\\n'
         'شكراً لتعاملكم معنا.\\n'
-        'بقالة الماجد',
+        '*بقالة الماجد*',
         'majed'),
 
       _template('formal', 'رسمي أنيق',
@@ -79,7 +79,9 @@ class WhatsAppTemplateService {
           }
           normalized['templates'] = templates;
           normalized['defaultId'] = 'majed_default';
-          normalized['version'] = 2;
+        }
+        if (prefsVersion < 3) {
+          normalized['version'] = 3;
           await prefs.setString(syncKey, jsonEncode(normalized));
         }
         return normalized;
