@@ -261,33 +261,48 @@ class VoiceConversationService {
       }
     }
 
-    // 3. تحليل النص
-    final partial = ParserService.parsePartial(
-      text,
-      expecting: prevExpecting,
-    );
-    session.merge(partial);
-    session.expectingField = null;
+    // اتجاه المرتجع إجابة سياقية مستقلة؛ لا تمررها إلى محلل النوايا
+    // أو استخراج اسم الحساب حتى لا تتحول "له/عليه" إلى اسم أو نية جديدة.
+    if (prevExpecting == 'returnDirection') {
+      final directionText = text
+          .trim()
+          .replaceAll('أ', 'ا')
+          .replaceAll('إ', 'ا')
+          .replaceAll('آ', 'ا')
+          .replaceAll('ـ', '')
+          .replaceAll(RegExp(r'[.!،,؟?]+'), '')
+          .replaceAll(RegExp(r'\\s+'), ' ');
+      final normalizedDirection = directionText.trim();
+      final isReturnToCustomer = normalizedDirection == 'له' ||
+          normalizedDirection == 'مرتجع له';
+      final isReturnFromCustomer = normalizedDirection == 'عليه' ||
+          normalizedDirection == 'مرتجع عليه';
 
-    if (session.intent == 'return') {
-      final directionText = text.replaceAll('أ', 'ا').replaceAll('إ', 'ا');
-      if (prevExpecting == 'returnDirection') {
-        if (directionText.contains('عليه') || directionText.contains('على')) {
-          session.items = _returnItemsWithDirection(session.items, 'مرتجع عليه');
-        } else if (directionText.contains('له') || directionText.contains('لها') || directionText.trim() == 'ل') {
-          session.items = _returnItemsWithDirection(session.items, 'مرتجع له');
-        } else {
-          return _askForField(session, 'returnDirection');
-        }
-      } else if (directionText.contains('مرتجع عليه') || directionText.contains('مرتجع على')) {
-        session.items = _returnItemsWithDirection(session.items, 'مرتجع عليه');
-      } else if (directionText.contains('مرتجع له') || directionText.contains('مرتجع لها') || directionText.contains('مرتجع ل ')) {
-        session.items = _returnItemsWithDirection(session.items, 'مرتجع له');
-      }
-      if (!(session.items ?? '').startsWith('مرتجع له') &&
-          !(session.items ?? '').startsWith('مرتجع عليه')) {
+      if (!isReturnToCustomer && !isReturnFromCustomer) {
         return _askForField(session, 'returnDirection');
       }
+
+      session.items = _returnItemsWithDirection(
+        session.items,
+        isReturnToCustomer ? 'مرتجع له' : 'مرتجع عليه',
+      );
+      session.expectingField = null;
+      session.resetAttemptsFor('returnDirection');
+    } else {
+      // 3. تحليل النص ودمجه عندما لا نكون في انتظار اتجاه المرتجع.
+      final partial = ParserService.parsePartial(
+        text,
+        expecting: prevExpecting,
+      );
+      session.merge(partial);
+      session.expectingField = null;
+    }
+
+    // لا يُطلب اتجاه إلا للمرتجع الحقيقي.
+    if (session.intent == 'return' &&
+        !(session.items ?? '').startsWith('مرتجع له') &&
+        !(session.items ?? '').startsWith('مرتجع عليه')) {
+      return _askForField(session, 'returnDirection');
     }
 
     debugPrint('🎤 [VoiceConv] After merge: ${session.summary}');
@@ -408,7 +423,8 @@ class VoiceConversationService {
       case 'debt':
       case 'payment':
       case 'return':
-        if (!(session.items ?? '').startsWith('مرتجع له') &&
+        if (session.intent == 'return' &&
+            !(session.items ?? '').startsWith('مرتجع له') &&
             !(session.items ?? '').startsWith('مرتجع عليه')) {
           return _askForField(session, 'returnDirection');
         }
@@ -844,7 +860,7 @@ class VoiceConversationService {
         prompt = VoicePromptsService.getPrompt(VoicePromptsService.pAskItems);
         break;
       case 'returnDirection':
-        prompt = 'هل المرتجع له أم عليه؟ قل: مرتجع له، أو مرتجع عليه.';
+        prompt = 'هل المرتجع له أم عليه؟ قل: له، عليه، مرتجع له، أو مرتجع عليه.';
         break;
 
       case 'searchQuery':
@@ -880,7 +896,16 @@ class VoiceConversationService {
   static String? _correctionField(String text) {
     final t = text.trim().replaceAll('أ', 'ا').replaceAll('إ', 'ا');
     if (t.contains('غير اتجاه المرتجع') || t.contains('صحح اتجاه المرتجع')) return 'returnDirection';
-    if (t.contains('غير نوع العملية') || t.contains('غير العملية') || t.contains('اجعلها سداد') || t.contains('اجعلها دين')) return 'intent';
+    if (t.contains('غير نوع العملية') ||
+        t.contains('غير نوع العمليه') ||
+        t.contains('غير العملية') ||
+        t.contains('غير العمليه') ||
+        t.contains('اجعلها سداد') ||
+        t.contains('اجعلها دين') ||
+        t.contains('اجعلها مرتجع') ||
+        t.contains('حولها الى سداد') ||
+        t.contains('حولها الى دين') ||
+        t.contains('حولها الى مرتجع')) return 'intent';
     if (t.contains('غير المبلغ') || t.contains('المبلغ خطا') || t.contains('صحح المبلغ')) return 'amount';
     if (t.contains('صحح اسم الحساب') || t.contains('غير الحساب') || t.contains('غير اسم الحساب')) return 'customerName';
     if (t.contains('غير البيان') || t.contains('صحح البيان')) return 'items';
