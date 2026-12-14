@@ -596,6 +596,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
 
     final amountCtrl = TextEditingController();
     final itemsCtrl = TextEditingController();
+    String returnDirection = 'له';
     bool isSaving = false;
 
     if (!mounted) return;
@@ -664,6 +665,33 @@ class _CustomerScreenState extends State<CustomerScreen> {
                         : Icons.inventory_2_outlined),
                   ),
                 ),
+                if (type == 'return') ...[
+                  const SizedBox(height: 8),
+                  const Text('اتجاه المرتجع:',
+                      style: TextStyle(fontWeight: FontWeight.bold)),
+                  RadioListTile<String>(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    value: 'له',
+                    groupValue: returnDirection,
+                    title: const Text('مرتجع له (ينقص الرصيد)'),
+                    onChanged: isSaving
+                        ? null
+                        : (value) => setStateDialog(
+                            () => returnDirection = value ?? 'له'),
+                  ),
+                  RadioListTile<String>(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    value: 'عليه',
+                    groupValue: returnDirection,
+                    title: const Text('مرتجع عليه (يزيد الرصيد)'),
+                    onChanged: isSaving
+                        ? null
+                        : (value) => setStateDialog(
+                            () => returnDirection = value ?? 'له'),
+                  ),
+                ],
               ],
             ),
             actions: [
@@ -681,8 +709,9 @@ class _CustomerScreenState extends State<CustomerScreen> {
                         setStateDialog(() => isSaving = true);
 
                         try {
-                          final storedType =
-                              (type == 'return') ? 'payment' : type;
+                          final storedType = type == 'return'
+                              ? (returnDirection == 'عليه' ? 'debt' : 'payment')
+                              : type;
 
                           final isDuplicate = await db.transactionExistsRecent(
                             customerId: _customer.id!,
@@ -713,9 +742,8 @@ class _CustomerScreenState extends State<CustomerScreen> {
 
                           String extraText;
                           if (type == 'return') {
-                            extraText = itemsCtrl.text.trim().isEmpty
-                                ? 'مرتجع'
-                                : 'مرتجع: ${itemsCtrl.text.trim()}';
+                            extraText = 'مرتجع $returnDirection'
+                                '${itemsCtrl.text.trim().isEmpty ? '' : ': ${itemsCtrl.text.trim()}'}';
                           } else {
                             extraText = itemsCtrl.text.trim();
                           }
@@ -766,7 +794,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
                             customerId: _customer.id!,
                             customerName: _customer.name,
                             phone: _customer.phone,
-                            type: type,
+                            type: storedType,
                             amount: amt,
                             newBalance: newBalance,
                             source: 'customer_screen',
@@ -832,7 +860,8 @@ class _CustomerScreenState extends State<CustomerScreen> {
     final amountCtrl = TextEditingController(text: t.amount.toStringAsFixed(0));
     final itemsCtrl = TextEditingController(
         text: isReturn
-            ? t.items.replaceFirst(RegExp(r'^مرتجع:?\s*'), '')
+            ? t.items.replaceFirst(
+                RegExp(r'^مرتجع(?:\s+(?:له|عليه))?:?\s*'), '')
             : t.items);
 
     await showDialog(
@@ -907,8 +936,11 @@ class _CustomerScreenState extends State<CustomerScreen> {
                 final amt = double.tryParse(amountCtrl.text);
                 if (amt == null || amt <= 0) return;
 
+                final returnPrefix = t.isActualReturn
+                    ? (t.type == 'debt' ? 'مرتجع عليه' : 'مرتجع له')
+                    : 'مرتجع';
                 final newItems = isReturn
-                    ? 'مرتجع: ${itemsCtrl.text.trim()}'
+                    ? '$returnPrefix: ${itemsCtrl.text.trim()}'
                     : itemsCtrl.text.trim();
 
                 final accountant = await AccountantService.getAccountantName();
@@ -1091,8 +1123,8 @@ class _CustomerScreenState extends State<CustomerScreen> {
     }
   }
 
-  /// يحسب الرصيد التاريخي مباشرة قبل العملية وبعدها من سجل العميل النشط.
-  /// الدين يزيد الرصيد، والسداد والمرتجع ينقصانه مرة واحدة.
+  /// يحسب الرصيد التاريخي من جميع عمليات العميل النشطة.
+  /// نوع العملية المحفوظ هو الذي يحدد الإشارة؛ نص البيان لا يغيّرها.
   ({double previous, double after})? _transactionBalances(Transaction target) {
     final ordered = List<Transaction>.from(_allTx);
     ordered.sort((a, b) {

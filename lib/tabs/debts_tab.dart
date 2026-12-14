@@ -396,7 +396,7 @@ class _DebtsTabState extends State<DebtsTab> {
   // 🆕 نافذة عملية جديدة — تستخدم Widget المشترك
   // ============================================================
   Future<void> _addTransactionQuick() async {
-    final changed = await QuickTransactionDialog.show(context, source: 'overlay');
+    final changed = await QuickTransactionDialog.show(context, source: 'manual');
     if (changed == true && mounted) {
       await _refresh();
     }

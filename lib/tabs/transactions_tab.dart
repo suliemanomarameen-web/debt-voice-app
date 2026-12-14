@@ -461,7 +461,7 @@ class TransactionsTabState extends State<TransactionsTab> {
   double get _totalDebt {
     double sum = 0;
     for (final e in _filtered) {
-      if (e.value.type == 'debt' && !e.value.items.startsWith('مرتجع')) {
+      if (e.value.type == 'debt' && !e.value.isActualReturn) {
         sum += e.value.amount;
       }
     }
@@ -471,7 +471,7 @@ class TransactionsTabState extends State<TransactionsTab> {
   double get _totalPaid {
     double sum = 0;
     for (final e in _filtered) {
-      if (e.value.type == 'payment' && !e.value.items.startsWith('مرتجع')) {
+      if (e.value.type == 'payment' && !e.value.isActualReturn) {
         sum += e.value.amount;
       }
     }
@@ -481,7 +481,7 @@ class TransactionsTabState extends State<TransactionsTab> {
   double get _totalReturn {
     double sum = 0;
     for (final e in _filtered) {
-      if (e.value.items.startsWith('مرتجع')) {
+      if (e.value.isActualReturn) {
         sum += e.value.amount;
       }
     }

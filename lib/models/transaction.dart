@@ -163,9 +163,13 @@ class Transaction {
   // دوال مساعدة
   // ═══════════════════════════════════════════════════════════
 
-  bool get isDebt => type == 'debt' && !isReturn;
-  bool get isPayment => type == 'payment' && !isReturn;
+  // نوع العملية هو الذي يحدد أثرها المحاسبي؛ البيان لا يغيّر الإشارة.
+  bool get isDebt => type == 'debt';
+  bool get isPayment => type == 'payment';
+  // يُستخدم لعرض البيان البرتقالي وأيقونة المرتجع.
   bool get isReturn => items.startsWith('مرتجع');
+  // يميّز المرتجع الحقيقي ذي المرجع R عن الدين/السداد الذي بيانه مرتجع.
+  bool get isActualReturn => (code ?? '').trim().toUpperCase().startsWith('R');
   bool get isCurrentlyActive => !isDeleted;
   bool get isTrashed => isDeleted;
 

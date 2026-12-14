@@ -5,7 +5,7 @@ class WhatsAppTemplateService {
   static const String syncKey = 'whatsapp_message_templates_v1';
   static const Map<String, String> fieldLabels = {
     'customerName': 'اسم العميل',
-    'code': 'رمز العملية',
+    'code': 'مرجع العملية',
     'type': 'نوع العملية',
     'amount': 'المبلغ',
     'items': 'البيان / الأصناف',
@@ -20,28 +20,28 @@ class WhatsAppTemplateService {
   };
 
   static Map<String, dynamic> defaultConfiguration() => {
-    'version': 3,
+    'version': 4,
     'reminderBody': "╭━━━━━━━━━━━━━━━━━━╮\n✨ *تذكير لطيف بالرصيد* ✨\n╰━━━━━━━━━━━━━━━━━━╯\n\n👋🏼 السلام عليكم *{customerName}*،\n\nنود تذكيركم بكل ودّ بأن:\n💰 *{balanceLabel}: {balance} ريال*\n\nنقدّر ثقتكم ونسعد دائماً بخدمتكم.\n🌹 *شكراً لتعاملكم معنا* 🌹",
     'defaultId': 'majed_default',
     'templates': [
       _template('majed_default', 'بقالة الماجد - الافتراضي',
-        '👋🏼 مرحباً {customerName}،\\n'
-        '📝 تم تسجيل عملية في حسابكم.\\n'
-        '📅 بتاريخ : {date}\\n\\n'
-        '#️⃣ رقم : {code}\\n'
-        '📋 النوع : {type}\\n'
-        '💰 المبلغ : {amount} ريال\\n'
-        '📃 البيان : {items}\\n'
-        '📊 {balanceLabel}: {balance} ريال\\n'
-        '👤 المحاسب: {accountant}\\n\\n'
-        'شكراً لتعاملكم معنا.\\n'
+        '👋🏼 مرحباً {customerName}،\n'
+        '📝 تم تسجيل عملية في حسابكم.\n'
+        '📅 بتاريخ : {date}\n\n'
+        '#️⃣ مرجع : {code}\n'
+        '📋 النوع : {type}\n'
+        '💰 المبلغ : {amount} ريال\n'
+        '📃 البيان : {items}\n'
+        '📊 {balanceLabel}: {balance} ريال\n'
+        '👤 المحاسب: {accountant}\n\n'
+        'شكراً لتعاملكم معنا.\n'
         '*بقالة الماجد*',
         'majed'),
 
       _template('formal', 'رسمي أنيق',
         'السلام عليكم {customerName}،\n\n'
         'يسعدنا إشعاركم بأنه تم تسجيل عملية جديدة في حسابكم.\n\n'
-        'رقم العملية: {code}\nنوع العملية: {type}\n'
+        'مرجع : {code}\nنوع العملية: {type}\n'
         'المبلغ: {amount} ريال\nالبيان: {items}\n'
         '{balanceLabel}: {balance} ريال\nالتاريخ: {date}\n'
         'المحاسب: {accountant}\n\nنشكركم على ثقتكم وتعاملكم معنا.',
@@ -49,11 +49,11 @@ class WhatsAppTemplateService {
       _template('minimal', 'مختصر وعملي',
         'مرحباً {customerName} 👋\n\nتم تسجيل {type} بقيمة {amount} ريال.\n'
         'البيان: {items}\n{balanceLabel}: {balance} ريال\n'
-        'رقم العملية: {code}\n\nشكراً لكم.',
+        'مرجع : {code}\n\nشكراً لكم.',
         'minimal'),
       _template('detailed', 'تفصيلي مميز',
         '╭─ إشعار حركة حساب ─╮\nالعميل: {customerName}\n'
-        'رقم المرجع: {code}\nالحركة: {type}\nالقيمة: {amount} ريال\n'
+        'مرجع : {code}\nالحركة: {type}\nالقيمة: {amount} ريال\n'
         'التفاصيل: {items}\n{balanceLabel}: {balance} ريال\n'
         'التاريخ: {date}\nالمسؤول: {accountant}\n'
         '╰────────────────╯\nتم إنشاء هذا الإشعار آلياً، مع خالص التقدير.',
@@ -82,6 +82,16 @@ class WhatsAppTemplateService {
         }
         if (prefsVersion < 3) {
           normalized['version'] = 3;
+          await prefs.setString(syncKey, jsonEncode(normalized));
+        }
+        if (prefsVersion < 4) {
+          final templates = (normalized['templates'] as List).cast<Map<String, dynamic>>();
+          for (final template in templates) {
+            if (template['id'] == 'majed_default' && template['body'] == _legacyMajedDefaultBody()) {
+              template['body'] = _newMajedDefaultBody();
+            }
+          }
+          normalized['version'] = 4;
           await prefs.setString(syncKey, jsonEncode(normalized));
         }
         return normalized;
@@ -118,12 +128,45 @@ class WhatsAppTemplateService {
         ? 'majed_default'
         : (source['defaultId'] ?? '').toString();
     return {
-      'version': 3,
+      'version': 4,
       'reminderBody': (source['reminderBody'] ?? fallback['reminderBody']).toString(),
       'defaultId': list.any((t) => t['id'] == wanted) ? wanted : list.first['id'],
       'templates': list,
     };
   }
+
+  static String _legacyMajedDefaultBody() => [
+    r'👋🏼 مرحباً {customerName}،\n',
+    r'📝 تم تسجيل عملية في حسابكم.\n',
+    r'📅 بتاريخ : {date}\n\n',
+    r'#️⃣ رقم : {code}\n',
+    r'📋 النوع : {type}\n',
+    r'💰 المبلغ : {amount} ريال\n',
+    r'📃 البيان : {items}\n',
+    r'📊 {balanceLabel}: {balance} ريال\n',
+    r'👤 المحاسب: {accountant}\n\n',
+    r'شكراً لتعاملكم معنا.\n',
+    r'*بقالة الماجد*',
+  ].join();
+
+  static String _newMajedDefaultBody() => [
+    '👋🏼 مرحباً {customerName}،\n',
+    '📝 تم تسجيل عملية في حسابكم.\n',
+    '📅 بتاريخ : {date}\n\n',
+    '#️⃣ مرجع : {code}\n',
+    '📋 النوع : {type}\n',
+    '💰 المبلغ : {amount} ريال\n',
+    '📃 البيان : {items}\n',
+    '📊 {balanceLabel}: {balance} ريال\n',
+    '👤 المحاسب: {accountant}\n\n',
+    'شكراً لتعاملكم معنا.\n',
+    '*بقالة الماجد*',
+  ].join();
+
+  static String _normalizeLineBreaks(String value) => value
+      .replaceAll(RegExp(r'\\+n'), '\n')
+      .replaceAll(RegExp(r'\\+r'), '')
+      .replaceAll(r'\*', '*');
 
   static String defaultReminderBody() => "╭━━━━━━━━━━━━━━━━━━╮\n✨ *تذكير لطيف بالرصيد* ✨\n╰━━━━━━━━━━━━━━━━━━╯\n\n👋🏼 السلام عليكم *{customerName}*،\n\nنود تذكيركم بكل ودّ بأن:\n💰 *{balanceLabel}: {balance} ريال*\n\nنقدّر ثقتكم ونسعد دائماً بخدمتكم.\n🌹 *شكراً لتعاملكم معنا* 🌹";
 
@@ -132,7 +175,9 @@ class WhatsAppTemplateService {
     required double balance,
   }) async {
     final config = await loadConfiguration();
-    final body = (config['reminderBody'] ?? defaultReminderBody()).toString();
+    final body = _normalizeLineBreaks(
+      (config['reminderBody'] ?? defaultReminderBody()).toString(),
+    );
     final values = <String, String>{
       'customerName': customerName.trim(),
       'balance': balance.abs().toStringAsFixed(0),
@@ -178,6 +223,7 @@ class WhatsAppTemplateService {
     final template = templates.firstWhere(
       (t) => t['id'] == config['defaultId'], orElse: () => templates.first);
     final fields = Map<String, dynamic>.from(template['fields'] as Map);
+    final body = _normalizeLineBreaks(template['body'] as String);
     final values = <String, String>{
       'customerName': customerName.trim(),
       'code': (code ?? '').trim().isEmpty ? 'غير متوفر' : code!.trim(),
@@ -193,7 +239,7 @@ class WhatsAppTemplateService {
     };
     final token = RegExp(r'\{([a-zA-Z]+)\}');
     final output = <String>[];
-    for (final line in (template['body'] as String).split('\n')) {
+    for (final line in body.split('\n')) {
       final matches = token.allMatches(line).toList();
       if (matches.any((m) => fields[_fieldForToken(m.group(1)!)] == false)) continue;
       var rendered = line;
@@ -211,11 +257,11 @@ class WhatsAppTemplateService {
 
   static String _balanceLabel(String type, double balance) {
     if (balance == 0) {
-      return type == 'debt' ? 'الرصيد الإجمالي متعادل' : 'الرصيد المتبقي متعادل';
+      return type == 'debt' ? 'الإجمالي متعادل' : 'المتبقي متعادل';
     }
     final suffix = balance > 0 ? 'عليكم' : 'لكم';
-    if (type == 'debt') return 'الرصيد الإجمالي $suffix';
-    return 'الرصيد المتبقي $suffix';
+    if (type == 'debt') return 'الإجمالي $suffix';
+    return 'المتبقي $suffix';
   }
 
   static String _typeLabel(String type, String? items) {

@@ -55,7 +55,7 @@ class TransactionHandler {
       }
 
       // 🆕 2. فحص الدين على حساب موقوف
-      if (normalizedType == 'debt' && !customer.isActive) {
+      if (storedType == 'debt' && !customer.isActive) {
         final allow = SettingsService.getBool(
           AppSettings.allowDebtOnInactive,
           defaultValue: true,
@@ -105,7 +105,7 @@ class TransactionHandler {
       final balanceCheck = await _checkMaxBalance(
         customer: customer,
         db: db,
-        normalizedType: normalizedType,
+        normalizedType: storedType,
         amount: parsed.amount.toDouble(),
       );
 
@@ -156,7 +156,7 @@ class TransactionHandler {
       // 6. إدراج العملية
       final createdAt = DateTime.now().toIso8601String();
       final transactionItems = normalizedType == 'return'
-          ? 'مرتجع${parsed.items.isEmpty ? "" : ": ${parsed.items}"}'
+          ? 'مرتجع له${parsed.items.isEmpty ? "" : ": ${parsed.items}"}'
           : parsed.items;
       await db.insertTransaction(Transaction(
         customerId: customer.id!,
@@ -228,7 +228,7 @@ class TransactionHandler {
         customerId: customer.id!,
         customerName: customer.name,
         phone: customer.phone,
-        type: normalizedType,
+        type: storedType,
         amount: parsed.amount,
         newBalance: newBalance,
         source: source,

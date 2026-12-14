@@ -364,7 +364,7 @@ class _CustomersTabState extends State<CustomersTab> {
     )) return;
 
     if (!mounted) return;
-    final changed = await QuickTransactionDialog.show(context, source: 'overlay');
+    final changed = await QuickTransactionDialog.show(context, source: 'manual');
     if (changed == true && mounted) {
       await _refresh();
     }

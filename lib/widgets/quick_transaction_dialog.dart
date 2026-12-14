@@ -14,7 +14,7 @@ class QuickTransactionDialog {
   /// يعيد `true` إذا تم حفظ العملية، `null` أو `false` إذا أُلغيت
   static Future<bool?> show(
     BuildContext context, {
-    String source = 'overlay',
+    String source = 'manual',
   }) async {
     final db = DatabaseHelper.instance;
 
@@ -38,6 +38,7 @@ class QuickTransactionDialog {
 
     // 3. متغيرات النافذة
     String type = 'debt';
+    String returnDirection = 'له';
     Customer? selectedCustomer;
     final amountCtrl = TextEditingController();
     final itemsCtrl = TextEditingController();
@@ -124,9 +125,39 @@ class QuickTransactionDialog {
                       ],
                       selected: {type},
                       onSelectionChanged: (v) {
-                        setStateDialog(() => type = v.first);
+                        setStateDialog(() {
+                          type = v.first;
+                          returnDirection = 'له';
+                        });
                       },
                     ),
+                    if (type == 'return') ...[
+                      const SizedBox(height: 8),
+                      const Text('اتجاه المرتجع:',
+                          style: TextStyle(fontWeight: FontWeight.bold)),
+                      RadioListTile<String>(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        value: 'له',
+                        groupValue: returnDirection,
+                        title: const Text('مرتجع له (ينقص الرصيد)'),
+                        onChanged: isSaving
+                            ? null
+                            : (value) => setStateDialog(
+                                () => returnDirection = value ?? 'له'),
+                      ),
+                      RadioListTile<String>(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        value: 'عليه',
+                        groupValue: returnDirection,
+                        title: const Text('مرتجع عليه (يزيد الرصيد)'),
+                        onChanged: isSaving
+                            ? null
+                            : (value) => setStateDialog(
+                                () => returnDirection = value ?? 'له'),
+                      ),
+                    ],
 
                     const Divider(height: 24),
 
@@ -377,8 +408,9 @@ class QuickTransactionDialog {
 
                         try {
                           // ============ منع التكرار ============
-                          final storedType =
-                              (type == 'return') ? 'payment' : type;
+                          final storedType = type == 'return'
+                              ? (returnDirection == 'عليه' ? 'debt' : 'payment')
+                              : type;
 
                           final isDuplicate =
                               await db.transactionExistsRecent(
@@ -412,9 +444,8 @@ class QuickTransactionDialog {
                           if (type == 'payment') {
                             extraText = noteCtrl.text.trim();
                           } else if (type == 'return') {
-                            extraText = itemsCtrl.text.trim().isEmpty
-                                ? 'مرتجع'
-                                : 'مرتجع: ${itemsCtrl.text.trim()}';
+                            extraText = 'مرتجع $returnDirection'
+                                '${itemsCtrl.text.trim().isEmpty ? '' : ': ${itemsCtrl.text.trim()}'}';
                           } else {
                             extraText = itemsCtrl.text.trim();
                           }
@@ -446,21 +477,18 @@ class QuickTransactionDialog {
                             currency: 'YER',
                             code: code,
                             accountant: accountant,
-                            source: 'manual',
+                            source: source,
                           );
 
                           // ============ الإشعارات (واتساب) ============
                           final newBalance =
                               await db.customerBalance(selectedCustomer!.id!);
 
-                          final normalizedType =
-                              CodeService.normalizeType(type);
-
                           await NotificationDispatcher.afterTransactionAdded(
                             customerId: selectedCustomer!.id!,
                             customerName: selectedCustomer!.name,
                             phone: selectedCustomer!.phone,
-                            type: normalizedType,
+                            type: storedType,
                             amount: amt,
                             newBalance: newBalance,
                             source: source,
