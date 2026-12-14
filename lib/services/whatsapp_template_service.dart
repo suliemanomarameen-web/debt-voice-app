@@ -20,7 +20,8 @@ class WhatsAppTemplateService {
   };
 
   static Map<String, dynamic> defaultConfiguration() => {
-    'version': 2,
+    'version': 3,
+    'reminderBody': "╭━━━━━━━━━━━━━━━━━━╮\n✨ *تذكير لطيف بالرصيد* ✨\n╰━━━━━━━━━━━━━━━━━━╯\n\n👋🏼 السلام عليكم *{customerName}*،\n\nنود تذكيركم بكل ودّ بأن:\n💰 *{balanceLabel}: {balance} ريال*\n\nنقدّر ثقتكم ونسعد دائماً بخدمتكم.\n🌹 *شكراً لتعاملكم معنا* 🌹",
     'defaultId': 'majed_default',
     'templates': [
       _template('majed_default', 'بقالة الماجد - الافتراضي',
@@ -115,10 +116,34 @@ class WhatsAppTemplateService {
         ? 'majed_default'
         : (source['defaultId'] ?? '').toString();
     return {
-      'version': 2,
+      'version': 3,
+      'reminderBody': (source['reminderBody'] ?? fallback['reminderBody']).toString(),
       'defaultId': list.any((t) => t['id'] == wanted) ? wanted : list.first['id'],
       'templates': list,
     };
+  }
+
+  static String defaultReminderBody() => "╭━━━━━━━━━━━━━━━━━━╮\n✨ *تذكير لطيف بالرصيد* ✨\n╰━━━━━━━━━━━━━━━━━━╯\n\n👋🏼 السلام عليكم *{customerName}*،\n\nنود تذكيركم بكل ودّ بأن:\n💰 *{balanceLabel}: {balance} ريال*\n\nنقدّر ثقتكم ونسعد دائماً بخدمتكم.\n🌹 *شكراً لتعاملكم معنا* 🌹";
+
+  static Future<String> renderReminder({
+    required String customerName,
+    required double balance,
+  }) async {
+    final config = await loadConfiguration();
+    final body = (config['reminderBody'] ?? defaultReminderBody()).toString();
+    final values = <String, String>{
+      'customerName': customerName.trim(),
+      'balance': balance.abs().toStringAsFixed(0),
+      'balanceLabel': balance > 0
+          ? 'الرصيد المتبقي عليكم'
+          : balance < 0
+              ? 'الرصيد المتبقي لكم'
+              : 'الرصيد المتبقي متعادل',
+    };
+    return body.replaceAllMapped(
+      RegExp(r'\\{([a-zA-Z]+)\\}'),
+      (match) => values[match.group(1)] ?? '',
+    ).trim();
   }
 
   static Future<void> saveConfiguration(Map<String, dynamic> value) async {
