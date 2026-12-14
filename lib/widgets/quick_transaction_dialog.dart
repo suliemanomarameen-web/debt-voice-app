@@ -420,6 +420,7 @@ class QuickTransactionDialog {
                           }
 
                           // ============ حفظ العملية ============
+                          final createdAt = DateTime.now().toIso8601String();
                           await db.insertTransaction(Transaction(
                             customerId: selectedCustomer!.id!,
                             code: code,
@@ -428,7 +429,7 @@ class QuickTransactionDialog {
                             amount: amt,
                             type: storedType,
                             items: extraText,
-                            createdAt: DateTime.now().toIso8601String(),
+                            createdAt: createdAt,
                           ));
 
                           // ============ تسجيل الحدث ============
@@ -462,7 +463,11 @@ class QuickTransactionDialog {
                             type: normalizedType,
                             amount: amt,
                             newBalance: newBalance,
-                            source: 'manual',
+                            source: source,
+                            code: code,
+                            items: extraText,
+                            accountant: accountant,
+                            createdAt: createdAt,
                           );
 
                           // ============ إغلاق + SnackBar ============

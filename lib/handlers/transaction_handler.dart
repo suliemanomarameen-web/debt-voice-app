@@ -154,6 +154,10 @@ class TransactionHandler {
       }
 
       // 6. إدراج العملية
+      final createdAt = DateTime.now().toIso8601String();
+      final transactionItems = normalizedType == 'return'
+          ? 'مرتجع${parsed.items.isEmpty ? "" : ": ${parsed.items}"}'
+          : parsed.items;
       await db.insertTransaction(Transaction(
         customerId: customer.id!,
         code: code,
@@ -162,10 +166,8 @@ class TransactionHandler {
         amount: parsed.amount,
         currency: parsed.currency,
         type: storedType,
-        items: normalizedType == 'return'
-            ? 'مرتجع${parsed.items.isEmpty ? "" : ": ${parsed.items}"}'
-            : parsed.items,
-        createdAt: DateTime.now().toIso8601String(),
+        items: transactionItems,
+        createdAt: createdAt,
       ));
 
       // 7. حساب الرصيد الجديد
@@ -230,6 +232,10 @@ class TransactionHandler {
         amount: parsed.amount,
         newBalance: newBalance,
         source: source,
+        code: code,
+        items: transactionItems,
+        accountant: accountant,
+        createdAt: createdAt,
       );
 
       return true;
