@@ -141,7 +141,7 @@ class WhatsAppTemplateService {
               : 'الرصيد المتبقي متعادل',
     };
     return body.replaceAllMapped(
-      RegExp(r'\\{([a-zA-Z]+)\\}'),
+      RegExp(r'\{([a-zA-Z]+)\}'),
       (match) => values[match.group(1)] ?? '',
     ).trim();
   }
