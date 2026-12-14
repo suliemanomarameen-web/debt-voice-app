@@ -1067,6 +1067,10 @@ class _CustomerScreenState extends State<CustomerScreen> {
                           type: t.type,
                           amount: t.amount,
                           newBalance: _balance,
+                          code: t.code,
+                          items: t.items,
+                          accountant: t.accountant,
+                          createdAt: t.createdAt,
                         );
                       } catch (e) {
                         if (mounted) {
