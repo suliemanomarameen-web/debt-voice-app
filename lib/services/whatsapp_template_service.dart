@@ -102,7 +102,18 @@ class WhatsAppTemplateService {
       return t;
     }).where((t) => (t['id'] as String).isNotEmpty && (t['body'] as String).isNotEmpty).toList();
     if (list.isEmpty) return fallback;
-    final wanted = (source['defaultId'] ?? '').toString();
+    final sourceVersion = (source['version'] as num?)?.toInt() ?? 1;
+    if (sourceVersion < 2) {
+      final brandedDefault = (fallback['templates'] as List)
+          .cast<Map<String, dynamic>>()
+          .firstWhere((t) => t['id'] == 'majed_default');
+      if (!list.any((t) => t['id'] == 'majed_default')) {
+        list.insert(0, Map<String, dynamic>.from(brandedDefault));
+      }
+    }
+    final wanted = sourceVersion < 2
+        ? 'majed_default'
+        : (source['defaultId'] ?? '').toString();
     return {
       'version': 2,
       'defaultId': list.any((t) => t['id'] == wanted) ? wanted : list.first['id'],
