@@ -1092,7 +1092,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
 
   /// يحسب الرصيد التاريخي مباشرة قبل العملية وبعدها من سجل العميل النشط.
   /// الدين يزيد الرصيد، والسداد والمرتجع ينقصانه مرة واحدة.
-  (double previous, double after)? _transactionBalances(Transaction target) {
+  ({double previous, double after})? _transactionBalances(Transaction target) {
     final ordered = List<Transaction>.from(_allTx);
     ordered.sort((a, b) {
       final dateCompare = DateTime.parse(a.createdAt)
@@ -1109,7 +1109,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
       if (isTarget) {
         final previous = balance;
         final change = tx.isDebt ? tx.amount : -tx.amount;
-        return (previous, previous + change);
+        return (previous: previous, after: previous + change);
       }
       balance += tx.isDebt ? tx.amount : -tx.amount;
     }
