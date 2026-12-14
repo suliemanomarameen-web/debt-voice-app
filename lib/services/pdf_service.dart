@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:share_plus/share_plus.dart';
+import 'package:printing/printing.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/customer.dart';
@@ -672,6 +673,67 @@ class PdfService {
           ),
         ],
       ),
+    );
+  }
+
+
+  /// Creates a printable PDF from the already formatted Arabic text statement.
+  /// Pages are rendered through Flutter first so Arabic shaping remains intact.
+  static Future<void> printTextStatement(
+    String customerName,
+    String statement,
+  ) async {
+    final lines = statement.split('\n');
+    const linesPerPage = 17;
+    final pages = <String>[];
+    for (var i = 0; i < lines.length; i += linesPerPage) {
+      final end = (i + linesPerPage < lines.length)
+          ? i + linesPerPage
+          : lines.length;
+      pages.add(lines.sublist(i, end).join('\n'));
+    }
+
+    final doc = pw.Document();
+    for (final pageText in pages) {
+      final widget = Directionality(
+        textDirection: TextDirection.rtl,
+        child: Container(
+          width: 330,
+          padding: const EdgeInsets.all(12),
+          color: Colors.white,
+          child: Text(
+            pageText,
+            textDirection: TextDirection.rtl,
+            textAlign: TextAlign.right,
+            style: const TextStyle(
+              fontSize: 13,
+              height: 1.35,
+              color: Colors.black,
+            ),
+          ),
+        ),
+      );
+      final bytes = await _widgetToImage(widget);
+      final image = pw.MemoryImage(bytes);
+      doc.addPage(pw.Page(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(20),
+        build: (_) => pw.Center(
+          child: pw.Image(image, fit: pw.BoxFit.contain),
+        ),
+      ));
+    }
+
+    final safeName =
+        customerName.replaceAll(RegExp(r'[^\w\u0600-\u06FF]'), '_');
+    final dir = await getApplicationDocumentsDirectory();
+    final file = File(
+      '${dir.path}/statement_text_${safeName}_${DateTime.now().millisecondsSinceEpoch}.pdf',
+    );
+    await file.writeAsBytes(await doc.save());
+    await Printing.layoutPdf(
+      onLayout: (_) async => file.readAsBytes(),
+      name: 'كشف حساب ${customerName}',
     );
   }
 
