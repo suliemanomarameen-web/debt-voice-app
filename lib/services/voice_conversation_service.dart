@@ -273,16 +273,16 @@ class VoiceConversationService {
       final directionText = text.replaceAll('أ', 'ا').replaceAll('إ', 'ا');
       if (prevExpecting == 'returnDirection') {
         if (directionText.contains('عليه') || directionText.contains('على')) {
-          session.items = 'مرتجع عليه';
-        } else if (directionText.contains('له') || directionText.contains('لها')) {
-          session.items = 'مرتجع له';
+          session.items = _returnItemsWithDirection(session.items, 'مرتجع عليه');
+        } else if (directionText.contains('له') || directionText.contains('لها') || directionText.trim() == 'ل') {
+          session.items = _returnItemsWithDirection(session.items, 'مرتجع له');
         } else {
           return _askForField(session, 'returnDirection');
         }
       } else if (directionText.contains('مرتجع عليه') || directionText.contains('مرتجع على')) {
-        session.items = 'مرتجع عليه';
-      } else if (directionText.contains('مرتجع له') || directionText.contains('مرتجع لها')) {
-        session.items = 'مرتجع له';
+        session.items = _returnItemsWithDirection(session.items, 'مرتجع عليه');
+      } else if (directionText.contains('مرتجع له') || directionText.contains('مرتجع لها') || directionText.contains('مرتجع ل ')) {
+        session.items = _returnItemsWithDirection(session.items, 'مرتجع له');
       }
       if (!(session.items ?? '').startsWith('مرتجع له') &&
           !(session.items ?? '').startsWith('مرتجع عليه')) {
@@ -869,6 +869,13 @@ class VoiceConversationService {
   // ═══════════════════════════════════════════════════════════
   // حالات الفشل
   // ═══════════════════════════════════════════════════════════
+
+  static String _returnItemsWithDirection(String? current, String direction) {
+    final details = (current ?? '')
+        .replaceFirst(RegExp(r'^مرتجع(?:\\s+(?:له|عليه|على|لها))?\\s*:?\\s*'), '')
+        .trim();
+    return details.isEmpty ? direction : '$direction: $details';
+  }
 
   static String? _correctionField(String text) {
     final t = text.trim().replaceAll('أ', 'ا').replaceAll('إ', 'ا');

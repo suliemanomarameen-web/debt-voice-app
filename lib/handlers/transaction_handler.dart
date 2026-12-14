@@ -158,8 +158,12 @@ class TransactionHandler {
 
       // 6. إدراج العملية
       final createdAt = DateTime.now().toIso8601String();
+      final returnPrefix = isReturnOwed ? 'مرتجع عليه' : 'مرتجع له';
+      final returnDetails = (parsed.items ?? '').toString()
+          .replaceFirst(RegExp(r'^مرتجع(?:\\s+(?:له|عليه|على|لها))?\\s*:?\\s*'), '')
+          .trim();
       final transactionItems = normalizedType == 'return'
-          ? (isReturnOwed ? 'مرتجع عليه' : 'مرتجع له')
+          ? (returnDetails.isEmpty ? returnPrefix : '$returnPrefix: $returnDetails')
           : parsed.items;
       await db.insertTransaction(Transaction(
         customerId: customer.id!,

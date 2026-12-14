@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:io';
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// ذاكرة الأساليب الصوتية المعتمدة. تحفظ معرف وظيفة مسموحاً به فقط.
@@ -35,27 +37,52 @@ class VoiceLearningService {
 
   static bool _isAllowed(String id) => _builtInAliases.containsKey(id);
 
-  static Future<List<Map<String, String>>> _load() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_storageKey);
-    if (raw == null || raw.isEmpty) return [];
+  static Future<File> _learningFile() async {
+    final directory = await getApplicationDocumentsDirectory();
+    return File('${directory.path}/voice_learning.json');
+  }
+
+  static List<Map<String, String>> _decodeSkills(String raw) {
     try {
       final decoded = jsonDecode(raw);
-      if (decoded is! List) return [];
-      return decoded.whereType<Map>().map((e) => {
+      final list = decoded is Map ? decoded['skills'] : decoded;
+      if (list is! List) return [];
+      return list.whereType<Map>().map((e) => {
         'phrase': (e['phrase'] ?? '').toString(),
         'actionId': (e['actionId'] ?? '').toString(),
       }).where((e) => e['phrase']!.isNotEmpty && _isAllowed(e['actionId']!)).toList();
     } catch (_) { return []; }
   }
 
-  static Future<void> _save(List<Map<String, String>> skills) async {
+  static Future<List<Map<String, String>>> _load() async {
+    try {
+      final file = await _learningFile();
+      if (await file.exists()) {
+        final fromFile = _decodeSkills(await file.readAsString());
+        if (fromFile.isNotEmpty) return fromFile;
+      }
+    } catch (_) {}
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_storageKey, jsonEncode(skills));
+    final raw = prefs.getString(_storageKey);
+    return raw == null || raw.isEmpty ? [] : _decodeSkills(raw);
   }
 
-  static Future<String> exportLearningFile() async =>
-      jsonEncode({'version': 1, 'skills': await _load()});
+  static Future<void> _save(List<Map<String, String>> skills) async {
+    final payload = jsonEncode({'version': 1, 'skills': skills});
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_storageKey, payload);
+    final file = await _learningFile();
+    await file.writeAsString(payload, flush: true);
+  }
+
+  static Future<String> exportLearningFile() async {
+    final payload = jsonEncode({'version': 1, 'skills': await _load()});
+    final file = await _learningFile();
+    await file.writeAsString(payload, flush: true);
+    return payload;
+  }
+
+  static Future<String> learningFilePath() async => (await _learningFile()).path;
 
   static Future<void> importLearningFile(String json) async {
     final decoded = jsonDecode(json);
@@ -80,6 +107,15 @@ class VoiceLearningService {
     {'id': 'tab_settings', 'label': 'الإعدادات الأساسية', 'group': 'التبويبات'},
     {'id': 'open_advanced_settings', 'label': 'الإعدادات المتقدمة', 'group': 'الشاشات'},
     {'id': 'stats', 'label': 'التقارير والإحصائيات', 'group': 'الشاشات'},
+    {'id': 'statement', 'label': 'كشف حساب عميل', 'group': 'العمليات'},
+    {'id': 'print_statement', 'label': 'طباعة كشف حساب', 'group': 'العمليات'},
+    {'id': 'send_statement', 'label': 'إرسال كشف حساب', 'group': 'العمليات'},
+    {'id': 'search', 'label': 'البحث عن حساب', 'group': 'العمليات'},
+    {'id': 'last_transaction', 'label': 'آخر عملية', 'group': 'العمليات'},
+    {'id': 'add_account', 'label': 'إضافة حساب', 'group': 'العمليات'},
+    {'id': 'debt', 'label': 'تسجيل دين', 'group': 'العمليات'},
+    {'id': 'payment', 'label': 'تسجيل سداد', 'group': 'العمليات'},
+    {'id': 'return', 'label': 'تسجيل مرتجع', 'group': 'العمليات'},
     {'id': 'theme_dark', 'label': 'الوضع الليلي', 'group': 'المظهر'},
     {'id': 'theme_light', 'label': 'الوضع النهاري', 'group': 'المظهر'},
   ];
