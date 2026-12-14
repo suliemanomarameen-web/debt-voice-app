@@ -10,6 +10,7 @@ import '../services/parser_service.dart';
 import '../services/settings_service.dart';
 import '../handlers/transaction_handler.dart';
 import '../services/voice_prompts_service.dart';
+import '../services/voice_learning_service.dart';
 import '../services/query_service.dart'; // 🆕 لمعالجة الاستعلامات
 import '../models/transaction.dart'; // 🆕 لآخر عملية
 
@@ -162,6 +163,26 @@ class VoiceConversationService {
 
     if (session.isCompleted) {
       return _fail('الجلسة منتهية بالفعل');
+    }
+
+    // أوامر التعليم الصوتي والمهارات المعتمدة تسبق تحليل المعاملات.
+    final learning = await VoiceLearningService.process(text);
+    if (learning != null) {
+      if (learning.prompt != null) {
+        session.expectingField = 'voiceLearning';
+        return VoiceConversationResult(
+          step: ConversationStep.askQuestion,
+          prompt: learning.prompt,
+          ttsMessage: learning.prompt,
+          startListening: true,
+        );
+      }
+      session.markCompleted();
+      return VoiceConversationResult(
+        step: ConversationStep.saved,
+        ttsMessage: learning.message ?? 'تم تنفيذ الأمر.',
+        targetScreen: learning.actionId,
+      );
     }
 
     // 🆕 1. فحص الاستعلام المباشر (كشف حساب، رصيد، إلخ) إذا لم نكن في منتصف حوار.

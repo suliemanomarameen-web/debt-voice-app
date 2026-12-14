@@ -1,0 +1,158 @@
+import 'dart:convert';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// ذاكرة الأساليب الصوتية المعتمدة. تحفظ معرف وظيفة مسموحاً به فقط.
+class VoiceLearningResponse {
+  final String? prompt;
+  final String? message;
+  final String? actionId;
+  const VoiceLearningResponse({this.prompt, this.message, this.actionId});
+}
+
+class VoiceLearningService {
+  static const String _storageKey = 'voice_learning_skills_v1';
+  static String? _teachingStep;
+  static String? _pendingPhrase;
+  static String? _pendingAction;
+
+  static const Map<String, List<String>> _builtInAliases = {
+    'theme_dark': ['حول التطبيق الى الوضع الليلي', 'حول الثيم الى الوضع الليلي', 'اجعل التطبيق داكنا', 'اجعل الشاشة داكنة', 'الوضع المظلم', 'فعل الوضع الليلي'],
+    'theme_light': ['حول التطبيق الى الوضع النهاري', 'حول الثيم الى الوضع النهاري', 'اجعل التطبيق فاتحا', 'اجعل الشاشة فاتحة', 'الوضع الفاتح', 'فعل الوضع النهاري'],
+    'open_advanced_settings': ['افتح الاعدادات المتقدمة', 'اذهب الى الاعدادات المتقدمة', 'افتح اعدادات المطور', 'افتح خيارات المطور', 'افتح مركز التحكم المتقدم'],
+  };
+
+  static String _normalize(String value) => value.trim()
+      .replaceAll(RegExp(r'[\u064B-\u065F\u0670ـ]'), '')
+      .replaceAll('أ', 'ا').replaceAll('إ', 'ا').replaceAll('آ', 'ا')
+      .replaceAll('ى', 'ي').replaceAll(RegExp(r'[؟?!،,.؛:]+'), '')
+      .replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
+
+  static bool _isAllowed(String id) => _builtInAliases.containsKey(id);
+
+  static Future<List<Map<String, String>>> _load() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_storageKey);
+    if (raw == null || raw.isEmpty) return [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return [];
+      return decoded.whereType<Map>().map((e) => {
+        'phrase': (e['phrase'] ?? '').toString(),
+        'actionId': (e['actionId'] ?? '').toString(),
+      }).where((e) => e['phrase']!.isNotEmpty && _isAllowed(e['actionId']!)).toList();
+    } catch (_) { return []; }
+  }
+
+  static Future<void> _save(List<Map<String, String>> skills) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_storageKey, jsonEncode(skills));
+  }
+
+  static Future<String> exportLearningFile() async =>
+      jsonEncode({'version': 1, 'skills': await _load()});
+
+  static Future<void> importLearningFile(String json) async {
+    final decoded = jsonDecode(json);
+    if (decoded is! Map || decoded['skills'] is! List) {
+      throw const FormatException('ملف تعلم غير صالح');
+    }
+    final skills = (decoded['skills'] as List).whereType<Map>().map((e) => {
+      'phrase': (e['phrase'] ?? '').toString().trim(),
+      'actionId': (e['actionId'] ?? '').toString(),
+    }).where((e) => e['phrase']!.isNotEmpty && _isAllowed(e['actionId']!)).toList();
+    await _save(skills);
+  }
+
+  static Future<List<Map<String, String>>> listSkills() => _load();
+
+  static Future<VoiceLearningResponse?> process(String text) async {
+    final normalized = _normalize(text);
+    if (normalized.isEmpty) return null;
+
+    if (_teachingStep == 'phrase') {
+      _pendingPhrase = text.trim();
+      _teachingStep = 'action';
+      return const VoiceLearningResponse(prompt: 'ما الوظيفة التي تريد تنفيذها عند سماع هذه العبارة؟ قل مثلاً: الوضع الليلي، أو الوضع النهاري، أو فتح الإعدادات المتقدمة.');
+    }
+
+    if (_teachingStep == 'action') {
+      final action = _inferAction(normalized);
+      if (action == null) {
+        return const VoiceLearningResponse(prompt: 'لم أتعرف على وظيفة مسموح بها. قل: الوضع الليلي، أو الوضع النهاري، أو فتح الإعدادات المتقدمة.');
+      }
+      _teachingStep = 'confirm';
+      return VoiceLearningResponse(prompt: 'سأحفظ العبارة «' + (_pendingPhrase ?? '') + '» لتنفيذ ' + _actionLabel(action) + '. هل تعتمدها؟ قل نعم أو لا.');
+    }
+
+    if (_teachingStep == 'confirm') {
+      if (_isYes(normalized)) {
+        final action = _pendingAction;
+        if (action == null || _pendingPhrase == null) {
+          _clearTeaching();
+          return const VoiceLearningResponse(message: 'تعذر اعتماد الأسلوب. حاول تعليمه مرة أخرى.');
+        }
+        final skills = await _load();
+        skills.removeWhere((e) => _normalize(e['phrase']!) == _normalize(_pendingPhrase!));
+        skills.add({'phrase': _pendingPhrase!, 'actionId': action});
+        await _save(skills);
+        final phrase = _pendingPhrase!;
+        _clearTeaching();
+        return VoiceLearningResponse(message: 'تم اعتماد الأسلوب «' + phrase + '» وحفظه في ذاكرة التعلم.');
+      }
+      if (_isNo(normalized)) {
+        _clearTeaching();
+        return const VoiceLearningResponse(message: 'لم أعتمد الأسلوب. يمكنك تعليمي عبارة أخرى متى شئت.');
+      }
+      return const VoiceLearningResponse(prompt: 'هل توافق على اعتماد هذا الأسلوب؟ قل نعم أو لا.');
+    }
+
+    if (_isTeachCommand(normalized)) {
+      _teachingStep = 'phrase';
+      _pendingPhrase = null;
+      _pendingAction = null;
+      return const VoiceLearningResponse(prompt: 'حسناً، ما العبارة الصوتية التي تريد أن أتعلمها؟');
+    }
+
+    for (final skill in await _load()) {
+      if (_normalize(skill['phrase']!) == normalized) {
+        return VoiceLearningResponse(actionId: skill['actionId'], message: 'تم التعرف على الأسلوب الذي علمتني إياه.');
+      }
+    }
+    for (final entry in _builtInAliases.entries) {
+      if (entry.value.any((alias) => _normalize(alias) == normalized)) {
+        return VoiceLearningResponse(actionId: entry.key);
+      }
+    }
+    return null;
+  }
+
+  static void _clearTeaching() {
+    _teachingStep = null;
+    _pendingPhrase = null;
+    _pendingAction = null;
+  }
+
+  static bool _isTeachCommand(String t) =>
+      (t.contains('اسلوب') || t.contains('طريقه') || t.contains('امر جديد')) &&
+      (t.contains('اضاف') || t.contains('علمني') || t.contains('تعليم'));
+  static bool _isYes(String t) => ['نعم', 'ايوه', 'ايوا', 'موافق', 'اعتمد', 'صحيح'].contains(t);
+  static bool _isNo(String t) => ['لا', 'الغاء', 'مش موافق', 'لا تعتمد'].contains(t);
+
+  static String? _inferAction(String text) {
+    final dark = text.contains('ليلي') || text.contains('مظلم') || text.contains('داكن');
+    final light = text.contains('نهاري') || text.contains('فاتح');
+    if (dark && light) return null;
+    if (dark) return _pendingAction = 'theme_dark';
+    if (light) return _pendingAction = 'theme_light';
+    if (text.contains('متقدم') || text.contains('مطوري') || text.contains('المطور')) {
+      return _pendingAction = 'open_advanced_settings';
+    }
+    return null;
+  }
+
+  static String _actionLabel(String action) => {
+    'theme_dark': 'تغيير الثيم إلى الوضع الليلي',
+    'theme_light': 'تغيير الثيم إلى الوضع النهاري',
+    'open_advanced_settings': 'فتح الإعدادات المتقدمة',
+  }[action] ?? 'الوظيفة المطلوبة';
+}

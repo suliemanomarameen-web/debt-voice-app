@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'handlers/overlay_handler.dart';
 import 'screens/add_account_screen.dart';
+import 'screens/advanced_settings_screen.dart';
 import 'screens/duplicates_screen.dart';
 import 'screens/lock_screen.dart';
 import 'screens/notifications_screen.dart';
@@ -476,6 +477,22 @@ Future<void> _handleVoiceTargetScreen(VoiceConversationResult result) async {
   if (ctx == null) return;
 
   switch (result.targetScreen) {
+
+    case 'theme_dark':
+      await Provider.of<ThemeService>(ctx, listen: false).setMode(ThemeMode.dark);
+      ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content: Text('تم تفعيل الوضع الليلي')));
+      VoiceConversationService.cancelSession();
+      break;
+    case 'theme_light':
+      await Provider.of<ThemeService>(ctx, listen: false).setMode(ThemeMode.light);
+      ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content: Text('تم تفعيل الوضع النهاري')));
+      VoiceConversationService.cancelSession();
+      break;
+    case 'open_advanced_settings':
+      navigatorKey.currentState?.push(
+        MaterialPageRoute(builder: (_) => const AdvancedSettingsScreen()),
+      ).then((_) => VoiceConversationService.cancelSession());
+      break;
     case 'stats':
       navigatorKey.currentState?.push(
         MaterialPageRoute(builder: (_) => const StatsScreen()),
