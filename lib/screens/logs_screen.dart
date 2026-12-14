@@ -1,6 +1,9 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import '../db/database_helper.dart';
 import '../models/log_event.dart';
 import '../services/audio_recorder_service.dart';
@@ -35,6 +38,94 @@ class _LogsScreenState extends State<LogsScreen>
     super.dispose();
   }
 
+  Future<void> _exportDiagnosticsReport() async {
+    try {
+      final events = await LoggerService.getLogs(
+        category: LogCategory.developer,
+        limit: 1000,
+      );
+      final relevant = events.where((event) {
+        return event.action.contains('statement-export') ||
+            event.action.contains('statement-pdf') ||
+            event.action.contains('تعطل أو خطأ غير معالج') ||
+            event.action.contains('تعطل سابق في Android');
+      }).toList();
+
+      if (relevant.isEmpty) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('لا توجد سجلات تشخيص لكشف الحساب بعد')),
+        );
+        return;
+      }
+
+      final packageInfo = await PackageInfo.fromPlatform();
+      final report = StringBuffer()
+        ..writeln('Debt Voice App - Statement Diagnostics')
+        ..writeln('App version: ${packageInfo.version}+${packageInfo.buildNumber}')
+        ..writeln('OS: ${Platform.operatingSystem} ${Platform.operatingSystemVersion}')
+        ..writeln('Generated: ${DateTime.now().toIso8601String()}')
+        ..writeln('Records: ${relevant.length}')
+        ..writeln('---');
+      const safeMetadataKeys = {
+        'tag',
+        'source',
+        'stack',
+        'captured_at',
+        'page',
+        'total',
+        'bytes',
+        'count',
+        'pages',
+        'action',
+        'file_exists',
+        'file_bytes',
+        'app_version',
+        'platform',
+        'os_version',
+      };
+      for (final event in relevant.reversed) {
+        final safeMetadata = <String, dynamic>{};
+        try {
+          final decoded = jsonDecode(event.metadata ?? '');
+          if (decoded is Map<String, dynamic>) {
+            for (final entry in decoded.entries) {
+              if (safeMetadataKeys.contains(entry.key)) {
+                safeMetadata[entry.key] = entry.value;
+              }
+            }
+          }
+        } catch (_) {}
+        final details = event.description.startsWith('نوع الخطأ:')
+            ? event.description
+            : 'مرحلة تشخيص مسجلة';
+        report
+          ..writeln('Time: ${event.createdAt}')
+          ..writeln('Level: ${event.level.name}')
+          ..writeln('Event: ${event.action}')
+          ..writeln('Details: $details')
+          ..writeln('Metadata: ${jsonEncode(safeMetadata)}')
+          ..writeln('---');
+      }
+
+      final directory = await getTemporaryDirectory();
+      final file = File(
+        '${directory.path}/statement_diagnostics_${DateTime.now().millisecondsSinceEpoch}.txt',
+      );
+      await file.writeAsString(report.toString(), flush: true);
+      await Share.shareXFiles(
+        [XFile(file.path, mimeType: 'text/plain')],
+        text: 'تقرير تشخيص أعطال كشف الحساب',
+        subject: 'تقرير تشخيص التطبيق',
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('تعذر تصدير التقرير: ${error.runtimeType}')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -49,6 +140,15 @@ class _LogsScreenState extends State<LogsScreen>
           titleTextStyle: const TextStyle(
               fontSize: 16, fontWeight: FontWeight.bold),
           toolbarHeight: 44,
+          actions: widget.initialCategory == LogCategory.developer
+              ? [
+                  IconButton(
+                    tooltip: 'تصدير تقرير تشخيص كشف الحساب',
+                    onPressed: _exportDiagnosticsReport,
+                    icon: const Icon(Icons.ios_share),
+                  ),
+                ]
+              : null,
           bottom: TabBar(
             controller: _tabController,
             labelStyle: const TextStyle(

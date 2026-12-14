@@ -306,7 +306,8 @@ class LoggerService {
     try {
       final prefs = await SharedPreferences.getInstance();
       if (verbose) {
-        return prefs.getBool(AppSettings.developerModeVerbose) ?? false;
+        return (prefs.getBool(AppSettings.developerModeVerbose) ?? false) ||
+            (prefs.getBool(AppSettings.crashDiagnosticsEnabled) ?? false);
       }
       return prefs.getBool(AppSettings.developerModeEnabled) ?? false;
     } catch (_) {

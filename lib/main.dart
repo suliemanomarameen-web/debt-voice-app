@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:printing/printing.dart';
 import 'package:flutter_overlay_window/flutter_overlay_window.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -11,6 +12,7 @@ import 'screens/overlay_widget.dart';
 import 'screens/stats_screen.dart';
 import 'screens/voice_screen.dart';
 import 'services/accountants_service.dart';
+import 'services/crash_diagnostics_service.dart';
 import 'services/audio_recorder_service.dart';
 import 'services/auto_backup_service.dart';
 import 'services/cloud_backup_service.dart';
@@ -24,6 +26,8 @@ import 'services/notification_service.dart';
 import 'services/overlay_service.dart';
 import 'services/pending_notification_service.dart';
 import 'services/permission_service.dart';
+import 'services/permission_gate.dart';
+import 'services/pdf_service.dart';
 import 'services/reminder_service.dart';
 import 'services/settings_service.dart';
 import 'services/speech_service.dart';
@@ -46,6 +50,7 @@ bool _userCancelled = false;
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  CrashDiagnosticsService.install();
   runApp(const BootstrapApp());
 }
 
@@ -128,6 +133,7 @@ class _BootstrapAppState extends State<BootstrapApp> {
 
     try {
       await DatabaseHelper.instance.database;
+      await CrashDiagnosticsService.collectPreviousNativeCrash();
 
       if (SettingsService.getBool('auto_cleanup_deleted',
           defaultValue: true)) {
@@ -496,10 +502,16 @@ Future<void> _handleVoiceTargetScreen(VoiceConversationResult result) async {
 
     case 'print':
     case 'send':
-      if (result.matchedCustomer != null) {
-        await _showStatementDialog(result.matchedCustomer!);
+      try {
+        if (result.matchedCustomer != null) {
+          await _exportVoiceStatement(
+            result.matchedCustomer!,
+            print: result.targetScreen == 'print',
+          );
+        }
+      } finally {
+        VoiceConversationService.cancelSession();
       }
-      VoiceConversationService.cancelSession();
       break;
 
     case 'search':
@@ -514,6 +526,93 @@ Future<void> _handleVoiceTargetScreen(VoiceConversationResult result) async {
 
     default:
       VoiceConversationService.cancelSession();
+  }
+}
+
+/// تنفيذ أمر كشف الحساب من الزر العائم: الإرسال يفتح المشاركة والطباعة تفتح المعاينة.
+Future<void> _exportVoiceStatement(
+  Customer customer, {
+  required bool print,
+}) async {
+  final ctx = navigatorKey.currentContext;
+  if (ctx == null) return;
+
+  if (!await PermissionGate.require(
+    ctx,
+    'export_data',
+    message: 'ليس لديك صلاحية تصدير البيانات',
+  )) {
+    return;
+  }
+
+  NavigatorState? loadingNavigator;
+  DialogRoute<void>? loadingRoute;
+  try {
+    final dialogContext = navigatorKey.currentContext;
+    if (dialogContext == null || !dialogContext.mounted) return;
+
+    loadingNavigator = Navigator.of(dialogContext, rootNavigator: true);
+    loadingRoute = DialogRoute<void>(
+      context: dialogContext,
+      barrierDismissible: false,
+      builder: (_) => const Center(child: CircularProgressIndicator()),
+    );
+    loadingNavigator.push<void>(loadingRoute);
+
+    await LoggerService.devInfo(
+      'statement-export',
+      'overlay voice export started',
+      metadata: {'action': print ? 'print' : 'send'},
+    );
+    final file = await PdfService.generateStatement(customer);
+    await LoggerService.devInfo(
+      'statement-export',
+      'overlay voice PDF ready',
+      metadata: {'bytes': await file.length()},
+    );
+
+    if (loadingNavigator.mounted && loadingRoute.isActive) {
+      loadingNavigator.removeRoute(loadingRoute);
+    }
+    loadingRoute = null;
+
+    if (print) {
+      await LoggerService.devInfo('statement-export', 'overlay print preview opening');
+      await Printing.layoutPdf(
+        name: 'كشف حساب ${customer.name}',
+        onLayout: (_) => file.readAsBytes(),
+      );
+    } else {
+      await LoggerService.devInfo('statement-export', 'overlay share chooser opening');
+      await PdfService.share(file, customer.name);
+    }
+  } catch (e, stack) {
+    await LoggerService.devError(
+      'statement-export',
+      'overlay ${print ? 'print' : 'send'} failed (${e.runtimeType})',
+      metadata: {'stack': stack.toString()},
+    );
+    final current = navigatorKey.currentContext;
+    if (current != null) {
+      ScaffoldMessenger.of(current).showSnackBar(
+        SnackBar(
+          content: Text(print
+              ? 'فشلت طباعة كشف الحساب: $e'
+              : 'فشل إرسال كشف الحساب: $e'),
+          backgroundColor: Colors.red,
+          duration: const Duration(seconds: 5),
+        ),
+      );
+    }
+  } finally {
+    final route = loadingRoute;
+    final navigator = loadingNavigator;
+    if (route != null &&
+        navigator != null &&
+        navigator.mounted &&
+        route.isActive) {
+      navigator.removeRoute(route);
+    }
   }
 }
 
