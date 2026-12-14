@@ -26,7 +26,7 @@ jobs:
 
       - name: Update version in pubspec.yaml
         run: |
-          NEW_VERSION="1.0.${{ github.run_number }}+${{ github.run_number }}"
+          NEW_VERSION="1.0.758+100758"
           sed -i "s/^version: .*/version: $NEW_VERSION/" pubspec.yaml
 
       - name: Restore keystore from secret
@@ -328,8 +328,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: build/app/outputs/flutter-apk/app-release.apk
-          tag_name: v1.0.${{ github.run_number }}
-          name: Release v1.0.${{ github.run_number }}
+          tag_name: v1.0.758-install-fix
+          name: Release v1.0.758 (install fix)
           token: ${{ secrets.GITHUB_TOKEN }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
