@@ -720,6 +720,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
                             extraText = itemsCtrl.text.trim();
                           }
 
+                          final createdAt = DateTime.now().toIso8601String();
                           await db.insertTransaction(Transaction(
                             customerId: _customer.id!,
                             code: code,
@@ -728,7 +729,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
                             amount: amt,
                             type: storedType,
                             items: extraText,
-                            createdAt: DateTime.now().toIso8601String(),
+                            createdAt: createdAt,
                           ));
 
                           final typeLabel = {
@@ -772,7 +773,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
                             code: code,
                             items: extraText,
                             accountant: accountant,
-                            createdAt: DateTime.now().toIso8601String(),
+                            createdAt: createdAt,
                           );
                         } finally {
                           if (mounted && dialogContext.mounted) {
@@ -1347,7 +1348,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
                           customerName: _customer.name,
                           type: t.type,
                           amount: t.amount,
-                          newBalance: _balance,
+                          newBalance: balances?.after ?? _balance,
                           code: t.code,
                           items: t.items,
                           accountant: t.accountant,
