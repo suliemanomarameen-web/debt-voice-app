@@ -20,9 +20,23 @@ class WhatsAppTemplateService {
   };
 
   static Map<String, dynamic> defaultConfiguration() => {
-    'version': 1,
-    'defaultId': 'formal',
+    'version': 2,
+    'defaultId': 'majed_default',
     'templates': [
+      _template('majed_default', 'بقالة الماجد - الافتراضي',
+        '👋🏼 مرحباً {customerName}،\\n'
+        '📝 تم تسجيل عملية في حسابكم.\\n'
+        '📅 بتاريخ : {date}\\n\\n'
+        '#️⃣ رقم : {code}\\n'
+        '📋 النوع : {type}\\n'
+        '💰 المبلغ : {amount} ريال\\n'
+        '📃 البيان : {items}\\n'
+        '📊 {balanceLabel}: {balance} ريال\\n'
+        '👤 المحاسب: {accountant}\\n\\n'
+        'شكراً لتعاملكم معنا.\\n'
+        'بقالة الماجد',
+        'majed'),
+
       _template('formal', 'رسمي أنيق',
         'السلام عليكم {customerName}،\n\n'
         'يسعدنا إشعاركم بأنه تم تسجيل عملية جديدة في حسابكم.\n\n'
@@ -53,7 +67,22 @@ class WhatsAppTemplateService {
     try {
       final decoded = jsonDecode(raw);
       if (decoded is Map<String, dynamic> && decoded['templates'] is List &&
-          (decoded['templates'] as List).isNotEmpty) return _normalize(decoded);
+          (decoded['templates'] as List).isNotEmpty) {
+        final normalized = _normalize(decoded);
+        final prefsVersion = (decoded['version'] as num?)?.toInt() ?? 1;
+        if (prefsVersion < 2) {
+          final templates = (normalized['templates'] as List).cast<Map<String, dynamic>>();
+          if (!templates.any((t) => t['id'] == 'majed_default')) {
+            templates.insert(0, (defaultConfiguration()['templates'] as List)
+                .cast<Map<String, dynamic>>().first);
+          }
+          normalized['templates'] = templates;
+          normalized['defaultId'] = 'majed_default';
+          normalized['version'] = 2;
+          await prefs.setString(syncKey, jsonEncode(normalized));
+        }
+        return normalized;
+      }
     } catch (_) {}
     return defaultConfiguration();
   }
@@ -75,7 +104,7 @@ class WhatsAppTemplateService {
     if (list.isEmpty) return fallback;
     final wanted = (source['defaultId'] ?? '').toString();
     return {
-      'version': 1,
+      'version': 2,
       'defaultId': list.any((t) => t['id'] == wanted) ? wanted : list.first['id'],
       'templates': list,
     };
@@ -114,7 +143,7 @@ class WhatsAppTemplateService {
     final values = <String, String>{
       'customerName': customerName.trim(),
       'code': (code ?? '').trim().isEmpty ? 'غير متوفر' : code!.trim(),
-      'type': _typeLabel(type),
+      'type': _typeLabel(type, items),
       'amount': amount.toStringAsFixed(0),
       'items': (items ?? '').trim().isEmpty ? '—' : items!.trim(),
       'balance': (template['body'] as String).contains('{balanceLabel}')
@@ -151,7 +180,8 @@ class WhatsAppTemplateService {
     return 'الرصيد المتبقي $suffix';
   }
 
-  static String _typeLabel(String type) {
+  static String _typeLabel(String type, String? items) {
+    if ((items ?? '').trim().startsWith('مرتجع')) return 'مرتجع';
     switch (type) {
       case 'debt': return 'دين جديد';
       case 'payment': return 'سداد';
