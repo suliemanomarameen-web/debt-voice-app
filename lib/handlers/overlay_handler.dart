@@ -119,6 +119,10 @@ class OverlayHandler {
     String? audioPath,
   ) async {
     try {
+      // اجعل مصدر الجلسة واضحاً حتى تُسجّل عمليات الزر العائم بمصدرها الصحيح.
+      if (!VoiceConversationService.hasActiveSession) {
+        VoiceConversationService.startSession(source: 'overlay');
+      }
       final result = await VoiceConversationService.processText(text);
 
       switch (result.step) {
