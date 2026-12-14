@@ -8,15 +8,10 @@ class WhatsAppService {
     required String customerName,
     required double balance,
   }) async {
-    final String formattedBalance = balance.toStringAsFixed(0);
-
-    final String message = '''
-السلام عليكم $customerName،
-نود تذكيركم بالرصيد المتبقي:
-$formattedBalance ريال
-
-شكراً لتعاملكم معنا
-''';
+    final String message = await WhatsAppTemplateService.renderReminder(
+      customerName: customerName,
+      balance: balance,
+    );
 
     await _openWhatsApp(phone: phone, message: message);
   }
