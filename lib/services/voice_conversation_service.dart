@@ -872,7 +872,7 @@ class VoiceConversationService {
 
   static String _returnItemsWithDirection(String? current, String direction) {
     final details = (current ?? '')
-        .replaceFirst(RegExp(r'^مرتجع(?:\\s+(?:له|عليه|على|لها))?\\s*:?\\s*'), '')
+        .replaceFirst(RegExp(r'^مرتجع(?:\s+(?:له|عليه|على|لها))?\s*:?\s*'), '')
         .trim();
     return details.isEmpty ? direction : '$direction: $details';
   }

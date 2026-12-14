@@ -160,7 +160,7 @@ class TransactionHandler {
       final createdAt = DateTime.now().toIso8601String();
       final returnPrefix = isReturnOwed ? 'مرتجع عليه' : 'مرتجع له';
       final returnDetails = (parsed.items ?? '').toString()
-          .replaceFirst(RegExp(r'^مرتجع(?:\\s+(?:له|عليه|على|لها))?\\s*:?\\s*'), '')
+          .replaceFirst(RegExp(r'^مرتجع(?:\s+(?:له|عليه|على|لها))?\s*:?\s*'), '')
           .trim();
       final transactionItems = normalizedType == 'return'
           ? (returnDetails.isEmpty ? returnPrefix : '$returnPrefix: $returnDetails')
