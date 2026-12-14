@@ -103,6 +103,66 @@ class _WhatsAppTemplatesScreenState extends State<WhatsAppTemplatesScreen> {
     await _save(next);
   }
 
+  Future<void> _editReminder() async {
+    final body = TextEditingController(
+      text: (_config['reminderBody'] ?? WhatsAppTemplateService.defaultReminderBody()).toString(),
+    );
+    final result = await showDialog<String>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('تعديل نموذج تذكير الرصيد'),
+          content: SizedBox(
+            width: 520,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('اكتب رسالة التذكير كما تريد أن تظهر في واتساب.'),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: body,
+                    minLines: 9,
+                    maxLines: 16,
+                    decoration: const InputDecoration(
+                      border: OutlineInputBorder(),
+                      alignLabelWithHint: true,
+                      labelText: 'نص رسالة التذكير',
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  const Text(
+                    'المتغيرات المتاحة: {customerName} و {balance} و {balanceLabel}. '
+                    'لجعل النص عريضاً في واتساب ضع نجمة حوله مثل *العنوان*.',
+                    style: TextStyle(fontSize: 11, color: Colors.grey),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+            FilledButton.icon(
+              onPressed: () {
+                if (body.text.trim().isNotEmpty) Navigator.pop(ctx, body.text.trim());
+              },
+              icon: const Icon(Icons.save),
+              label: const Text('حفظ التذكير'),
+            ),
+          ],
+        ),
+      ),
+    );
+    final value = body.text;
+    body.dispose();
+    if (result == null) return;
+    final next = Map<String, dynamic>.from(_config);
+    next['reminderBody'] = result;
+    await _save(next);
+  }
+
   Future<void> _makeDefault(String id) async {
     final next = Map<String, dynamic>.from(_config);
     next['defaultId'] = id;
@@ -165,6 +225,39 @@ class _WhatsAppTemplatesScreenState extends State<WhatsAppTemplatesScreen> {
               Text('اختر تصميماً جاهزاً أو أنشئ نموذجك الخاص، وحدد التفاصيل التي تظهر للعميل. النموذج المعتمد ينتقل إلى أجهزة المحاسبين عبر المزامنة.',
                 style: TextStyle(color: Colors.white, height: 1.5, fontSize: 12)),
             ])),
+          const SizedBox(height: 16),
+          Card(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Row(children: [
+                    Icon(Icons.notifications_active_outlined, color: Color(0xFF168C4B)),
+                    SizedBox(width: 9),
+                    Expanded(child: Text('نموذج تذكير الرصيد', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15))),
+                  ]),
+                  const SizedBox(height: 8),
+                  Text(
+                    (_config['reminderBody'] ?? WhatsAppTemplateService.defaultReminderBody()).toString(),
+                    maxLines: 7,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12, height: 1.5),
+                  ),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.tonalIcon(
+                      onPressed: _saving ? null : _editReminder,
+                      icon: const Icon(Icons.edit),
+                      label: const Text('تعديل رسالة التذكير'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
           const SizedBox(height: 16),
           Row(children: [
             const Expanded(child: Text('النماذج المتاحة', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold))),
