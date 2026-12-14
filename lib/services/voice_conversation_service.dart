@@ -185,6 +185,15 @@ class VoiceConversationService {
       );
     }
 
+    final correctionField = _correctionField(text);
+    if (correctionField != null) {
+      if (correctionField == 'customerName') {
+        session.matchedCustomer = null;
+        _lastCandidates = [];
+      }
+      return _askForField(session, correctionField);
+    }
+
     // 🆕 1. فحص الاستعلام المباشر (كشف حساب، رصيد، إلخ) إذا لم نكن في منتصف حوار.
     // أوامر إنشاء الحساب لها أولوية؛ فكلمة "حساب" قد تجعل QueryService
     // يصنف "أضف حساب باسم وليد" خطأً على أنه استعلام كشف حساب.
@@ -210,6 +219,22 @@ class VoiceConversationService {
     }
 
     final prevExpecting = session.expectingField ?? expecting;
+
+    if (prevExpecting == 'confirmTransaction') {
+      final answer = text.trim().replaceAll('أ', 'ا').replaceAll('إ', 'ا');
+      if (['نعم', 'ايوه', 'ايوا', 'موافق', 'احفظ', 'تاكيد', 'تأكيد'].contains(answer)) {
+        final found = await _findCustomerWithCandidates(session.customerName ?? '');
+        if (found.$1 == null) return _handleUnknownCustomer(session, found.$2);
+        session.matchedCustomer = _customerToMap(found.$1!);
+        session.expectingField = null;
+        return _saveTransaction(session, found.$1!);
+      }
+      if (['لا', 'الغاء', 'إلغاء', 'لا تحفظ'].contains(answer)) {
+        cancelSession();
+        return _fail('تم إلغاء العملية، ولم يتم حفظ أي بيانات.');
+      }
+      return _askTransactionConfirmation(session);
+    }
     if (prevExpecting != null) {
       session.incrementAttempt(prevExpecting);
       final maxRounds = SettingsService.getInt(
@@ -243,6 +268,27 @@ class VoiceConversationService {
     );
     session.merge(partial);
     session.expectingField = null;
+
+    if (session.intent == 'return') {
+      final directionText = text.replaceAll('أ', 'ا').replaceAll('إ', 'ا');
+      if (prevExpecting == 'returnDirection') {
+        if (directionText.contains('عليه') || directionText.contains('على')) {
+          session.items = 'مرتجع عليه';
+        } else if (directionText.contains('له') || directionText.contains('لها')) {
+          session.items = 'مرتجع له';
+        } else {
+          return _askForField(session, 'returnDirection');
+        }
+      } else if (directionText.contains('مرتجع عليه') || directionText.contains('مرتجع على')) {
+        session.items = 'مرتجع عليه';
+      } else if (directionText.contains('مرتجع له') || directionText.contains('مرتجع لها')) {
+        session.items = 'مرتجع له';
+      }
+      if (!(session.items ?? '').startsWith('مرتجع له') &&
+          !(session.items ?? '').startsWith('مرتجع عليه')) {
+        return _askForField(session, 'returnDirection');
+      }
+    }
 
     debugPrint('🎤 [VoiceConv] After merge: ${session.summary}');
 
@@ -362,6 +408,10 @@ class VoiceConversationService {
       case 'debt':
       case 'payment':
       case 'return':
+        if (!(session.items ?? '').startsWith('مرتجع له') &&
+            !(session.items ?? '').startsWith('مرتجع عليه')) {
+          return _askForField(session, 'returnDirection');
+        }
         final askItems = SettingsService.getBool(
           AppSettings.voiceAlwaysAskForItems,
           defaultValue: false,
@@ -369,7 +419,7 @@ class VoiceConversationService {
         if (askItems && session.items == null) {
           return _askForField(session, 'items');
         }
-        return _saveTransaction(session, customer!);
+        return _askTransactionConfirmation(session, customer!);
       case 'add_account':
         return _addNewCustomer(session);
       default:
@@ -422,7 +472,7 @@ class VoiceConversationService {
         if (askItems && _session!.items == null) {
           return _askForField(_session!, 'items');
         }
-        return _saveTransaction(_session!, chosen);
+        return _askTransactionConfirmation(_session!, chosen);
     }
   }
 
@@ -612,6 +662,38 @@ class VoiceConversationService {
   // الحفظ
   // ═══════════════════════════════════════════════════════════
 
+  static VoiceConversationResult _askTransactionConfirmation(
+    VoiceSession session, [
+    Customer? customer,
+  ]) {
+    if (customer != null) {
+      session.matchedCustomer = _customerToMap(customer);
+      session.customerName = customer.name;
+    }
+    session.expectingField = 'confirmTransaction';
+    final typeLabel = {
+      'debt': 'دين',
+      'payment': 'سداد',
+      'return': 'مرتجع',
+    }[session.intent] ?? 'عملية';
+    final direction = session.intent == 'return'
+        ? ((session.items ?? '').contains('عليه') ? ' (مرتجع عليه)' : ' (مرتجع له)')
+        : '';
+    final prompt = 'راجع العملية قبل الحفظ: ' + typeLabel + direction +
+        '، المبلغ ' + (session.amount?.toStringAsFixed(0) ?? 'غير محدد') +
+        ' ريال، الحساب ' + (session.customerName ?? 'غير محدد') +
+        '، البيان ' + ((session.items?.trim().isNotEmpty == true) ? session.items! : 'بدون بيان') +
+        '. هل أحفظها؟ قل نعم أو لا. ويمكنك قول غيّر المبلغ أو غيّر الحساب لتصحيحها.';
+    session.lastPrompt = prompt;
+    return VoiceConversationResult(
+      step: ConversationStep.askQuestion,
+      prompt: prompt,
+      ttsMessage: prompt,
+      startListening: true,
+      matchedCustomer: customer,
+    );
+  }
+
   static Future<VoiceConversationResult> _saveTransaction(
     VoiceSession session,
     Customer customer,
@@ -675,10 +757,7 @@ class VoiceConversationService {
 
     // 2. البحث الجزئي
     final partial = await db.findCustomersContaining(name);
-    if (partial.length == 1) {
-      return (partial.first, <Customer>[]);
-    }
-    if (partial.length > 1) {
+    if (partial.isNotEmpty) {
       return (null, partial.take(5).toList());
     }
 
@@ -693,21 +772,19 @@ class VoiceConversationService {
 
     final name = session.customerName ?? '';
 
-    final prompt = VoicePromptsService.getPrompt(
-      VoicePromptsService.pAskCustomerAmbiguous,
-      vars: {'name': name},
-    );
-
+    session.expectingField = 'customerName';
+    final prompt = candidates.isEmpty
+        ? 'لم أجد حساباً باسم «$name». قل الاسم الكامل أو صحح الاسم صوتياً.'
+        : 'وجدت حسابات متشابهة مع «$name». قل الاسم الكامل للحساب الذي تقصده.';
     final ttsMessage = candidates.isEmpty
-        ? VoicePromptsService.getResponse(VoicePromptsService.rNoAccount, vars: {'name': name})
-        : VoicePromptsService.getResponse(VoicePromptsService.tMultipleAccounts);
-
+        ? 'لم أجد حساباً باسم $name. أعد نطق الاسم كاملاً أو صححه.'
+        : 'يوجد أكثر من حساب مشابه. قل الاسم الكامل للحساب الذي تقصده.';
     return VoiceConversationResult(
       step: ConversationStep.showCandidates,
       prompt: prompt,
       ttsMessage: ttsMessage,
       candidates: candidates,
-      startListening: candidates.isNotEmpty,
+      startListening: true,
     );
   }
 
@@ -766,6 +843,9 @@ class VoiceConversationService {
       case 'items':
         prompt = VoicePromptsService.getPrompt(VoicePromptsService.pAskItems);
         break;
+      case 'returnDirection':
+        prompt = 'هل المرتجع له أم عليه؟ قل: مرتجع له، أو مرتجع عليه.';
+        break;
 
       case 'searchQuery':
         prompt = VoicePromptsService.getPrompt(VoicePromptsService.pAskSearchQuery);
@@ -789,6 +869,16 @@ class VoiceConversationService {
   // ═══════════════════════════════════════════════════════════
   // حالات الفشل
   // ═══════════════════════════════════════════════════════════
+
+  static String? _correctionField(String text) {
+    final t = text.trim().replaceAll('أ', 'ا').replaceAll('إ', 'ا');
+    if (t.contains('غير اتجاه المرتجع') || t.contains('صحح اتجاه المرتجع')) return 'returnDirection';
+    if (t.contains('غير نوع العملية') || t.contains('غير العملية') || t.contains('اجعلها سداد') || t.contains('اجعلها دين')) return 'intent';
+    if (t.contains('غير المبلغ') || t.contains('المبلغ خطا') || t.contains('صحح المبلغ')) return 'amount';
+    if (t.contains('صحح اسم الحساب') || t.contains('غير الحساب') || t.contains('غير اسم الحساب')) return 'customerName';
+    if (t.contains('غير البيان') || t.contains('صحح البيان')) return 'items';
+    return null;
+  }
 
   static VoiceConversationResult _fail(String error) {
     return VoiceConversationResult(

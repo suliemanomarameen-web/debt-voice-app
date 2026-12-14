@@ -25,8 +25,11 @@ class TransactionHandler {
   }) async {
     try {
       final normalizedType = CodeService.normalizeType(parsed.intent);
-      final storedType =
-          (normalizedType == 'return') ? 'payment' : normalizedType;
+      final isReturnOwed = normalizedType == 'return' &&
+          (parsed.items ?? '').toString().trim().startsWith('مرتجع عليه');
+      final storedType = normalizedType == 'return'
+          ? (isReturnOwed ? 'debt' : 'payment')
+          : normalizedType;
 
       // 1. منع التكرار خلال 30 ثانية
       try {
@@ -156,7 +159,7 @@ class TransactionHandler {
       // 6. إدراج العملية
       final createdAt = DateTime.now().toIso8601String();
       final transactionItems = normalizedType == 'return'
-          ? 'مرتجع له${parsed.items.isEmpty ? "" : ": ${parsed.items}"}'
+          ? (isReturnOwed ? 'مرتجع عليه' : 'مرتجع له')
           : parsed.items;
       await db.insertTransaction(Transaction(
         customerId: customer.id!,
