@@ -326,6 +326,27 @@ jobs:
       # 🆕 تم حذف خطوة Upload Artifact لأنها تسبب خطأ المساحة
       # سنستخدم Create Release فقط (لا يُحسب ضد مساحة 500 MB)
       # ═══════════════════════════════════════════════════════════
+      - name: Ensure release tag matches this build commit
+        env:
+          TAG_NAME: v1.0.${{ github.run_number }}-install-fix
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          # Always point this run's release tag at the exact checked-out commit.
+          git tag -f "$TAG_NAME" "$GITHUB_SHA"
+          git push origin "refs/tags/$TAG_NAME" --force
+
+          TAG_SHA="$(git rev-parse "refs/tags/$TAG_NAME^{commit}")"
+          if [ "$TAG_SHA" != "$GITHUB_SHA" ]; then
+            echo "❌ Release tag does not match build commit"
+            echo "Tag: $TAG_SHA"
+            echo "Build: $GITHUB_SHA"
+            exit 1
+          fi
+          echo "✅ Release tag $TAG_NAME matches $GITHUB_SHA"
+
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
