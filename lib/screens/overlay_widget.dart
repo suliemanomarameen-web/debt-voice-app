@@ -14,11 +14,13 @@ class OverlayWidget extends StatefulWidget {
 
 class _OverlayWidgetState extends State<OverlayWidget> {
   bool _recording = false;
+  bool _starting = false;
   bool _ready = true; // محرك الصوت الآن يعمل في main، لذا هو دائماً جاهز هنا
   String _mode = 'long_press';
 
   StreamSubscription<dynamic>? _subscription;
   Timer? _pollTimer;
+  Timer? _startTimeout;
 
   @override
   void initState() {
@@ -47,20 +49,31 @@ class _OverlayWidgetState extends State<OverlayWidget> {
         await LoggerService.devInfo('overlay', 'Received message: $action');
 
         switch (action) {
-          case 'stt_started': // 🆕 إضاءة الزر عند استمرار الحوار
-            if (mounted) setState(() => _recording = true);
+          case 'stt_started':
+            // تجاهل تأكيد متأخر إذا كان المستخدم قد رفع إصبعه أو انتهت مهلة البدء.
+            if (!_starting) {
+              await LoggerService.devWarn(
+                  'overlay', 'Ignored stale stt_started confirmation');
+              break;
+            }
+            _startTimeout?.cancel();
+            if (mounted) {
+              setState(() {
+                _starting = false;
+                _recording = true;
+              });
+            }
             break;
 
           case 'stt_result':
-            // استقبال نتيجة التعرف على الصوت من main
+            // كل نتيجة نهائية تعيد الزر إلى وضع الاستعداد.
             final text = data['text'] as String? ?? '';
-            // لا نطفيء الزر إلا عند الإلغاء أو الخطأ، لكي يبدو مستمراً
-            if (text == 'cancelled' || text == '__ERROR__' || text == 'stopped') {
-              if (mounted) {
-                setState(() {
-                  _recording = false;
-                });
-              }
+            _startTimeout?.cancel();
+            if (mounted) {
+              setState(() {
+                _starting = false;
+                _recording = false;
+              });
             }
             await LoggerService.devInfo('overlay', 'STT result received: "$text"');
             break;
@@ -88,10 +101,22 @@ class _OverlayWidgetState extends State<OverlayWidget> {
         final prefs = await SharedPreferences.getInstance();
 
         if (prefs.getBool('pending_overlay_record') == true) {
+          final requestedAt = prefs.getInt('pending_overlay_record_at_ms');
+          final now = DateTime.now().millisecondsSinceEpoch;
+          final isFresh = requestedAt != null &&
+              now >= requestedAt &&
+              now - requestedAt <= 60000;
+          // استهلاك الأمر مرة واحدة، وإهمال أي طلب قديم عند تشغيل التطبيق.
           await prefs.setBool('pending_overlay_record', false);
-          await LoggerService.devInfo(
-              'overlay', 'Poll: pending_overlay_record → start');
-          if (!_recording) _startRecording();
+          await prefs.remove('pending_overlay_record_at_ms');
+          if (isFresh) {
+            await LoggerService.devInfo(
+                'overlay', 'Poll: fresh pending_overlay_record → start');
+            if (!_recording && !_starting) _startRecording();
+          } else {
+            await LoggerService.devWarn(
+                'overlay', 'Ignored expired pending_overlay_record');
+          }
           return;
         }
 
@@ -141,34 +166,51 @@ class _OverlayWidgetState extends State<OverlayWidget> {
   }
 
   Future<void> _startRecording() async {
-    if (_recording) {
-      await LoggerService.devWarn('overlay', '_startRecording: already recording');
+    if (_recording || _starting) {
+      await LoggerService.devWarn('overlay', '_startRecording: request already active');
       return;
     }
 
     if (!mounted) return;
 
     HapticFeedback.lightImpact();
-    setState(() {
-      _recording = true;
+    setState(() => _starting = true);
+    _startTimeout?.cancel();
+    _startTimeout = Timer(const Duration(seconds: 6), () {
+      if (mounted && _starting) {
+        setState(() => _starting = false);
+        LoggerService.devWarn('overlay', 'STT start confirmation timed out');
+      }
     });
 
     await LoggerService.devInfo('overlay', 'Requesting STT from main isolate');
 
     try {
-      // نطلب من التطبيق الرئيسي (main) تشغيل محرك الصوت
+      // لا نُظهر اللون الأحمر إلا بعد وصول تأكيد بدء المحرك.
       await FlutterOverlayWindow.shareData({'action': 'start_stt_in_main'});
     } catch (e) {
       await LoggerService.devError('overlay', 'Failed to request STT: $e');
-      if (mounted) setState(() => _recording = false);
+      _startTimeout?.cancel();
+      if (mounted) {
+        setState(() {
+          _starting = false;
+          _recording = false;
+        });
+      }
     }
   }
 
   Future<void> _finishRecording() async {
-    if (!_recording) return;
+    if (!_recording && !_starting) return;
 
     try {
-      if (mounted) setState(() => _recording = false);
+      _startTimeout?.cancel();
+      if (mounted) {
+        setState(() {
+          _starting = false;
+          _recording = false;
+        });
+      }
       HapticFeedback.mediumImpact();
       await LoggerService.devInfo('overlay', 'Requesting STT stop');
       // نطلب من التطبيق الرئيسي إيقاف التسجيل
@@ -204,6 +246,7 @@ class _OverlayWidgetState extends State<OverlayWidget> {
   void dispose() {
     _subscription?.cancel();
     _pollTimer?.cancel();
+    _startTimeout?.cancel();
     super.dispose();
   }
 
@@ -239,17 +282,13 @@ class _OverlayWidgetState extends State<OverlayWidget> {
       color: Colors.transparent,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: _handleTap, // 🆕 يعمل في كلا الوضعين: بدء أو إلغاء
+        onTap: isTapMode ? _handleTap : null,
         onLongPressStart: (_) {
-          if (_recording) {
-            _cancelRecording();
-          } else {
-            _startRecording();
-          }
+          if (!isTapMode) _startRecording();
         },
         onLongPressEnd: (_) {
-          if (!isTapMode && _recording) {
-            _finishRecording(); // يرسل stop فقط، الحوار يستمر
+          if (!isTapMode && (_recording || _starting)) {
+            _finishRecording();
           }
         },
         child: AnimatedContainer(
