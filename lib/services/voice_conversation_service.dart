@@ -187,11 +187,46 @@ class VoiceConversationService {
 
     final correctionField = _correctionField(text);
     if (correctionField != null) {
-      if (correctionField == 'customerName') {
-        session.matchedCustomer = null;
-        _lastCandidates = [];
+      if (correctionField == 'intent') {
+        // إذا ذكر المستخدم النوع الجديد في نفس أمر التصحيح، طبّقه مباشرة.
+        // وإذا قال فقط "غير نوع العملية"، اسأله عن النوع المطلوب.
+        final corrected = ParserService.parsePartial(
+          text,
+          expecting: 'intent',
+        );
+        if (!corrected.hasIntent) {
+          return _askForField(session, 'intent');
+        }
+
+        final previousIntent = session.intent;
+        session.intent = corrected.intent;
+        session.resetAttemptsFor('intent');
+        session.expectingField = null;
+
+        if (session.intent == 'return') {
+          // لا نحتفظ باتجاه قديم عند التحويل إلى مرتجع جديد.
+          session.items = (session.items ?? '')
+              .replaceFirst(
+                RegExp(r'^مرتجع(?:\s+(?:له|عليه|على|لها))?\s*:?\s*'),
+                '',
+              )
+              .trim();
+        } else if (previousIntent == 'return') {
+          // التحويل من مرتجع إلى دين/سداد يزيل وسم الاتجاه فقط.
+          session.items = (session.items ?? '')
+              .replaceFirst(
+                RegExp(r'^مرتجع(?:\s+(?:له|عليه|على|لها))?\s*:?\s*'),
+                '',
+              )
+              .trim();
+        }
+      } else {
+        if (correctionField == 'customerName') {
+          session.matchedCustomer = null;
+          _lastCandidates = [];
+        }
+        return _askForField(session, correctionField);
       }
-      return _askForField(session, correctionField);
     }
 
     // 🆕 1. فحص الاستعلام المباشر (كشف حساب، رصيد، إلخ) إذا لم نكن في منتصف حوار.
