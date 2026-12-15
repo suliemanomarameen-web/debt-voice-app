@@ -667,29 +667,54 @@ class _CustomerScreenState extends State<CustomerScreen> {
                 ),
                 if (type == 'return') ...[
                   const SizedBox(height: 8),
-                  const Text('اتجاه المرتجع:',
-                      style: TextStyle(fontWeight: FontWeight.bold)),
-                  RadioListTile<String>(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    value: 'له',
-                    groupValue: returnDirection,
-                    title: const Text('مرتجع له (ينقص الرصيد)'),
-                    onChanged: isSaving
-                        ? null
-                        : (value) => setStateDialog(
-                            () => returnDirection = value ?? 'له'),
-                  ),
-                  RadioListTile<String>(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    value: 'عليه',
-                    groupValue: returnDirection,
-                    title: const Text('مرتجع عليه (يزيد الرصيد)'),
-                    onChanged: isSaving
-                        ? null
-                        : (value) => setStateDialog(
-                            () => returnDirection = value ?? 'له'),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: FilledButton(
+                          onPressed: isSaving
+                              ? null
+                              : () => setStateDialog(
+                                  () => returnDirection = 'عليه'),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: Colors.red,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                          ),
+                          child: Text(
+                            'عليه',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: returnDirection == 'عليه'
+                                  ? Colors.white
+                                  : Colors.white70,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: FilledButton(
+                          onPressed: isSaving
+                              ? null
+                              : () => setStateDialog(
+                                  () => returnDirection = 'له'),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: Colors.green,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                          ),
+                          child: Text(
+                            'له',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: returnDirection == 'له'
+                                  ? Colors.white
+                                  : Colors.white70,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ],
