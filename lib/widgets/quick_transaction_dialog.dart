@@ -98,15 +98,6 @@ class QuickTransactionDialog {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     // ============ نوع العملية ============
-                    const Text(
-                      'نوع العملية:',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.grey,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
                     SegmentedButton<String>(
                       segments: const [
                         ButtonSegment(
@@ -133,44 +124,52 @@ class QuickTransactionDialog {
                     ),
                     if (type == 'return') ...[
                       const SizedBox(height: 8),
-                      const Text('اتجاه المرتجع:',
-                          style: TextStyle(fontWeight: FontWeight.bold)),
-                      RadioListTile<String>(
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        value: 'له',
-                        groupValue: returnDirection,
-                        title: const Text('مرتجع له (ينقص الرصيد)'),
-                        onChanged: isSaving
-                            ? null
-                            : (value) => setStateDialog(
-                                () => returnDirection = value ?? 'له'),
-                      ),
-                      RadioListTile<String>(
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        value: 'عليه',
-                        groupValue: returnDirection,
-                        title: const Text('مرتجع عليه (يزيد الرصيد)'),
-                        onChanged: isSaving
-                            ? null
-                            : (value) => setStateDialog(
-                                () => returnDirection = value ?? 'له'),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: FilledButton(
+                              onPressed: isSaving
+                                  ? null
+                                  : () => setStateDialog(
+                                      () => returnDirection = 'عليه'),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: Colors.red,
+                                foregroundColor: Colors.white,
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 14),
+                              ),
+                              child: const Text(
+                                'عليه',
+                                style: TextStyle(fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: FilledButton(
+                              onPressed: isSaving
+                                  ? null
+                                  : () => setStateDialog(
+                                      () => returnDirection = 'له'),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: Colors.green,
+                                foregroundColor: Colors.white,
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 14),
+                              ),
+                              child: const Text(
+                                'له',
+                                style: TextStyle(fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
 
                     const Divider(height: 24),
 
                     // ============ العميل ============
-                    const Text(
-                      'العميل:',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.grey,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
                     if (selectedCustomer != null)
                       Container(
                         padding: const EdgeInsets.symmetric(
@@ -290,15 +289,6 @@ class QuickTransactionDialog {
                     const Divider(height: 24),
 
                     // ============ المبلغ ============
-                    const Text(
-                      'المبلغ:',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.grey,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
                     TextField(
                       controller: amountCtrl,
                       keyboardType: TextInputType.number,
@@ -342,19 +332,10 @@ class QuickTransactionDialog {
                       ),
                     ],
                     if (type != 'payment') ...[
-                      const Text(
-                        'الأصناف:',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.grey,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
                       TextField(
                         controller: itemsCtrl,
                         decoration: InputDecoration(
-                          hintText: 'مثال: رز، شاي، زبادي',
+                          hintText: 'الصنف او البيان',
                           prefixIcon:
                               const Icon(Icons.inventory_2_outlined),
                           border: OutlineInputBorder(
