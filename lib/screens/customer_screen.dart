@@ -596,7 +596,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
 
     final amountCtrl = TextEditingController();
     final itemsCtrl = TextEditingController();
-    String returnDirection = 'له';
+    String? returnDirection;
     bool isSaving = false;
 
     if (!mounted) return;
@@ -676,18 +676,20 @@ class _CustomerScreenState extends State<CustomerScreen> {
                               : () => setStateDialog(
                                   () => returnDirection = 'عليه'),
                           style: FilledButton.styleFrom(
-                            backgroundColor: Colors.red,
-                            foregroundColor: Colors.white,
+                            backgroundColor: returnDirection == 'عليه' ? Colors.red : Colors.red.shade50,
+                            foregroundColor: returnDirection == 'عليه' ? Colors.white : Colors.red,
                             padding: const EdgeInsets.symmetric(vertical: 14),
                           ),
-                          child: Text(
-                            'عليه',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              color: returnDirection == 'عليه'
-                                  ? Colors.white
-                                  : Colors.white70,
-                            ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Text('عليه', style: TextStyle(fontWeight: FontWeight.bold)),
+                              if (returnDirection == 'عليه') ...[
+                                const SizedBox(width: 6),
+                                const Icon(Icons.check_circle, size: 18),
+                              ],
+                            ],
                           ),
                         ),
                       ),
@@ -699,18 +701,20 @@ class _CustomerScreenState extends State<CustomerScreen> {
                               : () => setStateDialog(
                                   () => returnDirection = 'له'),
                           style: FilledButton.styleFrom(
-                            backgroundColor: Colors.green,
-                            foregroundColor: Colors.white,
+                            backgroundColor: returnDirection == 'له' ? Colors.green : Colors.green.shade50,
+                            foregroundColor: returnDirection == 'له' ? Colors.white : Colors.green,
                             padding: const EdgeInsets.symmetric(vertical: 14),
                           ),
-                          child: Text(
-                            'له',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              color: returnDirection == 'له'
-                                  ? Colors.white
-                                  : Colors.white70,
-                            ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Text('له', style: TextStyle(fontWeight: FontWeight.bold)),
+                              if (returnDirection == 'له') ...[
+                                const SizedBox(width: 6),
+                                const Icon(Icons.check_circle, size: 18),
+                              ],
+                            ],
                           ),
                         ),
                       ),
@@ -728,6 +732,13 @@ class _CustomerScreenState extends State<CustomerScreen> {
                 onPressed: isSaving
                     ? null
                     : () async {
+                        if (type == 'return' && returnDirection == null) {
+                          ScaffoldMessenger.of(ctx).showSnackBar(
+                            const SnackBar(content: Text('اختر اتجاه المرتجع: عليه أو له')),
+                          );
+                          return;
+                        }
+
                         final amt = double.tryParse(amountCtrl.text);
                         if (amt == null || amt <= 0) return;
 
@@ -767,7 +778,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
 
                           String extraText;
                           if (type == 'return') {
-                            extraText = 'مرتجع $returnDirection'
+                            extraText = 'مرتجع ${returnDirection!}'
                                 '${itemsCtrl.text.trim().isEmpty ? '' : ': ${itemsCtrl.text.trim()}'}';
                           } else {
                             extraText = itemsCtrl.text.trim();
