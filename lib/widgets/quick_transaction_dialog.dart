@@ -38,7 +38,7 @@ class QuickTransactionDialog {
 
     // 3. متغيرات النافذة
     String type = 'debt';
-    String returnDirection = 'له';
+    String? returnDirection;
     Customer? selectedCustomer;
     final amountCtrl = TextEditingController();
     final itemsCtrl = TextEditingController();
@@ -97,78 +97,6 @@ class QuickTransactionDialog {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // ============ نوع العملية ============
-                    SegmentedButton<String>(
-                      segments: const [
-                        ButtonSegment(
-                          value: 'debt',
-                          label: _SegmentLabel('دين', Icons.arrow_upward),
-                        ),
-                        ButtonSegment(
-                          value: 'payment',
-                          label: _SegmentLabel('سداد', Icons.payments),
-                        ),
-                        ButtonSegment(
-                          value: 'return',
-                          label: _SegmentLabel(
-                              'مرتجع', Icons.keyboard_return),
-                        ),
-                      ],
-                      selected: {type},
-                      onSelectionChanged: (v) {
-                        setStateDialog(() {
-                          type = v.first;
-                          returnDirection = 'له';
-                        });
-                      },
-                    ),
-                    if (type == 'return') ...[
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: FilledButton(
-                              onPressed: isSaving
-                                  ? null
-                                  : () => setStateDialog(
-                                      () => returnDirection = 'عليه'),
-                              style: FilledButton.styleFrom(
-                                backgroundColor: Colors.red,
-                                foregroundColor: Colors.white,
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 14),
-                              ),
-                              child: const Text(
-                                'عليه',
-                                style: TextStyle(fontWeight: FontWeight.bold),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: FilledButton(
-                              onPressed: isSaving
-                                  ? null
-                                  : () => setStateDialog(
-                                      () => returnDirection = 'له'),
-                              style: FilledButton.styleFrom(
-                                backgroundColor: Colors.green,
-                                foregroundColor: Colors.white,
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 14),
-                              ),
-                              child: const Text(
-                                'له',
-                                style: TextStyle(fontWeight: FontWeight.bold),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-
-                    const Divider(height: 24),
-
                     // ============ العميل ============
                     if (selectedCustomer != null)
                       Container(
@@ -286,6 +214,94 @@ class QuickTransactionDialog {
                       ),
                     ],
 
+
+
+                    // ============ نوع العملية ============
+                    SegmentedButton<String>(
+                      segments: const [
+                        ButtonSegment(
+                          value: 'debt',
+                          label: _SegmentLabel('دين', Icons.arrow_upward),
+                        ),
+                        ButtonSegment(
+                          value: 'payment',
+                          label: _SegmentLabel('سداد', Icons.payments),
+                        ),
+                        ButtonSegment(
+                          value: 'return',
+                          label: _SegmentLabel(
+                              'مرتجع', Icons.keyboard_return),
+                        ),
+                      ],
+                      selected: {type},
+                      onSelectionChanged: (v) {
+                        setStateDialog(() {
+                          type = v.first;
+                          returnDirection = null;
+                        });
+                      },
+                    ),
+                    if (type == 'return') ...[
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: FilledButton(
+                              onPressed: isSaving
+                                  ? null
+                                  : () => setStateDialog(
+                                      () => returnDirection = 'عليه'),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: returnDirection == 'عليه' ? Colors.red : Colors.red.shade50,
+                                foregroundColor: returnDirection == 'عليه' ? Colors.white : Colors.red,
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 14),
+                              ),
+                              child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Text('عليه', style: TextStyle(fontWeight: FontWeight.bold)),
+                              if (returnDirection == 'عليه') ...[
+                                const SizedBox(width: 6),
+                                const Icon(Icons.check_circle, size: 18),
+                              ],
+                            ],
+                          ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: FilledButton(
+                              onPressed: isSaving
+                                  ? null
+                                  : () => setStateDialog(
+                                      () => returnDirection = 'له'),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: returnDirection == 'له' ? Colors.green : Colors.green.shade50,
+                                foregroundColor: returnDirection == 'له' ? Colors.white : Colors.green,
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 14),
+                              ),
+                              child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Text('له', style: TextStyle(fontWeight: FontWeight.bold)),
+                              if (returnDirection == 'له') ...[
+                                const SizedBox(width: 6),
+                                const Icon(Icons.check_circle, size: 18),
+                              ],
+                            ],
+                          ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+
+                    const Divider(height: 24),
+
                     const Divider(height: 24),
 
                     // ============ المبلغ ============
@@ -362,6 +378,13 @@ class QuickTransactionDialog {
                     ? null
                     : () async {
                         // ============ التحقق ============
+                        if (type == 'return' && returnDirection == null) {
+                          ScaffoldMessenger.of(ctx).showSnackBar(
+                            const SnackBar(content: Text('اختر اتجاه المرتجع: عليه أو له')),
+                          );
+                          return;
+                        }
+
                         if (selectedCustomer == null) {
                           ScaffoldMessenger.of(ctx).showSnackBar(
                             const SnackBar(
@@ -425,7 +448,7 @@ class QuickTransactionDialog {
                           if (type == 'payment') {
                             extraText = noteCtrl.text.trim();
                           } else if (type == 'return') {
-                            extraText = 'مرتجع $returnDirection'
+                            extraText = 'مرتجع ${returnDirection!}'
                                 '${itemsCtrl.text.trim().isEmpty ? '' : ': ${itemsCtrl.text.trim()}'}';
                           } else {
                             extraText = itemsCtrl.text.trim();
