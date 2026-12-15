@@ -290,12 +290,25 @@ class VoiceConversationService {
       session.resetAttemptsFor('returnDirection');
     } else {
       // 3. تحليل النص ودمجه عندما لا نكون في انتظار اتجاه المرتجع.
+      final previousIntent = session.intent;
       final partial = ParserService.parsePartial(
         text,
         expecting: prevExpecting,
       );
       session.merge(partial);
       session.expectingField = null;
+
+      // عند تحويل مرتجع إلى دين/سداد، أزل وسم الاتجاه فقط
+      // مع الاحتفاظ بوصف الأصناف/البيان نفسه.
+      if (previousIntent == 'return' &&
+          (session.intent == 'debt' || session.intent == 'payment')) {
+        session.items = (session.items ?? '')
+            .replaceFirst(
+              RegExp(r'^مرتجع(?:\\s+(?:له|عليه|على|لها))?\\s*:?\\s*'),
+              '',
+            )
+            .trim();
+      }
     }
 
     // لا يُطلب اتجاه إلا للمرتجع الحقيقي.
