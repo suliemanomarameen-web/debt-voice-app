@@ -334,9 +334,7 @@ class VoiceConversationService {
       // لا تسمح لإجابة قصيرة أو كلمة اتجاه بأن تستبدل اسم الحساب.
       // احتفظ بالاسم السابق واطلب الاسم الكامل مجدداً عند الالتباس.
       if (prevExpecting == 'customerName') {
-        final candidateName = (partial.customerName ?? '')
-            .trim()
-            .replaceAll(RegExp(r'[\\u064B-\\u065F\\u0670]'), '');
+        final candidateName = (partial.customerName ?? '').trim();
         final normalizedName = candidateName
             .replaceAll('أ', 'ا')
             .replaceAll('إ', 'ا')
