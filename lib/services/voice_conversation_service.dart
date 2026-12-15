@@ -10,6 +10,7 @@ import '../services/parser_service.dart';
 import '../services/settings_service.dart';
 import '../handlers/transaction_handler.dart';
 import '../services/voice_prompts_service.dart';
+import '../services/voice_learning_service.dart';
 import '../services/query_service.dart'; // 🆕 لمعالجة الاستعلامات
 import '../models/transaction.dart'; // 🆕 لآخر عملية
 
@@ -164,6 +165,70 @@ class VoiceConversationService {
       return _fail('الجلسة منتهية بالفعل');
     }
 
+    // أوامر التعليم الصوتي والمهارات المعتمدة تسبق تحليل المعاملات.
+    final learning = await VoiceLearningService.process(text);
+    if (learning != null) {
+      if (learning.prompt != null) {
+        session.expectingField = 'voiceLearning';
+        return VoiceConversationResult(
+          step: ConversationStep.askQuestion,
+          prompt: learning.prompt,
+          ttsMessage: learning.prompt,
+          startListening: true,
+        );
+      }
+      session.markCompleted();
+      return VoiceConversationResult(
+        step: ConversationStep.saved,
+        ttsMessage: learning.message ?? 'تم تنفيذ الأمر.',
+        targetScreen: learning.actionId,
+      );
+    }
+
+    final correctionField = _correctionField(text);
+    if (correctionField != null) {
+      if (correctionField == 'intent') {
+        // إذا ذكر المستخدم النوع الجديد في نفس أمر التصحيح، طبّقه مباشرة.
+        // وإذا قال فقط "غير نوع العملية"، اسأله عن النوع المطلوب.
+        final corrected = ParserService.parsePartial(
+          text,
+          expecting: 'intent',
+        );
+        if (!corrected.hasIntent) {
+          return _askForField(session, 'intent');
+        }
+
+        final previousIntent = session.intent;
+        session.intent = corrected.intent;
+        session.resetAttemptsFor('intent');
+        session.expectingField = null;
+
+        if (session.intent == 'return') {
+          // لا نحتفظ باتجاه قديم عند التحويل إلى مرتجع جديد.
+          session.items = (session.items ?? '')
+              .replaceFirst(
+                RegExp(r'^مرتجع(?:\s+(?:له|عليه|على|لها))?\s*:?\s*'),
+                '',
+              )
+              .trim();
+        } else if (previousIntent == 'return') {
+          // التحويل من مرتجع إلى دين/سداد يزيل وسم الاتجاه فقط.
+          session.items = (session.items ?? '')
+              .replaceFirst(
+                RegExp(r'^مرتجع(?:\s+(?:له|عليه|على|لها))?\s*:?\s*'),
+                '',
+              )
+              .trim();
+        }
+      } else {
+        if (correctionField == 'customerName') {
+          session.matchedCustomer = null;
+          _lastCandidates = [];
+        }
+        return _askForField(session, correctionField);
+      }
+    }
+
     // 🆕 1. فحص الاستعلام المباشر (كشف حساب، رصيد، إلخ) إذا لم نكن في منتصف حوار.
     // أوامر إنشاء الحساب لها أولوية؛ فكلمة "حساب" قد تجعل QueryService
     // يصنف "أضف حساب باسم وليد" خطأً على أنه استعلام كشف حساب.
@@ -189,6 +254,22 @@ class VoiceConversationService {
     }
 
     final prevExpecting = session.expectingField ?? expecting;
+
+    if (prevExpecting == 'confirmTransaction') {
+      final answer = text.trim().replaceAll('أ', 'ا').replaceAll('إ', 'ا');
+      if (['نعم', 'ايوه', 'ايوا', 'موافق', 'احفظ', 'تاكيد', 'تأكيد'].contains(answer)) {
+        final found = await _findCustomerWithCandidates(session.customerName ?? '');
+        if (found.$1 == null) return _handleUnknownCustomer(session, found.$2);
+        session.matchedCustomer = _customerToMap(found.$1!);
+        session.expectingField = null;
+        return _saveTransaction(session, found.$1!);
+      }
+      if (['لا', 'الغاء', 'إلغاء', 'لا تحفظ'].contains(answer)) {
+        cancelSession();
+        return _fail('تم إلغاء العملية، ولم يتم حفظ أي بيانات.');
+      }
+      return _askTransactionConfirmation(session);
+    }
     if (prevExpecting != null) {
       session.incrementAttempt(prevExpecting);
       final maxRounds = SettingsService.getInt(
@@ -215,13 +296,78 @@ class VoiceConversationService {
       }
     }
 
-    // 3. تحليل النص
-    final partial = ParserService.parsePartial(
-      text,
-      expecting: prevExpecting,
-    );
-    session.merge(partial);
-    session.expectingField = null;
+    // اتجاه المرتجع إجابة سياقية مستقلة؛ لا تمررها إلى محلل النوايا
+    // أو استخراج اسم الحساب حتى لا تتحول "له/عليه" إلى اسم أو نية جديدة.
+    if (prevExpecting == 'returnDirection') {
+      final directionText = text
+          .trim()
+          .replaceAll('أ', 'ا')
+          .replaceAll('إ', 'ا')
+          .replaceAll('آ', 'ا')
+          .replaceAll('ـ', '')
+          .replaceAll(RegExp(r'[.!،,؟?]+'), '')
+          .replaceAll(RegExp(r'\s+'), ' ');
+      final normalizedDirection = directionText.trim();
+      final isReturnToCustomer = normalizedDirection == 'له' ||
+          normalizedDirection == 'مرتجع له';
+      final isReturnFromCustomer = normalizedDirection == 'عليه' ||
+          normalizedDirection == 'مرتجع عليه';
+
+      if (!isReturnToCustomer && !isReturnFromCustomer) {
+        return _askForField(session, 'returnDirection');
+      }
+
+      session.items = _returnItemsWithDirection(
+        session.items,
+        isReturnToCustomer ? 'مرتجع له' : 'مرتجع عليه',
+      );
+      session.expectingField = null;
+      session.resetAttemptsFor('returnDirection');
+    } else {
+      // 3. تحليل النص ودمجه عندما لا نكون في انتظار اتجاه المرتجع.
+      final previousIntent = session.intent;
+      final partial = ParserService.parsePartial(
+        text,
+        expecting: prevExpecting,
+      );
+
+      // لا تسمح لإجابة قصيرة أو كلمة اتجاه بأن تستبدل اسم الحساب.
+      // احتفظ بالاسم السابق واطلب الاسم الكامل مجدداً عند الالتباس.
+      if (prevExpecting == 'customerName') {
+        final candidateName = (partial.customerName ?? '').trim();
+        final normalizedName = candidateName
+            .replaceAll('أ', 'ا')
+            .replaceAll('إ', 'ا')
+            .replaceAll('آ', 'ا')
+            .trim();
+        const nonNames = {'ه', 'ل', 'له', 'عليه', 'على', 'لها'};
+        if (normalizedName.length < 2 || nonNames.contains(normalizedName)) {
+          return _askForField(session, 'customerName');
+        }
+      }
+
+      session.merge(partial);
+      session.expectingField = null;
+
+      // عند تحويل مرتجع إلى دين/سداد، أزل وسم الاتجاه فقط
+      // مع الاحتفاظ بوصف الأصناف/البيان نفسه.
+      if (previousIntent == 'return' &&
+          (session.intent == 'debt' || session.intent == 'payment')) {
+        session.items = (session.items ?? '')
+            .replaceFirst(
+              RegExp(r'^مرتجع(?:\s+(?:له|عليه|على|لها))?\s*:?\s*'),
+              '',
+            )
+            .trim();
+      }
+    }
+
+    // لا يُطلب اتجاه إلا للمرتجع الحقيقي.
+    if (session.intent == 'return' &&
+        !(session.items ?? '').startsWith('مرتجع له') &&
+        !(session.items ?? '').startsWith('مرتجع عليه')) {
+      return _askForField(session, 'returnDirection');
+    }
 
     debugPrint('🎤 [VoiceConv] After merge: ${session.summary}');
 
@@ -341,6 +487,11 @@ class VoiceConversationService {
       case 'debt':
       case 'payment':
       case 'return':
+        if (session.intent == 'return' &&
+            !(session.items ?? '').startsWith('مرتجع له') &&
+            !(session.items ?? '').startsWith('مرتجع عليه')) {
+          return _askForField(session, 'returnDirection');
+        }
         final askItems = SettingsService.getBool(
           AppSettings.voiceAlwaysAskForItems,
           defaultValue: false,
@@ -348,7 +499,7 @@ class VoiceConversationService {
         if (askItems && session.items == null) {
           return _askForField(session, 'items');
         }
-        return _saveTransaction(session, customer!);
+        return _askTransactionConfirmation(session, customer!);
       case 'add_account':
         return _addNewCustomer(session);
       default:
@@ -401,7 +552,7 @@ class VoiceConversationService {
         if (askItems && _session!.items == null) {
           return _askForField(_session!, 'items');
         }
-        return _saveTransaction(_session!, chosen);
+        return _askTransactionConfirmation(_session!, chosen);
     }
   }
 
@@ -591,6 +742,38 @@ class VoiceConversationService {
   // الحفظ
   // ═══════════════════════════════════════════════════════════
 
+  static VoiceConversationResult _askTransactionConfirmation(
+    VoiceSession session, [
+    Customer? customer,
+  ]) {
+    if (customer != null) {
+      session.matchedCustomer = _customerToMap(customer);
+      session.customerName = customer.name;
+    }
+    session.expectingField = 'confirmTransaction';
+    final typeLabel = {
+      'debt': 'دين',
+      'payment': 'سداد',
+      'return': 'مرتجع',
+    }[session.intent] ?? 'عملية';
+    final direction = session.intent == 'return'
+        ? ((session.items ?? '').contains('عليه') ? ' (مرتجع عليه)' : ' (مرتجع له)')
+        : '';
+    final prompt = 'راجع العملية قبل الحفظ: ' + typeLabel + direction +
+        '، المبلغ ' + (session.amount?.toStringAsFixed(0) ?? 'غير محدد') +
+        ' ريال، الحساب ' + (session.customerName ?? 'غير محدد') +
+        '، البيان ' + ((session.items?.trim().isNotEmpty == true) ? session.items! : 'بدون بيان') +
+        '. هل أحفظها؟ قل نعم أو لا. ويمكنك قول غيّر المبلغ أو غيّر الحساب لتصحيحها.';
+    session.lastPrompt = prompt;
+    return VoiceConversationResult(
+      step: ConversationStep.askQuestion,
+      prompt: prompt,
+      ttsMessage: prompt,
+      startListening: true,
+      matchedCustomer: customer,
+    );
+  }
+
   static Future<VoiceConversationResult> _saveTransaction(
     VoiceSession session,
     Customer customer,
@@ -654,10 +837,7 @@ class VoiceConversationService {
 
     // 2. البحث الجزئي
     final partial = await db.findCustomersContaining(name);
-    if (partial.length == 1) {
-      return (partial.first, <Customer>[]);
-    }
-    if (partial.length > 1) {
+    if (partial.isNotEmpty) {
       return (null, partial.take(5).toList());
     }
 
@@ -672,21 +852,19 @@ class VoiceConversationService {
 
     final name = session.customerName ?? '';
 
-    final prompt = VoicePromptsService.getPrompt(
-      VoicePromptsService.pAskCustomerAmbiguous,
-      vars: {'name': name},
-    );
-
+    session.expectingField = 'customerName';
+    final prompt = candidates.isEmpty
+        ? 'لم أجد حساباً باسم «$name». قل الاسم الكامل أو صحح الاسم صوتياً.'
+        : 'وجدت حسابات متشابهة مع «$name». قل الاسم الكامل للحساب الذي تقصده.';
     final ttsMessage = candidates.isEmpty
-        ? VoicePromptsService.getResponse(VoicePromptsService.rNoAccount, vars: {'name': name})
-        : VoicePromptsService.getResponse(VoicePromptsService.tMultipleAccounts);
-
+        ? 'لم أجد حساباً باسم $name. أعد نطق الاسم كاملاً أو صححه.'
+        : 'يوجد أكثر من حساب مشابه. قل الاسم الكامل للحساب الذي تقصده.';
     return VoiceConversationResult(
       step: ConversationStep.showCandidates,
       prompt: prompt,
       ttsMessage: ttsMessage,
       candidates: candidates,
-      startListening: candidates.isNotEmpty,
+      startListening: true,
     );
   }
 
@@ -745,6 +923,9 @@ class VoiceConversationService {
       case 'items':
         prompt = VoicePromptsService.getPrompt(VoicePromptsService.pAskItems);
         break;
+      case 'returnDirection':
+        prompt = 'هل المرتجع له أم عليه؟ قل: له، عليه، مرتجع له، أو مرتجع عليه.';
+        break;
 
       case 'searchQuery':
         prompt = VoicePromptsService.getPrompt(VoicePromptsService.pAskSearchQuery);
@@ -768,6 +949,48 @@ class VoiceConversationService {
   // ═══════════════════════════════════════════════════════════
   // حالات الفشل
   // ═══════════════════════════════════════════════════════════
+
+  static String _returnItemsWithDirection(String? current, String direction) {
+    final details = (current ?? '')
+        .replaceFirst(RegExp(r'^مرتجع(?:\s+(?:له|عليه|على|لها))?\s*:?\s*'), '')
+        .trim();
+    return details.isEmpty ? direction : '$direction: $details';
+  }
+
+  static String? _correctionField(String text) {
+    final t = text.trim().replaceAll('أ', 'ا').replaceAll('إ', 'ا');
+    final normalized = t
+        .replaceAll('ى', 'ي')
+        .replaceAll(RegExp(r'\s+'), ' ');
+    if (normalized.contains('غير اتجاه المرتجع') ||
+        normalized.contains('صحح اتجاه المرتجع')) return 'returnDirection';
+    if (normalized.contains('غير نوع العملية') ||
+        normalized.contains('غير نوع العمليه') ||
+        normalized.contains('غير العملية') ||
+        normalized.contains('غير العمليه') ||
+        normalized.contains('اجعلها سداد') ||
+        normalized.contains('اجعلها دين') ||
+        normalized.contains('اجعلها مرتجع') ||
+        normalized.contains('حولها الى سداد') ||
+        normalized.contains('حولها الى دين') ||
+        normalized.contains('حولها الى مرتجع') ||
+        normalized.contains('بدلها سداد') ||
+        normalized.contains('بدلها دين') ||
+        normalized.contains('بدلها مرتجع')) return 'intent';
+    if (normalized.contains('غير المبلغ') ||
+        normalized.contains('المبلغ خطا') ||
+        normalized.contains('صحح المبلغ')) return 'amount';
+    if (normalized.contains('صحح اسم الحساب') ||
+        normalized.contains('غير الحساب') ||
+        normalized.contains('غير اسم الحساب') ||
+        normalized.contains('صحح الاسم') ||
+        normalized.contains('غير الاسم')) return 'customerName';
+    if (normalized.contains('غير البيان') ||
+        normalized.contains('صحح البيان') ||
+        normalized.contains('البيان خطا') ||
+        normalized.contains('بدل البيان')) return 'items';
+    return null;
+  }
 
   static VoiceConversationResult _fail(String error) {
     return VoiceConversationResult(

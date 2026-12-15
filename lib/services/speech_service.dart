@@ -10,7 +10,6 @@ class SpeechService {
   bool _available = false;
   bool _initializing = false;
   String _locale = 'ar_YE';
-  static const Duration _defaultPauseFor = Duration(milliseconds: 2500);
 
   String _lastText = '';
 
@@ -48,36 +47,11 @@ class SpeechService {
         onStatus: (s) => debugPrint('STT Status: $s'),
       );
       
+      // 🆕 تأخير 400 مللي ثانية للسماح للنظام بربط المحرك (إصلاح مشكلة التشغيل الأول)
       if (_available) {
-        // اختر لهجة عربية مثبتة فعلياً على الجهاز بدلاً من افتراض توفر ar_YE.
-        try {
-          final availableLocales = await _speech.locales();
-          final arabicLocales = availableLocales
-              .where((locale) => locale.localeId.toLowerCase().startsWith('ar'))
-              .toList();
-          String? selectedLocale;
-          for (final preferred in ['ar_YE', 'ar-SA', 'ar_SA', 'ar']) {
-            final match = arabicLocales.where(
-              (locale) => locale.localeId.toLowerCase() == preferred.toLowerCase(),
-            );
-            if (match.isNotEmpty) {
-              selectedLocale = match.first.localeId;
-              break;
-            }
-          }
-          selectedLocale ??= arabicLocales.isNotEmpty
-              ? arabicLocales.first.localeId
-              : null;
-          if (selectedLocale != null) {
-            _locale = selectedLocale;
-          } else {
-            debugPrint('⚠️ [SpeechService] No installed Arabic locale found; retaining $_locale');
-          }
-        } catch (e) {
-          debugPrint('⚠️ [SpeechService] Could not enumerate locales: $e');
-        }
+        await Future.delayed(const Duration(milliseconds: 400));
       }
-
+      
       debugPrint('✅ [SpeechService] initialized=$_available locale=$_locale');
     } catch (e) {
       debugPrint('❌ STT Init error: $e');
@@ -100,7 +74,7 @@ class SpeechService {
   Future<void> listen({
     required void Function(String text, bool isFinal) onResult,
     Duration listenFor = const Duration(seconds: 30),
-    Duration pauseFor = _defaultPauseFor,
+    Duration pauseFor = const Duration(seconds: 5),
     @Deprecated('استخدم listenFor بدلًا منه')
     Duration? timeout,
   }) async {
@@ -115,6 +89,8 @@ class SpeechService {
     }
 
     _lastText = '';
+
+    await Future.delayed(const Duration(milliseconds: 150));
 
     try {
       await _speech.listen(

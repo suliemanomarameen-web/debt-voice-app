@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'package:printing/printing.dart';
 import '../db/database_helper.dart';
 import '../models/account_type.dart';
@@ -17,9 +18,12 @@ import '../services/query_service.dart';
 import '../services/speech_service.dart';
 import '../services/tts_service.dart';
 import '../services/voice_conversation_service.dart';
+import '../services/theme_service.dart';
 import '../config/app_settings.dart';
 import '../services/settings_service.dart';
 import 'stats_screen.dart';
+import '../tabs/tabs_screen.dart';
+import 'advanced_settings_screen.dart';
 import 'add_account_screen.dart';
 
 class VoiceScreen extends StatefulWidget {
@@ -279,7 +283,7 @@ class _VoiceScreenState extends State<VoiceScreen> {
   // ═══════════════════════════════════════════════════════════
   Future<void> _processConversation(String text) async {
     if (!VoiceConversationService.hasActiveSession) {
-      VoiceConversationService.startSession(source: 'voice_screen');
+      VoiceConversationService.startSession(source: 'voice');
     }
 
     final result = await VoiceConversationService.processText(text);
@@ -372,6 +376,46 @@ class _VoiceScreenState extends State<VoiceScreen> {
     if (!mounted) return;
 
     switch (result.targetScreen) {
+
+      case 'tab_debts':
+        TabsScreen.openTab(0);
+        _resetSession();
+        break;
+      case 'tab_customers':
+        TabsScreen.openTab(1);
+        _resetSession();
+        break;
+      case 'tab_transactions':
+        TabsScreen.openTab(2);
+        _resetSession();
+        break;
+      case 'tab_logs':
+        TabsScreen.openTab(3);
+        _resetSession();
+        break;
+      case 'tab_settings':
+        TabsScreen.openTab(4);
+        _resetSession();
+        break;
+
+      case 'theme_dark':
+        await Provider.of<ThemeService>(context, listen: false).setMode(ThemeMode.dark);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم تفعيل الوضع الليلي')));
+          _resetSession();
+        }
+        break;
+      case 'theme_light':
+        await Provider.of<ThemeService>(context, listen: false).setMode(ThemeMode.light);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم تفعيل الوضع النهاري')));
+          _resetSession();
+        }
+        break;
+      case 'open_advanced_settings':
+        Navigator.push(context, MaterialPageRoute(builder: (_) => const AdvancedSettingsScreen()))
+            .then((_) { if (mounted) _resetSession(); });
+        break;
       case 'stats':
         Navigator.push(
           context,

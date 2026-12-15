@@ -7,6 +7,7 @@ import '../config/app_settings.dart';
 import 'gdrive_service.dart';
 import 'logger_service.dart';
 import 'settings_service.dart';
+import 'whatsapp_template_service.dart';
 import 'accountants_service.dart';
 import 'device_service.dart';
 import 'code_service.dart';
@@ -224,6 +225,30 @@ class SyncService {
       forcePull: forcePull,
       forceUpload: forceUpload,
     );
+  }
+
+  /// يحدد تغيير إعداد مشترك خارج AppSettings ويطلب رفعه فوراً.
+  /// تبقى علامة التغيير إذا لم يتوفر الاتصال حتى تلتقطه المزامنة التالية.
+  static Future<void> notifySharedConfigurationChanged() async {
+    await _saveLastLocalChange(DateTime.now());
+    await _saveHasPendingChanges(true);
+
+    if (!SettingsService.getBool(AppSettings.syncEnabled, defaultValue: true)) {
+      return;
+    }
+    if (!GDriveService.isSignedIn) {
+      await GDriveService.trySilentSignIn();
+    }
+    if (!GDriveService.isSignedIn) return;
+
+    final uploaded = await _uploadCurrentState();
+    if (!uploaded) return;
+
+    final now = DateTime.now();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_keyLastSyncTime, now.toIso8601String());
+    await prefs.setString(_keyLastUpload, now.toIso8601String());
+    await _saveHasPendingChanges(false);
   }
 
   static Future<void> forceUploadNow() async {
@@ -1063,6 +1088,17 @@ class SyncService {
     _isImportingSettings = true;
     try {
       for (final entry in settingsMap.entries) {
+        if (entry.key == WhatsAppTemplateService.syncKey &&
+            entry.value is String) {
+          try {
+            await WhatsAppTemplateService.importSerializedConfiguration(
+              entry.value as String,
+            );
+          } catch (e) {
+            debugPrint('⚠️ Import WhatsApp templates: $e');
+          }
+          continue;
+        }
         if (AppSettings.sharedSettings.contains(entry.key)) {
           try {
             await SettingsService.set(entry.key, entry.value);
@@ -1790,6 +1826,9 @@ class SyncService {
           sharedSettingsMap[key] = SettingsService.getString(key);
         }
       }
+
+      sharedSettingsMap[WhatsAppTemplateService.syncKey] =
+          await WhatsAppTemplateService.getSerializedConfiguration();
 
       final codeSettingsMap = {
         'debt_prefix': await CodeService.getDebtPrefix(),

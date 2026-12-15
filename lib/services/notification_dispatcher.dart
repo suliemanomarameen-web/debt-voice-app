@@ -23,6 +23,10 @@ class NotificationDispatcher {
     required double amount,
     required double newBalance,
     required String source,
+    String? code,
+    String? items,
+    String? accountant,
+    String? createdAt,
   }) async {
     // 1) واتساب (إذا مُفعّل + يوجد رقم هاتف)
     await _maybeSendWhatsApp(
@@ -31,6 +35,10 @@ class NotificationDispatcher {
       type: type,
       amount: amount,
       newBalance: newBalance,
+      code: code,
+      items: items,
+      accountant: accountant,
+      createdAt: createdAt,
     );
 
     // 2) مستقبلاً: إشعارات، إحصائيات، إلخ
@@ -46,6 +54,10 @@ class NotificationDispatcher {
     required String type,
     required double amount,
     required double newBalance,
+    String? code,
+    String? items,
+    String? accountant,
+    String? createdAt,
   }) async {
     try {
       // 1) فحص إعداد "الواتساب التلقائي"
@@ -73,6 +85,10 @@ class NotificationDispatcher {
         type: type,
         amount: amount,
         newBalance: newBalance,
+        code: code,
+        items: items,
+        accountant: accountant,
+        createdAt: createdAt,
       );
 
       debugPrint('✅ [NotifDispatcher] WhatsApp sent to $customerName');

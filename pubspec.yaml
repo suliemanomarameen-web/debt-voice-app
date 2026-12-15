@@ -5,7 +5,7 @@ publish_to: 'none'
 version: 1.0.0+1
 
 environment:
-  sdk: '>=3.7.0 <4.0.0'
+  sdk: '>=3.0.0 <4.0.0'
 
 dependencies:
   flutter:
@@ -14,7 +14,6 @@ dependencies:
   # ============ الحزم الأساسية ============
   cupertino_icons: ^1.0.6
   uuid: ^4.3.3  # 🆕 للمعرّف السحابي
-  appwrite: 27.0.0 # متوافق مع Flutter 3.29 / Dart 3.7، ويطابق Appwrite Cloud
 
   # ============ قاعدة البيانات ============
   sqflite: ^2.3.0
@@ -22,7 +21,7 @@ dependencies:
   path_provider: ^2.1.1
 
   # ============ الصوت ============
-  speech_to_text: 7.4.0
+  speech_to_text: ^6.6.0
   flutter_tts: ^3.8.5
   record: ^4.4.4
   audioplayers: ^5.2.1
@@ -64,7 +63,7 @@ dependencies:
   flutter_overlay_window: ^0.4.5
 
   # ============ المهام الخلفية ============
-  workmanager: ^0.7.0
+  workmanager: ^0.5.2
 
   # ============ الأمان ============
   crypto: ^3.0.3

@@ -25,8 +25,11 @@ class TransactionHandler {
   }) async {
     try {
       final normalizedType = CodeService.normalizeType(parsed.intent);
-      final storedType =
-          (normalizedType == 'return') ? 'payment' : normalizedType;
+      final isReturnOwed = normalizedType == 'return' &&
+          (parsed.items ?? '').toString().trim().startsWith('مرتجع عليه');
+      final storedType = normalizedType == 'return'
+          ? (isReturnOwed ? 'debt' : 'payment')
+          : normalizedType;
 
       // 1. منع التكرار خلال 30 ثانية
       try {
@@ -55,7 +58,7 @@ class TransactionHandler {
       }
 
       // 🆕 2. فحص الدين على حساب موقوف
-      if (normalizedType == 'debt' && !customer.isActive) {
+      if (storedType == 'debt' && !customer.isActive) {
         final allow = SettingsService.getBool(
           AppSettings.allowDebtOnInactive,
           defaultValue: true,
@@ -105,7 +108,7 @@ class TransactionHandler {
       final balanceCheck = await _checkMaxBalance(
         customer: customer,
         db: db,
-        normalizedType: normalizedType,
+        normalizedType: storedType,
         amount: parsed.amount.toDouble(),
       );
 
@@ -154,6 +157,14 @@ class TransactionHandler {
       }
 
       // 6. إدراج العملية
+      final createdAt = DateTime.now().toIso8601String();
+      final returnPrefix = isReturnOwed ? 'مرتجع عليه' : 'مرتجع له';
+      final returnDetails = (parsed.items ?? '').toString()
+          .replaceFirst(RegExp(r'^مرتجع(?:\s+(?:له|عليه|على|لها))?\s*:?\s*'), '')
+          .trim();
+      final transactionItems = normalizedType == 'return'
+          ? (returnDetails.isEmpty ? returnPrefix : '$returnPrefix: $returnDetails')
+          : parsed.items;
       await db.insertTransaction(Transaction(
         customerId: customer.id!,
         code: code,
@@ -162,10 +173,8 @@ class TransactionHandler {
         amount: parsed.amount,
         currency: parsed.currency,
         type: storedType,
-        items: normalizedType == 'return'
-            ? 'مرتجع${parsed.items.isEmpty ? "" : ": ${parsed.items}"}'
-            : parsed.items,
-        createdAt: DateTime.now().toIso8601String(),
+        items: transactionItems,
+        createdAt: createdAt,
       ));
 
       // 7. حساب الرصيد الجديد
@@ -226,10 +235,14 @@ class TransactionHandler {
         customerId: customer.id!,
         customerName: customer.name,
         phone: customer.phone,
-        type: normalizedType,
+        type: storedType,
         amount: parsed.amount,
         newBalance: newBalance,
         source: source,
+        code: code,
+        items: transactionItems,
+        accountant: accountant,
+        createdAt: createdAt,
       );
 
       return true;

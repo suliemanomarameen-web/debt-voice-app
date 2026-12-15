@@ -8,6 +8,7 @@ import '../services/voice_prompts_service.dart';
 import '../models/log_event.dart';
 import 'logs_screen.dart';
 import 'voice_prompts_screen.dart';
+import 'whatsapp_templates_screen.dart';
 
 class AdvancedSettingsScreen extends StatefulWidget {
   const AdvancedSettingsScreen({super.key});
@@ -991,6 +992,30 @@ class _AdvancedSettingsScreenState extends State<AdvancedSettingsScreen> {
                     onTap: _clearDeveloperLogs,
                   ),
                 ]),
+            Card(
+              margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              child: ListTile(
+                leading: const CircleAvatar(
+                  backgroundColor: Color(0xFFE8F5E9),
+                  child: Icon(Icons.chat_rounded, color: Color(0xFF168C4B)),
+                ),
+                title: const Text('نماذج رسائل واتساب',
+                    style: TextStyle(fontWeight: FontWeight.bold)),
+                subtitle: const Text(
+                  'إنشاء النماذج وتعديلها واعتماد نموذج افتراضي ومزامنته مع المحاسبين',
+                  style: TextStyle(fontSize: 11),
+                ),
+                trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const WhatsAppTemplatesScreen(),
+                    ),
+                  );
+                },
+              ),
+            ),
             const SizedBox(height: 24),
           ],
         ),

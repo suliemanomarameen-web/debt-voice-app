@@ -6,13 +6,36 @@ import 'logs_tab.dart';
 import 'settings_tab.dart';
 
 class TabsScreen extends StatefulWidget {
+  static final GlobalKey<_TabsScreenState> globalKey = GlobalKey<_TabsScreenState>();
+
   const TabsScreen({super.key});
+
+  static void openTab(int index) {
+    globalKey.currentState?._selectTab(index);
+  }
   @override
   State<TabsScreen> createState() => _TabsScreenState();
 }
 
 class _TabsScreenState extends State<TabsScreen> {
   int _currentIndex = 0;
+
+  void _selectTab(int i) {
+    if (i < 0 || i > 4) return;
+    setState(() => _currentIndex = i);
+    if (i == 2) {
+      Future.delayed(const Duration(milliseconds: 100), () {
+        final state = TransactionsTab.globalKey.currentState;
+        if (state != null && state.mounted) state.reload();
+      });
+    }
+    if (i == 3) {
+      Future.delayed(const Duration(milliseconds: 100), () {
+        final state = LogsTab.globalKey.currentState;
+        if (state != null && state.mounted) state.reload();
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -33,28 +56,7 @@ class _TabsScreenState extends State<TabsScreen> {
         ),
         bottomNavigationBar: NavigationBar(
           selectedIndex: _currentIndex,
-          onDestinationSelected: (i) {
-            setState(() => _currentIndex = i);
-
-            // تحديث تبويب العمليات عند اختياره
-            if (i == 2) {
-              Future.delayed(const Duration(milliseconds: 100), () {
-                final state = TransactionsTab.globalKey.currentState;
-                if (state != null && state.mounted) {
-                  state.reload();
-                }
-              });
-            }
-            // تحديث تبويب السجل عند اختياره
-            if (i == 3) {
-              Future.delayed(const Duration(milliseconds: 100), () {
-                final state = LogsTab.globalKey.currentState;
-                if (state != null && state.mounted) {
-                  state.reload();
-                }
-              });
-            }
-          },
+          onDestinationSelected: _selectTab,
           destinations: [
             const NavigationDestination(
               icon: Icon(Icons.book_outlined),

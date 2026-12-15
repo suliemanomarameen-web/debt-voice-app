@@ -140,8 +140,10 @@ class Transaction {
   static ({String label, String emoji, int color}) sourceInfo(String? source) {
     switch (source) {
       case 'overlay':
+      case 'overlay_main':
         return (label: 'الزر العائم', emoji: '🖼️', color: 0xFF9C27B0);
       case 'voice':
+      case 'voice_screen':
         return (label: 'التسجيل الصوتي', emoji: '🎤', color: 0xFF2196F3);
       case 'voice+manual':
         return (
@@ -161,9 +163,13 @@ class Transaction {
   // دوال مساعدة
   // ═══════════════════════════════════════════════════════════
 
-  bool get isDebt => type == 'debt' && !isReturn;
-  bool get isPayment => type == 'payment' && !isReturn;
+  // نوع العملية هو الذي يحدد أثرها المحاسبي؛ البيان لا يغيّر الإشارة.
+  bool get isDebt => type == 'debt';
+  bool get isPayment => type == 'payment';
+  // يُستخدم لعرض البيان البرتقالي وأيقونة المرتجع.
   bool get isReturn => items.startsWith('مرتجع');
+  // يميّز المرتجع الحقيقي ذي المرجع R عن الدين/السداد الذي بيانه مرتجع.
+  bool get isActualReturn => (code ?? '').trim().toUpperCase().startsWith('R');
   bool get isCurrentlyActive => !isDeleted;
   bool get isTrashed => isDeleted;
 

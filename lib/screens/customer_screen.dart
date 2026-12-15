@@ -14,6 +14,7 @@ import '../services/logger_service.dart';
 import '../services/pdf_service.dart';
 import '../services/permission_gate.dart';
 import '../services/whatsapp_service.dart';
+import '../services/notification_dispatcher.dart';
 import '../config/app_settings.dart';
 import '../services/settings_service.dart';
 import 'add_account_screen.dart';
@@ -216,6 +217,215 @@ class _CustomerScreenState extends State<CustomerScreen> {
     }
   }
 
+
+  Future<void> _showReminderActions() async {
+    if (!await PermissionGate.require(context, 'export_data',
+        message: 'ليس لديك صلاحية التصدير')) return;
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      builder: (sheet) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: SafeArea(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child: Text('خيارات العميل',
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+            ),
+            ListTile(
+              leading: const Icon(Icons.notifications_active, color: Colors.green),
+              title: const Text('تذكير بالرصيد'),
+              subtitle: const Text('إرسال رسالة التذكير'),
+              onTap: () { Navigator.pop(sheet); _sendWhatsAppReminder(); },
+            ),
+            ListTile(
+              leading: const Icon(Icons.receipt_long, color: Colors.blue),
+              title: const Text('كشف حساب نصي'),
+              subtitle: const Text('تحديد الفترة والترتيب ثم النسخ أو المشاركة أو الطباعة'),
+              onTap: () { Navigator.pop(sheet); _showTextStatementOptions(); },
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  String _statementDate(DateTime d) =>
+      '${d.year}/${d.month.toString().padLeft(2, '0')}/${d.day.toString().padLeft(2, '0')}';
+
+  String _statementAmount(double n) =>
+      n.abs().toStringAsFixed(n == n.roundToDouble() ? 0 : 2);
+
+  String _balanceLabel(double n) =>
+      n > 0 ? 'عليكم' : n < 0 ? 'لكم' : 'متوازن';
+
+  Future<void> _showTextStatementOptions() async {
+    DateTime? from, to;
+    bool ascending = true, openingVisible = true, runningVisible = true;
+    final result = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (dialog) => StatefulBuilder(
+        builder: (ctx, setD) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: AlertDialog(
+            title: const Text('إعداد كشف الحساب'),
+            content: SingleChildScrollView(child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ListTile(contentPadding: EdgeInsets.zero,
+                  title: Text(from == null ? 'من تاريخ: البداية' : 'من: ${_statementDate(from!)}'),
+                  leading: const Icon(Icons.calendar_today),
+                  onTap: () async {
+                    final d = await showDatePicker(context: ctx,
+                      initialDate: from ?? to ?? DateTime.now(),
+                      firstDate: DateTime(2000), lastDate: DateTime(2100));
+                    if (d != null) setD(() => from = d);
+                  }),
+                ListTile(contentPadding: EdgeInsets.zero,
+                  title: Text(to == null ? 'إلى تاريخ: حتى الآن' : 'إلى: ${_statementDate(to!)}'),
+                  leading: const Icon(Icons.event),
+                  onTap: () async {
+                    final d = await showDatePicker(context: ctx,
+                      initialDate: to ?? from ?? DateTime.now(),
+                      firstDate: DateTime(2000), lastDate: DateTime(2100));
+                    if (d != null) setD(() => to = d);
+                  }),
+                const Divider(),
+                RadioListTile<bool>(contentPadding: EdgeInsets.zero, dense: true,
+                  value: true, groupValue: ascending,
+                  title: const Text('تصاعدي: الأقدم أولاً'),
+                  onChanged: (v) => setD(() => ascending = v ?? true)),
+                RadioListTile<bool>(contentPadding: EdgeInsets.zero, dense: true,
+                  value: false, groupValue: ascending,
+                  title: const Text('تنازلي: الأحدث أولاً'),
+                  onChanged: (v) => setD(() => ascending = v ?? false)),
+                CheckboxListTile(contentPadding: EdgeInsets.zero, dense: true,
+                  value: openingVisible, title: const Text('إظهار الرصيد السابق'),
+                  onChanged: (v) => setD(() => openingVisible = v ?? true)),
+                CheckboxListTile(contentPadding: EdgeInsets.zero, dense: true,
+                  value: runningVisible, title: const Text('إظهار الرصيد بعد كل عملية'),
+                  onChanged: (v) => setD(() => runningVisible = v ?? true)),
+                if (from != null && to != null && to!.isBefore(from!))
+                  const Text('تاريخ النهاية أسبق من البداية',
+                      style: TextStyle(color: Colors.red)),
+              ],
+            )),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('إلغاء')),
+              FilledButton(
+                onPressed: from != null && to != null && to!.isBefore(from!)
+                    ? null : () => Navigator.pop(dialog, {
+                      'from': from, 'to': to, 'ascending': ascending,
+                      'opening': openingVisible, 'running': runningVisible,
+                    }),
+                child: const Text('إنشاء الكشف')),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (result == null || !mounted) return;
+    final text = _makeTextStatement(
+      from: result['from'] as DateTime?, to: result['to'] as DateTime?,
+      ascending: result['ascending'] as bool,
+      showOpening: result['opening'] as bool,
+      showRunning: result['running'] as bool,
+    );
+    await _previewTextStatement(text);
+  }
+
+  String _makeTextStatement({
+    required DateTime? from, required DateTime? to,
+    required bool ascending, required bool showOpening, required bool showRunning,
+  }) {
+    DateTime dateOf(Transaction t) {
+      try { return DateTime.parse(t.createdAt); }
+      catch (_) { return DateTime.fromMillisecondsSinceEpoch(0); }
+    }
+    double change(double b, Transaction t) => b + (t.type == 'debt' ? t.amount : -t.amount);
+    final start = from == null ? null : DateTime(from.year, from.month, from.day);
+    final end = to == null ? null : DateTime(to.year, to.month, to.day, 23, 59, 59, 999);
+    final all = _allTx.where((t) => !t.isDeleted).toList();
+    var opening = 0.0;
+    if (start != null) {
+      for (final t in all) { if (dateOf(t).isBefore(start)) opening = change(opening, t); }
+    }
+    final tx = all.where((t) {
+      final d = dateOf(t);
+      return (start == null || !d.isBefore(start)) && (end == null || !d.isAfter(end));
+    }).toList()..sort((a,b) => dateOf(a).compareTo(dateOf(b)));
+    var balance = opening;
+    final after = <int,double>{};
+    for (final t in tx) { balance = change(balance,t); if (t.id != null) after[t.id!] = balance; }
+    final closing = balance;
+    final debt = tx.where((t)=>t.type=='debt').fold<double>(0,(s,t)=>s+t.amount);
+    final paid = tx.where((t)=>t.type=='payment').fold<double>(0,(s,t)=>s+t.amount);
+    final ordered = ascending ? tx : tx.reversed.toList();
+    final lines = <String>[
+      '╔══════════════════════════════╗','          كشف حساب عميل',
+      '          بقالة الماجد','╚══════════════════════════════╝',
+      'اسم العميل: ${_customer.name}',
+      'الفترة: ${start == null ? 'من البداية' : _statementDate(start)} إلى ${end == null ? 'حتى الآن' : _statementDate(to!)}',
+      'الترتيب: ${ascending ? 'تصاعدي - الأقدم أولاً' : 'تنازلي - الأحدث أولاً'}',
+      '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
+    ];
+    if (showOpening) lines.add('الرصيد السابق: ${_statementAmount(opening)} ريال (${_balanceLabel(opening)})');
+    for (final t in ordered) {
+      final ret = t.isReturn;
+      lines.add('${_statementDate(dateOf(t))} | ${ret ? 'مرتجع' : t.type == 'debt' ? 'دين' : 'سداد'} | ${_statementAmount(t.amount)} ${t.currency}');
+      if (t.code != null && t.code!.isNotEmpty) lines.add('رقم العملية: ${t.code}');
+      if (t.items.trim().isNotEmpty) lines.add('البيان: ${t.items.replaceFirst(RegExp(r'^مرتجع:?\s*'), '')}');
+      if (showRunning && t.id != null) {
+        final b = after[t.id!] ?? opening;
+        lines.add('الرصيد بعد العملية: ${_statementAmount(b)} ريال (${_balanceLabel(b)})');
+      }
+      lines.add('──────────────────────────────');
+    }
+    if (ordered.isEmpty) lines.add('لا توجد عمليات خلال الفترة المحددة.');
+    lines.addAll([
+      'ملخص الفترة:',
+      'إجمالي الديون: ${_statementAmount(debt)} ريال',
+      'إجمالي السداد والمرتجعات: ${_statementAmount(paid)} ريال',
+      'الرصيد الختامي: ${_statementAmount(closing)} ريال (${_balanceLabel(closing)})',
+      '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━','شكراً لتعاملكم معنا 🌹',
+    ]);
+    return lines.join('\n');
+  }
+
+  Future<void> _previewTextStatement(String statement) async {
+    await showDialog<void>(
+      context: context,
+      builder: (dialog) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('معاينة كشف الحساب'),
+          content: SizedBox(width: double.maxFinite,
+            child: SingleChildScrollView(child: SelectableText(statement,
+              textDirection: TextDirection.rtl,
+              style: const TextStyle(fontSize: 13, height: 1.5)))),
+          actions: [
+            TextButton.icon(
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: statement));
+                if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('تم نسخ كشف الحساب')));
+              }, icon: const Icon(Icons.copy), label: const Text('نسخ')),
+            TextButton.icon(
+              onPressed: () => Share.share(statement, subject: 'كشف حساب ${_customer.name}'),
+              icon: const Icon(Icons.share), label: const Text('مشاركة')),
+            FilledButton.icon(
+              onPressed: () async {
+                try { await PdfService.printTextStatement(_customer.name, statement); }
+                catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('تعذرت الطباعة: ${e.toString()}'))); }
+              }, icon: const Icon(Icons.print), label: const Text('طباعة')),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _showDateFilter() async {
     final result = await showModalBottomSheet<DateFilter>(
       context: context,
@@ -386,6 +596,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
 
     final amountCtrl = TextEditingController();
     final itemsCtrl = TextEditingController();
+    String? returnDirection;
     bool isSaving = false;
 
     if (!mounted) return;
@@ -454,6 +665,62 @@ class _CustomerScreenState extends State<CustomerScreen> {
                         : Icons.inventory_2_outlined),
                   ),
                 ),
+                if (type == 'return') ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: FilledButton(
+                          onPressed: isSaving
+                              ? null
+                              : () => setStateDialog(
+                                  () => returnDirection = 'عليه'),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: returnDirection == 'عليه' ? Colors.red : Colors.red.shade50,
+                            foregroundColor: returnDirection == 'عليه' ? Colors.white : Colors.red,
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Text('عليه', style: TextStyle(fontWeight: FontWeight.bold)),
+                              if (returnDirection == 'عليه') ...[
+                                const SizedBox(width: 6),
+                                const Icon(Icons.check_circle, size: 18),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: FilledButton(
+                          onPressed: isSaving
+                              ? null
+                              : () => setStateDialog(
+                                  () => returnDirection = 'له'),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: returnDirection == 'له' ? Colors.green : Colors.green.shade50,
+                            foregroundColor: returnDirection == 'له' ? Colors.white : Colors.green,
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Text('له', style: TextStyle(fontWeight: FontWeight.bold)),
+                              if (returnDirection == 'له') ...[
+                                const SizedBox(width: 6),
+                                const Icon(Icons.check_circle, size: 18),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ],
             ),
             actions: [
@@ -465,14 +732,22 @@ class _CustomerScreenState extends State<CustomerScreen> {
                 onPressed: isSaving
                     ? null
                     : () async {
+                        if (type == 'return' && returnDirection == null) {
+                          ScaffoldMessenger.of(ctx).showSnackBar(
+                            const SnackBar(content: Text('اختر اتجاه المرتجع: عليه أو له')),
+                          );
+                          return;
+                        }
+
                         final amt = double.tryParse(amountCtrl.text);
                         if (amt == null || amt <= 0) return;
 
                         setStateDialog(() => isSaving = true);
 
                         try {
-                          final storedType =
-                              (type == 'return') ? 'payment' : type;
+                          final storedType = type == 'return'
+                              ? (returnDirection == 'عليه' ? 'debt' : 'payment')
+                              : type;
 
                           final isDuplicate = await db.transactionExistsRecent(
                             customerId: _customer.id!,
@@ -503,13 +778,13 @@ class _CustomerScreenState extends State<CustomerScreen> {
 
                           String extraText;
                           if (type == 'return') {
-                            extraText = itemsCtrl.text.trim().isEmpty
-                                ? 'مرتجع'
-                                : 'مرتجع: ${itemsCtrl.text.trim()}';
+                            extraText = 'مرتجع ${returnDirection!}'
+                                '${itemsCtrl.text.trim().isEmpty ? '' : ': ${itemsCtrl.text.trim()}'}';
                           } else {
                             extraText = itemsCtrl.text.trim();
                           }
 
+                          final createdAt = DateTime.now().toIso8601String();
                           await db.insertTransaction(Transaction(
                             customerId: _customer.id!,
                             code: code,
@@ -518,7 +793,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
                             amount: amt,
                             type: storedType,
                             items: extraText,
-                            createdAt: DateTime.now().toIso8601String(),
+                            createdAt: createdAt,
                           ));
 
                           final typeLabel = {
@@ -551,28 +826,19 @@ class _CustomerScreenState extends State<CustomerScreen> {
                           Navigator.pop(dialogContext);
                           await _load();
 
-                          final autoWhatsApp = SettingsService.getBool(
-                              'auto_whatsapp',
-                              defaultValue: false);
-
-                          if (autoWhatsApp &&
-                              _customer.phone != null &&
-                              _customer.phone!.isNotEmpty) {
-                            await Future.delayed(
-                                const Duration(milliseconds: 500));
-                            try {
-                              await WhatsAppService
-                                  .sendTransactionNotification(
-                                phone: _customer.phone,
-                                customerName: _customer.name,
-                                type: type,
-                                amount: amt,
-                                newBalance: newBalance,
-                              );
-                            } catch (e) {
-                              debugPrint('WhatsApp error: $e');
-                            }
-                          }
+                          await NotificationDispatcher.afterTransactionAdded(
+                            customerId: _customer.id!,
+                            customerName: _customer.name,
+                            phone: _customer.phone,
+                            type: storedType,
+                            amount: amt,
+                            newBalance: newBalance,
+                            source: 'customer_screen',
+                            code: code,
+                            items: extraText,
+                            accountant: accountant,
+                            createdAt: createdAt,
+                          );
                         } finally {
                           if (mounted && dialogContext.mounted) {
                             setStateDialog(() => isSaving = false);
@@ -630,7 +896,8 @@ class _CustomerScreenState extends State<CustomerScreen> {
     final amountCtrl = TextEditingController(text: t.amount.toStringAsFixed(0));
     final itemsCtrl = TextEditingController(
         text: isReturn
-            ? t.items.replaceFirst(RegExp(r'^مرتجع:?\s*'), '')
+            ? t.items.replaceFirst(
+                RegExp(r'^مرتجع(?:\s+(?:له|عليه))?:?\s*'), '')
             : t.items);
 
     await showDialog(
@@ -705,8 +972,11 @@ class _CustomerScreenState extends State<CustomerScreen> {
                 final amt = double.tryParse(amountCtrl.text);
                 if (amt == null || amt <= 0) return;
 
+                final returnPrefix = t.isActualReturn
+                    ? (t.type == 'debt' ? 'مرتجع عليه' : 'مرتجع له')
+                    : 'مرتجع';
                 final newItems = isReturn
-                    ? 'مرتجع: ${itemsCtrl.text.trim()}'
+                    ? '$returnPrefix: ${itemsCtrl.text.trim()}'
                     : itemsCtrl.text.trim();
 
                 final accountant = await AccountantService.getAccountantName();
@@ -889,7 +1159,34 @@ class _CustomerScreenState extends State<CustomerScreen> {
     }
   }
 
+  /// يحسب الرصيد التاريخي من جميع عمليات العميل النشطة.
+  /// نوع العملية المحفوظ هو الذي يحدد الإشارة؛ نص البيان لا يغيّرها.
+  ({double previous, double after})? _transactionBalances(Transaction target) {
+    final ordered = List<Transaction>.from(_allTx);
+    ordered.sort((a, b) {
+      final dateCompare = DateTime.parse(a.createdAt)
+          .compareTo(DateTime.parse(b.createdAt));
+      if (dateCompare != 0) return dateCompare;
+      return (a.id ?? 0).compareTo(b.id ?? 0);
+    });
+
+    var balance = 0.0;
+    for (final tx in ordered) {
+      final isTarget = target.id != null
+          ? tx.id == target.id
+          : identical(tx, target);
+      if (isTarget) {
+        final previous = balance;
+        final change = tx.isDebt ? tx.amount : -tx.amount;
+        return (previous: previous, after: previous + change);
+      }
+      balance += tx.isDebt ? tx.amount : -tx.amount;
+    }
+    return null;
+  }
+
   void _showTransactionMenu(Transaction t) {
+    final balances = _transactionBalances(t);
     final canEdit = PermissionCache.has('edit_transactions');
     final canDelete = PermissionCache.has('delete_transactions');
     final canExport = PermissionCache.has('export_data');
@@ -1047,6 +1344,51 @@ class _CustomerScreenState extends State<CustomerScreen> {
                           color: Colors.grey,
                         ),
                       ),
+                      if (balances != null) ...[
+                        const SizedBox(height: 14),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: Theme.of(context)
+                                .colorScheme.surfaceContainerHighest
+                                .withOpacity(0.45),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Column(
+                            children: [
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  const Text('الرصيد السابق'),
+                                  Text(
+                                    '${balances.previous.toStringAsFixed(0)} ${t.currency}',
+                                    style: const TextStyle(fontWeight: FontWeight.bold),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  const Text('الرصيد الإجمالي بعد العملية'),
+                                  Text(
+                                    '${balances.after.toStringAsFixed(0)} ${t.currency}',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      color: balances.after > 0
+                                          ? Colors.red
+                                          : balances.after < 0
+                                              ? Colors.green
+                                              : null,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -1074,7 +1416,11 @@ class _CustomerScreenState extends State<CustomerScreen> {
                           customerName: _customer.name,
                           type: t.type,
                           amount: t.amount,
-                          newBalance: _balance,
+                          newBalance: balances?.after ?? _balance,
+                          code: t.code,
+                          items: t.items,
+                          accountant: t.accountant,
+                          createdAt: t.createdAt,
                         );
                       } catch (e) {
                         if (mounted) {
@@ -2038,7 +2384,7 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
               IconButton(
                 icon: const Icon(Icons.message, color: Colors.green),
                 tooltip: 'تذكير عبر واتساب',
-                onPressed: _sendWhatsAppReminder,
+                onPressed: _showReminderActions,
               ),
             if (canEditCustomer || canToggle || canDelete || canExport)
               PopupMenuButton<String>(

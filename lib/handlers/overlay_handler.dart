@@ -119,6 +119,10 @@ class OverlayHandler {
     String? audioPath,
   ) async {
     try {
+      // اجعل مصدر الجلسة واضحاً حتى تُسجّل عمليات الزر العائم بمصدرها الصحيح.
+      if (!VoiceConversationService.hasActiveSession) {
+        VoiceConversationService.startSession(source: 'overlay');
+      }
       final result = await VoiceConversationService.processText(text);
 
       switch (result.step) {
@@ -192,6 +196,20 @@ class OverlayHandler {
 
     final candidates = result.candidates ?? [];
     final session = VoiceConversationService.currentSession;
+
+    if (result.startListening) {
+      try {
+        if (await FlutterOverlayWindow.isActive()) {
+          await FlutterOverlayWindow.shareData({
+            'action': 'start_recording',
+            'source': 'customer_name_correction',
+          });
+        }
+      } catch (e) {
+        debugPrint('⚠️ [OverlayHandler] correction listening error: $e');
+      }
+      return;
+    }
 
     if (candidates.isEmpty) {
       // لا مرشحين — اطلب إضافة حساب جديد عبر إشعار
