@@ -271,7 +271,7 @@ class VoiceConversationService {
           .replaceAll('آ', 'ا')
           .replaceAll('ـ', '')
           .replaceAll(RegExp(r'[.!،,؟?]+'), '')
-          .replaceAll(RegExp(r'\\s+'), ' ');
+          .replaceAll(RegExp(r'\s+'), ' ');
       final normalizedDirection = directionText.trim();
       final isReturnToCustomer = normalizedDirection == 'له' ||
           normalizedDirection == 'مرتجع له';
@@ -908,20 +908,36 @@ class VoiceConversationService {
 
   static String? _correctionField(String text) {
     final t = text.trim().replaceAll('أ', 'ا').replaceAll('إ', 'ا');
-    if (t.contains('غير اتجاه المرتجع') || t.contains('صحح اتجاه المرتجع')) return 'returnDirection';
-    if (t.contains('غير نوع العملية') ||
-        t.contains('غير نوع العمليه') ||
-        t.contains('غير العملية') ||
-        t.contains('غير العمليه') ||
-        t.contains('اجعلها سداد') ||
-        t.contains('اجعلها دين') ||
-        t.contains('اجعلها مرتجع') ||
-        t.contains('حولها الى سداد') ||
-        t.contains('حولها الى دين') ||
-        t.contains('حولها الى مرتجع')) return 'intent';
-    if (t.contains('غير المبلغ') || t.contains('المبلغ خطا') || t.contains('صحح المبلغ')) return 'amount';
-    if (t.contains('صحح اسم الحساب') || t.contains('غير الحساب') || t.contains('غير اسم الحساب')) return 'customerName';
-    if (t.contains('غير البيان') || t.contains('صحح البيان')) return 'items';
+    final normalized = t
+        .replaceAll('ى', 'ي')
+        .replaceAll(RegExp(r'\s+'), ' ');
+    if (normalized.contains('غير اتجاه المرتجع') ||
+        normalized.contains('صحح اتجاه المرتجع')) return 'returnDirection';
+    if (normalized.contains('غير نوع العملية') ||
+        normalized.contains('غير نوع العمليه') ||
+        normalized.contains('غير العملية') ||
+        normalized.contains('غير العمليه') ||
+        normalized.contains('اجعلها سداد') ||
+        normalized.contains('اجعلها دين') ||
+        normalized.contains('اجعلها مرتجع') ||
+        normalized.contains('حولها الى سداد') ||
+        normalized.contains('حولها الى دين') ||
+        normalized.contains('حولها الى مرتجع') ||
+        normalized.contains('بدلها سداد') ||
+        normalized.contains('بدلها دين') ||
+        normalized.contains('بدلها مرتجع')) return 'intent';
+    if (normalized.contains('غير المبلغ') ||
+        normalized.contains('المبلغ خطا') ||
+        normalized.contains('صحح المبلغ')) return 'amount';
+    if (normalized.contains('صحح اسم الحساب') ||
+        normalized.contains('غير الحساب') ||
+        normalized.contains('غير اسم الحساب') ||
+        normalized.contains('صحح الاسم') ||
+        normalized.contains('غير الاسم')) return 'customerName';
+    if (normalized.contains('غير البيان') ||
+        normalized.contains('صحح البيان') ||
+        normalized.contains('البيان خطا') ||
+        normalized.contains('بدل البيان')) return 'items';
     return null;
   }
 
