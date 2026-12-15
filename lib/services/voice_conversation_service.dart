@@ -330,6 +330,24 @@ class VoiceConversationService {
         text,
         expecting: prevExpecting,
       );
+
+      // لا تسمح لإجابة قصيرة أو كلمة اتجاه بأن تستبدل اسم الحساب.
+      // احتفظ بالاسم السابق واطلب الاسم الكامل مجدداً عند الالتباس.
+      if (prevExpecting == 'customerName') {
+        final candidateName = (partial.customerName ?? '')
+            .trim()
+            .replaceAll(RegExp(r'[\\u064B-\\u065F\\u0670]'), '');
+        final normalizedName = candidateName
+            .replaceAll('أ', 'ا')
+            .replaceAll('إ', 'ا')
+            .replaceAll('آ', 'ا')
+            .trim();
+        const nonNames = {'ه', 'ل', 'له', 'عليه', 'على', 'لها'};
+        if (normalizedName.length < 2 || nonNames.contains(normalizedName)) {
+          return _askForField(session, 'customerName');
+        }
+      }
+
       session.merge(partial);
       session.expectingField = null;
 
