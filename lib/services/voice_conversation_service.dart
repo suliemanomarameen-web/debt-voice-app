@@ -304,7 +304,7 @@ class VoiceConversationService {
           (session.intent == 'debt' || session.intent == 'payment')) {
         session.items = (session.items ?? '')
             .replaceFirst(
-              RegExp(r'^مرتجع(?:\\s+(?:له|عليه|على|لها))?\\s*:?\\s*'),
+              RegExp(r'^مرتجع(?:\s+(?:له|عليه|على|لها))?\s*:?\s*'),
               '',
             )
             .trim();
