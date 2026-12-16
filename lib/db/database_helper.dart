@@ -4,6 +4,7 @@ import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart' hide Transaction;
 import 'package:uuid/uuid.dart';
 import '../config/app_settings.dart';
+import '../config/build_flavor.dart';
 import '../models/customer.dart';
 import '../models/transaction.dart';
 import '../models/log_event.dart';
@@ -21,7 +22,9 @@ class DatabaseHelper {
 
   Future<Database> get database async {
     if (_db != null) return _db!;
-    _db = await _initDB('debt_book.db');
+    _db = await _initDB(
+      kIsExperimentalBuild ? 'debt_book_experimental.db' : 'debt_book.db',
+    );
     return _db!;
   }
 
