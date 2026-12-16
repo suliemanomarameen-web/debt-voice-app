@@ -6,6 +6,7 @@ import 'package:googleapis/drive/v3.dart' as drive;
 import 'package:extension_google_sign_in_as_googleapis_auth/extension_google_sign_in_as_googleapis_auth.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../config/build_flavor.dart';
 import 'backup_service.dart';
 import 'crypto_service.dart';
 import 'device_service.dart';
@@ -31,12 +32,21 @@ class GDriveService {
     'https://www.googleapis.com/auth/drive',
   ];
 
-  static const String _syncFileName = 'debt_sync_data.json';
+  static const String _syncFileName = kIsExperimentalBuild
+      ? 'debt_sync_data_experimental.json'
+      : 'debt_sync_data.json';
+  static const String _backupFolderName = kIsExperimentalBuild
+      ? 'DebtBookBackups_Experimental'
+      : 'DebtBookBackups';
   static const String _encryptedPrefix = 'ENC:1:';
 
   // مفاتيح تثبيت ملف المزامنة على الجهازين.
-  static const String _keyLinkedFileId = 'linked_sync_file_id';
-  static const String _keyPrimarySyncFileId = 'primary_sync_file_id';
+  static const String _keyLinkedFileId = kIsExperimentalBuild
+      ? 'experimental_linked_sync_file_id'
+      : 'linked_sync_file_id';
+  static const String _keyPrimarySyncFileId = kIsExperimentalBuild
+      ? 'experimental_primary_sync_file_id'
+      : 'primary_sync_file_id';
 
   static GoogleSignIn? _googleSignIn;
   static GoogleSignInAccount? _currentUser;
@@ -145,7 +155,7 @@ class GDriveService {
 
       final file = File(backup.filePath!);
       final fileName = backup.filePath!.split('/').last;
-      final folderId = await _getOrCreateFolder('DebtBookBackups');
+      final folderId = await _getOrCreateFolder(_backupFolderName);
 
       final driveFile = drive.File()
         ..name = fileName
@@ -183,7 +193,7 @@ class GDriveService {
         }
       }
 
-      final folderId = await _getOrCreateFolder('DebtBookBackups');
+      final folderId = await _getOrCreateFolder(_backupFolderName);
 
       final result = await _driveApi!.files.list(
         q: "'$folderId' in parents and trashed = false",
