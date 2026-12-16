@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
+import '../config/build_flavor.dart';
 import 'package:share_plus/share_plus.dart';
 import '../db/database_helper.dart';
 
@@ -38,7 +39,10 @@ class RestoreResult {
 class BackupService {
   static Future<Directory> _getBackupDir() async {
     final docs = await getApplicationDocumentsDirectory();
-    final dir = Directory('${docs.path}/debt_book_backups');
+    final backupFolder = kIsExperimentalBuild
+        ? 'debt_book_backups_experimental'
+        : 'debt_book_backups';
+    final dir = Directory('${docs.path}/$backupFolder');
     if (!await dir.exists()) {
       await dir.create(recursive: true);
     }
