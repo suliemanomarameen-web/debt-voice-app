@@ -234,7 +234,10 @@ class GDriveService {
       ) as drive.Media;
 
       final dir = await getApplicationDocumentsDirectory();
-      final backupDir = Directory('${dir.path}/debt_book_backups');
+      final backupFolder = kIsExperimentalBuild
+          ? 'debt_book_backups_experimental'
+          : 'debt_book_backups';
+      final backupDir = Directory('${dir.path}/$backupFolder');
       if (!await backupDir.exists()) {
         await backupDir.create(recursive: true);
       }
