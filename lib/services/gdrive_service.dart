@@ -66,7 +66,15 @@ class GDriveService {
   // ========== تسجيل الدخول ==========
   static Future<String?> signInWithError() async {
     try {
-      debugPrint('🔵 [GDrive] Starting sign in...');
+      debugPrint('🔵 [GDrive] Starting explicit sign in...');
+
+      // في النسخة التجريبية نمسح جلسة التطبيق السابقة قبل فتح منتقي الحسابات؛
+      // لا نستعيد حساب Google تلقائياً من جلسة سابقة.
+      if (kIsExperimentalBuild) {
+        await _signIn.signOut();
+        _currentUser = null;
+        _driveApi = null;
+      }
 
       final account = await _signIn.signIn();
       if (account == null) {
@@ -116,6 +124,12 @@ class GDriveService {
   static String? get userName => _currentUser?.displayName;
 
   static Future<bool> trySilentSignIn() async {
+    // النسخة التجريبية تتطلب اختيار حساب Google صراحةً، ولا تستعيد
+    // جلسة النسخة الأساسية أو أي جلسة محفوظة تلقائياً.
+    if (kIsExperimentalBuild) {
+      debugPrint('🔒 [GDrive] Silent sign-in disabled for experimental build');
+      return false;
+    }
     try {
       final account = await _signIn.signInSilently();
       if (account == null) return false;
@@ -135,6 +149,9 @@ class GDriveService {
 
   static Future<bool> ensureSignedIn() async {
     if (_driveApi != null) return true;
+    // لا نفتح تسجيل الدخول من عمليات الخلفية في النسخة التجريبية.
+    // يجب أن يختار المستخدم الحساب من واجهة تسجيل الدخول أولاً.
+    if (kIsExperimentalBuild) return false;
     if (await trySilentSignIn()) return true;
     final err = await signInWithError();
     return err == null;
@@ -144,6 +161,12 @@ class GDriveService {
   static Future<Map<String, dynamic>> uploadBackup() async {
     try {
       if (_driveApi == null) {
+        if (kIsExperimentalBuild) {
+          return {
+            'success': false,
+            'message': 'يرجى تسجيل الدخول إلى Google Drive أولاً من حالة الحساب',
+          };
+        }
         final err = await signInWithError();
         if (err != null) return {'success': false, 'message': err};
       }
@@ -187,6 +210,7 @@ class GDriveService {
   static Future<List<Map<String, dynamic>>> listBackups() async {
     try {
       if (_driveApi == null) {
+        if (kIsExperimentalBuild) return [];
         if (!await trySilentSignIn()) {
           final err = await signInWithError();
           if (err != null) return [];
@@ -218,6 +242,12 @@ class GDriveService {
   static Future<Map<String, dynamic>> downloadBackup(String fileId) async {
     try {
       if (_driveApi == null) {
+        if (kIsExperimentalBuild) {
+          return {
+            'success': false,
+            'message': 'يرجى تسجيل الدخول إلى Google Drive أولاً من حالة الحساب',
+          };
+        }
         if (!await trySilentSignIn()) {
           final err = await signInWithError();
           if (err != null) return {'success': false, 'message': err};
@@ -264,6 +294,7 @@ class GDriveService {
   static Future<bool> deleteBackup(String fileId) async {
     try {
       if (_driveApi == null) {
+        if (kIsExperimentalBuild) return false;
         if (!await trySilentSignIn()) {
           final err = await signInWithError();
           if (err != null) return false;
