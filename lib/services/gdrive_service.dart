@@ -39,6 +39,9 @@ class GDriveService {
       ? 'DebtBookBackups_Experimental'
       : 'DebtBookBackups';
   static const String _encryptedPrefix = 'ENC:1:';
+  // بريد حساب Google الذي اختاره المستخدم صراحةً في هذه النسخة.
+  // SharedPreferences معزولة حسب package name بين النسختين.
+  static const String _keySelectedGoogleEmail = 'experimental_selected_google_email';
 
   // مفاتيح تثبيت ملف المزامنة على الجهازين.
   static const String _keyLinkedFileId = kIsExperimentalBuild
@@ -96,6 +99,10 @@ class GDriveService {
       }
 
       _driveApi = drive.DriveApi(authClient);
+      if (kIsExperimentalBuild) {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(_keySelectedGoogleEmail, account.email.trim().toLowerCase());
+      }
       debugPrint('✅ [GDrive] Signed in: ${account.email}');
       return null;
     } catch (e) {
@@ -114,6 +121,10 @@ class GDriveService {
       await _signIn.signOut();
       _currentUser = null;
       _driveApi = null;
+      if (kIsExperimentalBuild) {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.remove(_keySelectedGoogleEmail);
+      }
     } catch (e) {
       debugPrint('Sign out error: $e');
     }
@@ -124,19 +135,43 @@ class GDriveService {
   static String? get userName => _currentUser?.displayName;
 
   static Future<bool> trySilentSignIn() async {
-    // النسخة التجريبية تتطلب اختيار حساب Google صراحةً، ولا تستعيد
-    // جلسة النسخة الأساسية أو أي جلسة محفوظة تلقائياً.
-    if (kIsExperimentalBuild) {
-      debugPrint('🔒 [GDrive] Silent sign-in disabled for experimental build');
-      return false;
-    }
     try {
+      String? expectedExperimentalEmail;
+      if (kIsExperimentalBuild) {
+        final prefs = await SharedPreferences.getInstance();
+        expectedExperimentalEmail =
+            prefs.getString(_keySelectedGoogleEmail)?.trim().toLowerCase();
+
+        // لا نستعيد أي جلسة ما لم يكن المستخدم قد اختار حساباً يدوياً
+        // في هذه النسخة التجريبية من قبل.
+        if (expectedExperimentalEmail == null ||
+            expectedExperimentalEmail.isEmpty) {
+          debugPrint('🔒 [GDrive] No previously selected experimental account');
+          return false;
+        }
+      }
+
       final account = await _signIn.signInSilently();
       if (account == null) return false;
-      _currentUser = account;
 
+      // قد يعيد مكوّن Google حساباً محفوظاً من النسخة الأخرى.
+      // لا نقبل الجلسة إلا إذا طابقت البريد الذي اختاره المستخدم هنا.
+      if (kIsExperimentalBuild &&
+          account.email.trim().toLowerCase() != expectedExperimentalEmail) {
+        debugPrint('⚠️ [GDrive] Silent account mismatch; rejecting session');
+        await _signIn.signOut();
+        _currentUser = null;
+        _driveApi = null;
+        return false;
+      }
+
+      _currentUser = account;
       final authClient = await _signIn.authenticatedClient();
-      if (authClient == null) return false;
+      if (authClient == null) {
+        _currentUser = null;
+        _driveApi = null;
+        return false;
+      }
 
       _driveApi = drive.DriveApi(authClient);
       debugPrint('✅ [GDrive] Restored: ${account.email}');
