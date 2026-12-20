@@ -289,13 +289,13 @@ jobs:
           package_id = "ye.sulieman.debtbook.experimental"
 
           content, app_count = re.subn(
-              r"(?m)^([ \t]*applicationId\s+)[\"'][^\"']+[\"']",
+              r"(?m)^([ \t]*applicationId\s*=?\s*)[\"'][^\"']+[\"']",
               lambda m: m.group(1) + f'\"{package_id}\"',
               content,
               count=1,
           )
           content, ns_count = re.subn(
-              r"(?m)^([ \t]*namespace\s+)[\"'][^\"']+[\"']",
+              r"(?m)^([ \t]*namespace\s*=?\s*)[\"'][^\"']+[\"']",
               lambda m: m.group(1) + f'\"{package_id}\"',
               content,
               count=1,
@@ -305,8 +305,8 @@ jobs:
           gradle.write_text(content)
 
           check = gradle.read_text()
-          assert re.search(r"(?m)^\s*applicationId\s+[\"']ye\.sulieman\.debtbook\.experimental[\"']", check)
-          assert re.search(r"(?m)^\s*namespace\s+[\"']ye\.sulieman\.debtbook\.experimental[\"']", check)
+          assert re.search(r"(?m)^\s*applicationId\s*=?\s*[\"']ye\.sulieman\.debtbook\.experimental[\"']", check)
+          assert re.search(r"(?m)^\s*namespace\s*=?\s*[\"']ye\.sulieman\.debtbook\.experimental[\"']", check)
           print("Verified applicationId and namespace:", package_id)
           PYEOF
           echo '✅ Experimental application ID and namespace verified'
