@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'accountants_service.dart';
 import 'auth_service.dart';
 import 'device_service.dart';
+import 'sync_authorization_service.dart';
 import 'settings_service.dart';
 import '../config/app_settings.dart';
 
@@ -9,6 +10,7 @@ import '../config/app_settings.dart';
 class PermissionGate {
   static Future<bool> check(String permission) async {
     try {
+      if (!await SyncAuthorizationService.isLocallyVerified()) return false;
       if (await DeviceService.isPrimaryDevice()) return true;
       return await AccountantsService.hasPermission(permission);
     } catch (_) {
@@ -322,6 +324,11 @@ class PermissionCache {
   static Future<void> refresh() async {
     try {
       _cachedDeviceId = await DeviceService.getDeviceId();
+      if (!await SyncAuthorizationService.isLocallyVerified()) {
+        _isPrimary = false;
+        _cache = {};
+        return;
+      }
       if (await DeviceService.isPrimaryDevice()) {
         _isPrimary = true;
         _cache = {for (final key in _allPermissions) key: true};

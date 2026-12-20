@@ -10,6 +10,7 @@ import 'settings_service.dart';
 import 'whatsapp_template_service.dart';
 import 'accountants_service.dart';
 import 'device_service.dart';
+import 'sync_authorization_service.dart';
 import 'code_service.dart';
 import 'notification_service.dart';
 import 'duplicate_detector.dart';
@@ -103,9 +104,11 @@ class SyncService {
     DatabaseHelper.onDataChanged = _onLocalDataChanged;
     SettingsService.onChanged = _onSharedSettingChanged;
 
-    Future.delayed(const Duration(seconds: 3), () {
-      if (SettingsService.getBool(AppSettings.syncOnAppOpen)) {
-        initialSync();
+    // لا تبدأ المزامنة التلقائية قبل توثيق المحاسب والجهاز.
+    Future.delayed(const Duration(seconds: 3), () async {
+      if (SettingsService.getBool(AppSettings.syncOnAppOpen) &&
+          await SyncAuthorizationService.canSync()) {
+        await initialSync();
       }
     });
 
@@ -142,8 +145,8 @@ class SyncService {
     _saveHasPendingChanges(true);
 
     _debounceTimer?.cancel();
-    _debounceTimer = Timer(const Duration(seconds: 5), () {
-      silentSync();
+    _debounceTimer = Timer(const Duration(seconds: 5), () async {
+      if (await SyncAuthorizationService.canSync()) await silentSync();
     });
   }
 
@@ -156,13 +159,14 @@ class SyncService {
     _saveHasPendingChanges(true);
 
     _debounceTimer?.cancel();
-    _debounceTimer = Timer(const Duration(seconds: 5), () {
-      silentSync();
+    _debounceTimer = Timer(const Duration(seconds: 5), () async {
+      if (await SyncAuthorizationService.canSync()) await silentSync();
     });
   }
 
   static Future<void> checkAndSyncIfNeeded() async {
     if (!SettingsService.getBool(AppSettings.syncEnabled)) return;
+    if (!await SyncAuthorizationService.isLocallyVerified()) return;
 
     if (!GDriveService.isSignedIn) {
       final ok = await GDriveService.trySilentSignIn();
@@ -185,6 +189,7 @@ class SyncService {
 
   static Future<void> silentSync() async {
     if (!SettingsService.getBool(AppSettings.syncEnabled)) return;
+    if (!await SyncAuthorizationService.canSync()) return;
     if (_isSyncing) return;
     if (!GDriveService.isSignedIn) return;
 
@@ -201,6 +206,10 @@ class SyncService {
   }
 
   static Future<SyncResult> initialSync() async {
+    if (!await SyncAuthorizationService.isLocallyVerified()) {
+      return SyncResult(success: false,
+          message: 'يجب توثيق المحاسب والجهاز قبل المزامنة.');
+    }
     if (!GDriveService.isSignedIn) {
       await GDriveService.trySilentSignIn();
     }
@@ -209,6 +218,10 @@ class SyncService {
       return SyncResult(success: false, message: 'غير متصل بـ Google Drive');
     }
 
+    final blockReason = await SyncAuthorizationService.getSyncBlockReason();
+    if (blockReason != null) {
+      return SyncResult(success: false, message: blockReason);
+    }
     return _runSync(silent: false);
   }
 
@@ -216,9 +229,17 @@ class SyncService {
     bool forcePull = false,
     bool forceUpload = false,
   }) async {
+    if (!await SyncAuthorizationService.isLocallyVerified()) {
+      return SyncResult(success: false,
+          message: 'يجب توثيق المحاسب والجهاز قبل المزامنة.');
+    }
     if (!GDriveService.isSignedIn) {
       final err = await GDriveService.signInWithError();
       if (err != null) return SyncResult(success: false, message: err);
+    }
+    final blockReason = await SyncAuthorizationService.getSyncBlockReason();
+    if (blockReason != null) {
+      return SyncResult(success: false, message: blockReason);
     }
     return _runSync(
       silent: false,
@@ -230,6 +251,7 @@ class SyncService {
   /// يحدد تغيير إعداد مشترك خارج AppSettings ويطلب رفعه فوراً.
   /// تبقى علامة التغيير إذا لم يتوفر الاتصال حتى تلتقطه المزامنة التالية.
   static Future<void> notifySharedConfigurationChanged() async {
+    if (!await SyncAuthorizationService.canSync()) return;
     await _saveLastLocalChange(DateTime.now());
     await _saveHasPendingChanges(true);
 
@@ -251,7 +273,30 @@ class SyncService {
     await _saveHasPendingChanges(false);
   }
 
+  /// ينشئ ملف المساحة لأول مرة بعد اعتماد المحاسب الأساسي صراحةً.
+  static Future<bool> initializePrimaryWorkspace() async {
+    final accountant = await AccountantsService.getCurrentAccountant();
+    final deviceId = await DeviceService.getDeviceId();
+    if (accountant == null ||
+        !accountant.isPrimary ||
+        accountant.status != 'active' ||
+        accountant.deviceId != deviceId ||
+        !await DeviceService.isPrimaryDevice() ||
+        !await DeviceService.isAuthorized()) {
+      return false;
+    }
+    final blockReason = await SyncAuthorizationService.getSyncBlockReason();
+    if (blockReason != null) return false;
+    final uploaded = await _uploadCurrentState();
+    if (!uploaded) return false;
+    final fileId = await GDriveService.getSyncFileId();
+    if (fileId == null || fileId.isEmpty) return false;
+    await GDriveService.setPrimarySyncFileId(fileId);
+    return true;
+  }
+
   static Future<void> forceUploadNow() async {
+    if (!await SyncAuthorizationService.canSync()) return;
     if (!GDriveService.isSignedIn) {
       await GDriveService.trySilentSignIn();
     }
@@ -265,6 +310,9 @@ class SyncService {
   }
 
   static Future<void> mergeDataDirectly(Map<String, dynamic> cloudData) async {
+    if (!await SyncAuthorizationService.canSync()) {
+      throw StateError('لا يمكن دمج بيانات المزامنة قبل اكتمال التوثيق.');
+    }
     await _mergeCloudData(cloudData);
     await _uploadCurrentState();
     final prefs = await SharedPreferences.getInstance();
@@ -401,6 +449,11 @@ class SyncService {
     bool forcePull = false,
     bool forceUpload = false,
   }) async {
+    final blockReason = await SyncAuthorizationService.getSyncBlockReason();
+    if (blockReason != null) {
+      if (!silent) _setStatus(SyncStatus.error);
+      return SyncResult(success: false, message: blockReason);
+    }
     if (!silent) _setStatus(SyncStatus.syncing);
 
     try {
@@ -461,26 +514,18 @@ class SyncService {
       // لا نسمح لجهاز جديد بتعيين نفسه أساسياً قبل قراءة هذه الهوية.
       final cloudPrimaryId = cloudData?['primary_device_id'] as String?;
       if (cloudPrimaryId != null && cloudPrimaryId.isNotEmpty) {
-        final localPrimaryId = await DeviceService.getPrimaryDeviceId();
-        if (localPrimaryId != cloudPrimaryId) {
+        final localAccountant = await AccountantsService.getCurrentAccountant();
+        final localDeviceId = await DeviceService.getDeviceId();
+        final isVerifiedPrimaryOnThisDevice =
+            localAccountant?.isPrimary == true &&
+            localAccountant?.status == 'active' &&
+            localAccountant?.deviceId == localDeviceId;
+        if (!isVerifiedPrimaryOnThisDevice) {
           await DeviceService.setPrimaryDeviceId(cloudPrimaryId);
-          debugPrint(
-            '🔒 [Sync] Primary device restored from cloud; local device cannot claim primary',
-          );
-        }
-      } else if (cloudModified == null &&
-          cloudData == null &&
-          !await AccountantsService.hasAnyAccountants()) {
-        // أول تشغيل فقط: لا يوجد ملف سحابي سابق ولا سجل محاسبين.
-        // عندها فقط يصبح هذا الجهاز أساسياً.
-        final deviceId = await DeviceService.getDeviceId();
-        final primaryId = await DeviceService.getPrimaryDeviceId();
-        if (primaryId == null || primaryId.isEmpty) {
-          await DeviceService.setPrimaryDeviceId(deviceId);
-          await DeviceService.setDeviceStatus(DeviceService.statusAuthorized);
-          debugPrint('👑 [Sync] First device became primary (no cloud file)');
         }
       }
+      // لا توجد ترقية تلقائية عند غياب الملف أو تعذر تنزيله.
+      // إنشاء مساحة جديدة يتم من شاشة التهيئة وباختيار صريح من المستخدم.
 
       final hasLocalChanges = forceUpload ||
           (lastLocal != null &&
@@ -1804,6 +1849,11 @@ class SyncService {
 
   static Future<bool> _uploadCurrentState() async {
     try {
+      final blockReason = await SyncAuthorizationService.getSyncBlockReason();
+      if (blockReason != null) {
+        debugPrint('🚫 [Sync] Upload blocked: $blockReason');
+        return false;
+      }
       await _ensureCloudIds();
 
       final db = DatabaseHelper.instance;
@@ -1863,10 +1913,16 @@ class SyncService {
             defaultValue: ''),
       };
 
+      final workspaceId = await DeviceService.getWorkspaceId();
+      if (workspaceId == null || workspaceId.isEmpty) {
+        debugPrint('🚫 [Sync] Workspace identity is missing; upload blocked');
+        return false;
+      }
       final data = {
         'app': 'debt_voice_app',
-        'version': 11,
+        'version': 12,
         'created_at': DateTime.now().toIso8601String(),
+        'workspace_id': workspaceId,
         'primary_device_id': primaryDeviceId,
         'customers': customers,
         'transactions': transactions,

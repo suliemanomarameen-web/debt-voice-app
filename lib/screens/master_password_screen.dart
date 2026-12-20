@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../services/crypto_service.dart';
+import '../services/accountants_service.dart';
 import '../services/logger_service.dart';
 import '../models/log_event.dart';
 
@@ -109,6 +110,13 @@ class _MasterPasswordScreenState extends State<MasterPasswordScreen> {
         return;
       }
 
+      if (widget.isChange && await AccountantsService.hasAnyAccountants()) {
+        _setError(
+          'لا يمكن تغيير كلمة مرور مساحة مشتركة بهذه الطريقة. '
+          'تغييرها يتطلب إعادة تشفير الملف وتحديث جميع الأجهزة المشاركة.',
+        );
+        return;
+      }
       if (widget.isChange) {
         final old = await CryptoService.getMasterPassword();
         if (old != _oldCtrl.text) {

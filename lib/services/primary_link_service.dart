@@ -79,65 +79,45 @@ class PrimaryLinkService {
       String primaryEmailRaw) async {
     try {
       final primaryEmail = primaryEmailRaw.trim().toLowerCase();
-
       if (!primaryEmail.contains('@') || primaryEmail.length < 5) {
         return LinkInitResult.fail('بريد إلكتروني غير صالح');
       }
-
       if (!GDriveService.isSignedIn) {
         final err = await GDriveService.signInWithError();
-        if (err != null) {
-          return LinkInitResult.fail('فشل تسجيل الدخول: $err');
-        }
+        if (err != null) return LinkInitResult.fail('فشل تسجيل الدخول: $err');
       }
-
-      final myEmail = GDriveService.userEmail;
+      final myEmail = GDriveService.userEmail?.trim().toLowerCase();
       if (myEmail == null || myEmail.isEmpty) {
-        return LinkInitResult.fail(
-            'لم نتمكن من قراءة إيميل Google الخاص بك');
+        return LinkInitResult.fail('لم نتمكن من قراءة إيميل Google الخاص بك');
       }
 
-      if (myEmail.toLowerCase() == primaryEmail) {
-        return LinkInitResult.fail(
-          'لا يمكنك ربط جهازك بنفسك.\n\n'
-          'أدخل إيميل المحاسب الأساسي (شخص آخر).',
-        );
-      }
-
-      final fileId = await GDriveService.findSharedSyncFileId(ownerEmail: primaryEmail);
+      // البريد نفسه يعني استعادة المحاسب الأساسي على هاتف جديد.
+      final fileId = myEmail == primaryEmail
+          ? await GDriveService.getSyncFileId()
+          : await GDriveService.findSharedSyncFileId(ownerEmail: primaryEmail);
       if (fileId == null) {
         return LinkInitResult.fail(
-          'لم يتم العثور على ملف مزامنة مشترك.\n\n'
-          'تأكد من:\n'
-          '• الأساسي أضاف إيميلك ($myEmail) في "إدارة المحاسبين"\n'
-          '• الأساسي قام بعمل مزامنة واحدة على الأقل بعد إضافتك\n'
-          '• أنت مسجل دخول بإيميلك ($myEmail)',
+          'لم يتم العثور على ملف مزامنة تابع لهذا المحاسب الأساسي. '
+          'تحقق من البريد والصلاحية والاتصال بالإنترنت.',
         );
       }
-
       final raw = await GDriveService.downloadRawSyncFileById(fileId);
       if (raw == null) {
-        return LinkInitResult.fail('فشل تنزيل الملف من Drive');
+        return LinkInitResult.fail('تعذر قراءة ملف المزامنة. تحقق من اتصال Drive والصلاحيات.');
       }
-
       if (!raw.isEncrypted) {
-        final data = raw.plainData;
-        if (data == null) {
-          return LinkInitResult.fail('الملف تالف أو غير صالح');
-        }
-        return LinkInitResult.plainReady(data);
+        return LinkInitResult.fail(
+          'ملف المزامنة غير مشفّر. يجب على المحاسب الأساسي تفعيل التشفير '
+          'ورفع الملف المشفّر قبل ربط أي جهاز.',
+        );
       }
-
       return LinkInitResult.needsPasswordInput(fileId);
     } catch (e) {
       debugPrint('❌ requestLinkInit error: $e');
-      return LinkInitResult.fail('خطأ غير متوقع: $e');
+      return LinkInitResult.fail('خطأ أثناء فحص ملف المزامنة: $e');
     }
   }
 
-  // ═══════════════════════════════════════════════════════════
-  // الخطوة 2: إكمال الربط
-  // ═══════════════════════════════════════════════════════════
   static Future<LinkResult> completeLink({
     required String primaryEmail,
     String? password,
@@ -145,136 +125,122 @@ class PrimaryLinkService {
   }) async {
     try {
       final cleanPrimaryEmail = primaryEmail.trim().toLowerCase();
-      if (!cleanPrimaryEmail.contains('@')) {
-        return LinkResult.fail('بريد إلكتروني غير صالح');
+      final myEmail = GDriveService.userEmail?.trim().toLowerCase();
+      if (!cleanPrimaryEmail.contains('@') || myEmail == null || myEmail.isEmpty) {
+        return LinkResult.fail('تعذر التحقق من البريد الإلكتروني.');
+      }
+      if (!GDriveService.isSignedIn) {
+        return LinkResult.fail('سجّل الدخول إلى حساب Google أولاً.');
+      }
+      if (password == null || password.trim().isEmpty) {
+        return LinkResult.fail('كلمة مرور التشفير مطلوبة.');
+      }
+      if (linkCode == null || linkCode.trim().isEmpty) {
+        return LinkResult.fail('رمز الربط مطلوب.');
       }
 
-      final fileId = await GDriveService.findSharedSyncFileId(ownerEmail: primaryEmail);
+      final isPrimaryRecovery = myEmail == cleanPrimaryEmail;
+      final fileId = isPrimaryRecovery
+          ? await GDriveService.getSyncFileId()
+          : await GDriveService.findSharedSyncFileId(ownerEmail: cleanPrimaryEmail);
       if (fileId == null) {
-        return LinkResult.fail(
-            'لم يتم العثور على الملف المشترك.\nتأكد من أن الأساسي شاركه معك.');
+        return LinkResult.fail('لم يتم العثور على ملف المحاسب الأساسي.');
       }
-
       final raw = await GDriveService.downloadRawSyncFileById(fileId);
-      if (raw == null) {
-        return LinkResult.fail('فشل تنزيل الملف من Drive');
+      if (raw == null || !raw.isEncrypted || raw.encryptedPayload == null) {
+        return LinkResult.fail('ملف المزامنة غير متاح أو غير مشفّر؛ تم إيقاف الربط للحماية.');
       }
 
-      Map<String, dynamic>? data;
-
-      if (raw.isEncrypted) {
-        if (password == null || password.trim().isEmpty) {
-          return LinkResult.fail('كلمة المرور مطلوبة');
-        }
-        if (linkCode == null || linkCode.trim().isEmpty) {
-          return LinkResult.fail('رمز الربط مطلوب');
-        }
-
-        final parsed = LinkCodeService.parse(linkCode);
-        if (parsed == null) {
-          return LinkResult.fail(
-              'رمز الربط غير صالح.\n\nتأكد من نسخه كاملاً من جهاز الأساسي.');
-        }
-
-        try {
-          data = await CryptoService.decryptDataWithSalt(
-              raw.encryptedPayload!, password.trim(), parsed.saltBase64);
-        } catch (e) {
-          return LinkResult.fail(
-              'فشل فك التشفير.\n\nتأكد من:\n• كلمة المرور صحيحة\n• رمز الربط صحيح');
-        }
-
-        final primaryId = data['primary_device_id'] as String?;
-        if (!LinkCodeService.matchesPrimaryDevice(parsed, primaryId)) {
-          return LinkResult.fail(
-              'رمز الربط لا ينتمي لهذا الملف.\n\nتأكد من استخدام رمز الربط الصحيح.');
-        }
-
-        try {
-          await CryptoService.setMasterPasswordWithSalt(
-              password.trim(), parsed.saltBase64);
-        } catch (e) {
-          debugPrint('⚠️ Failed to save password: $e');
-        }
-      } else {
-        data = raw.plainData;
-        if (data == null) {
-          return LinkResult.fail('الملف تالف أو غير صالح');
-        }
+      final parsed = LinkCodeService.parse(linkCode);
+      if (parsed == null) {
+        return LinkResult.fail('رمز الربط غير صالح. تأكد من نسخه كاملاً.');
+      }
+      Map<String, dynamic> data;
+      try {
+        data = await CryptoService.decryptDataWithSalt(
+          raw.encryptedPayload!,
+          password.trim(),
+          parsed.saltBase64,
+        );
+      } catch (_) {
+        return LinkResult.fail('فشل فك التشفير. تحقق من كلمة المرور ورمز الربط.');
       }
 
-      // استيراد المحاسبين (مع دمج السحابة)
+      final oldPrimaryDeviceId = data['primary_device_id'] as String?;
+      final workspaceId = (data['workspace_id'] as String?) ?? oldPrimaryDeviceId;
+      if (!LinkCodeService.matchesWorkspaceId(parsed, workspaceId)) {
+        return LinkResult.fail('رمز الربط لا يخص مساحة البيانات هذه.');
+      }
+      if (workspaceId == null || workspaceId.isEmpty ||
+          oldPrimaryDeviceId == null || oldPrimaryDeviceId.isEmpty) {
+        return LinkResult.fail('ملف المزامنة يفتقد هوية المساحة أو الجهاز الأساسي.');
+      }
+      // الملفات القديمة كانت تستخدم primary_device_id كهوية للمساحة.
+      data['workspace_id'] = workspaceId;
       await AccountantsService.loadFromSync(data);
-      final all = AccountantsService.getAll();
 
-      final myEmail = GDriveService.userEmail?.toLowerCase();
-      if (myEmail == null) {
-        return LinkResult.fail('لم نتمكن من قراءة إيميلك');
+      final matches = AccountantsService.getAll()
+          .where((a) => a.email?.trim().toLowerCase() == myEmail &&
+              a.status == 'active')
+          .toList();
+      if (matches.length != 1) {
+        return LinkResult.fail(matches.isEmpty
+            ? 'هذا البريد غير مضاف كمحاسب نشط لدى الأساسي. اطلب إضافته أولاً.'
+            : 'يوجد أكثر من سجل نشط لهذا البريد. يجب على الأساسي معالجة التكرار.');
       }
-
-      final mine = all.where((a) => a.email?.toLowerCase() == myEmail).toList();
-      if (mine.isEmpty) {
-        return LinkResult.fail(
-            'إيميلك ($myEmail) غير مضاف كـ محاسب.\n\nاطلب من الأساسي إضافتك:\nالإعدادات ← إدارة المحاسبين ← "+ محاسب جديد"');
+      final myAccountant = matches.single;
+      if (isPrimaryRecovery && !myAccountant.isPrimary) {
+        return LinkResult.fail('هذا البريد ليس بريد المحاسب الأساسي في مساحة البيانات.');
       }
-
-      // التعامل مع التكرار (حسابات بنفس الإيميل): نختار الأحدث ونحذف الباقي
-      Accountant myAcc;
-      if (mine.length > 1) {
-        mine.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-        myAcc = mine.first;
-        for (int i = 1; i < mine.length; i++) {
-          await AccountantsService.removeAccountant(mine[i].id, force: true);
-        }
-        debugPrint('🗑️ Removed ${mine.length - 1} duplicate accountants');
-      } else {
-        myAcc = mine.first;
+      if (!isPrimaryRecovery && myAccountant.isPrimary) {
+        return LinkResult.fail('لا يمكن ربط بريد الأساسي كأنه محاسب ثانوي.');
       }
 
       final myDeviceId = await DeviceService.getDeviceId();
-
-      if (myAcc.deviceId != null &&
-          myAcc.deviceId!.isNotEmpty &&
-          myAcc.deviceId != myDeviceId) {
+      if (!isPrimaryRecovery &&
+          myAccountant.deviceId != null &&
+          myAccountant.deviceId!.isNotEmpty &&
+          myAccountant.deviceId != myDeviceId) {
         return LinkResult.fail(
-            'حسابك مرتبط بجهاز آخر بالفعل.\n\nتواصل مع الأساسي لإلغاء ربط الجهاز القديم أولاً.');
+          'هذا المحاسب مرتبط بجهاز آخر. يجب على الأساسي إلغاء اعتماد الجهاز القديم أولاً.',
+        );
       }
 
-      // تحديث deviceId للمحاسب (سيتم قبوله بفضل isLinking في updateAccountant)
-      await AccountantsService.updateAccountant(
-          id: myAcc.id, deviceId: myDeviceId);
+      final update = await AccountantsService.updateAccountant(
+        id: myAccountant.id,
+        deviceId: myDeviceId,
+      );
+      if (update['success'] != true) {
+        return LinkResult.fail(update['message'] as String? ?? 'تعذر اعتماد الجهاز.');
+      }
 
-      final primaryDeviceId = data['primary_device_id'] as String?;
-      if (primaryDeviceId != null && primaryDeviceId.isNotEmpty) {
-        await DeviceService.setPrimaryDeviceId(primaryDeviceId);
+      await DeviceService.setWorkspaceId(workspaceId);
+      await DeviceService.setPrimaryEmail(cleanPrimaryEmail);
+      if (isPrimaryRecovery) {
+        // نقل اعتماد الأساسي إلى الهاتف الجديد بعد نجاح التحقق، مع بقاء workspace_id ثابتاً.
+        await DeviceService.setPrimaryDeviceId(myDeviceId);
+        await GDriveService.setLinkedFileId(null);
+        await GDriveService.setPrimarySyncFileId(fileId);
       } else {
-        final primary = all.where((a) => a.isPrimary).toList();
-        if (primary.isNotEmpty && primary.first.deviceId != null) {
-          await DeviceService.setPrimaryDeviceId(primary.first.deviceId!);
-        }
+        await DeviceService.setPrimaryDeviceId(oldPrimaryDeviceId);
+        await GDriveService.setLinkedFileId(fileId);
       }
 
+      await CryptoService.setMasterPasswordWithSalt(
+        password.trim(),
+        parsed.saltBase64,
+      );
       await DeviceService.setDeviceStatus(DeviceService.statusAuthorized);
-      await AccountantService.setAccountantName(myAcc.name);
-      
-      // استيراد الإعدادات المباشرة
+      await AccountantService.setAccountantName(myAccountant.name);
       await _importSharedSettings(data);
       await _importCodeSettings(data);
 
-      // حفظ معرف الملف المشترك (للمزامنات القادمة)
-      await GDriveService.setLinkedFileId(fileId);
-
-      // نحافظ على ملفات المزامنة القديمة؛ قد تحتوي بيانات لم تُدمج بعد.
-      // بعد الربط، يستخدم الجهاز الثانوي معرّف الملف المشترك المحفوظ حصراً.
-      
-      // 🆕 دمج البيانات مباشرة (لضمان وصول العملاء دون الحاجة لتنزيل مرة أخرى)
-      debugPrint('🔄 [Link] Merging data directly...');
+      // لا يتم دمج أو رفع البيانات إلا بعد اعتماد هوية المحاسب والجهاز والملف.
       await SyncService.mergeDataDirectly(data);
-
-      return LinkResult.ok(myAcc.name, myAcc.code);
+      return LinkResult.ok(myAccountant.name, myAccountant.code);
     } catch (e) {
       debugPrint('❌ completeLink error: $e');
-      return LinkResult.fail('خطأ غير متوقع: $e');
+      return LinkResult.fail('خطأ أثناء إكمال التوثيق: $e');
     }
   }
 

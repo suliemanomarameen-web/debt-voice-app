@@ -33,17 +33,18 @@ class LinkCodeService {
       );
     }
 
-    final primaryId = await DeviceService.getPrimaryDeviceId();
-    if (primaryId == null || primaryId.isEmpty) {
+    final workspaceId = await DeviceService.getWorkspaceId() ??
+        await DeviceService.getPrimaryDeviceId();
+    if (workspaceId == null || workspaceId.isEmpty) {
       throw Exception(
-        'لم يتم تعيين هذا الجهاز كأساسي بعد.\n'
-        'عيّن نفسك كمحاسب أساسي أولاً.',
+        'لم يتم إنشاء مساحة بيانات لهذا الحساب بعد.\n'
+        'أكمل إعداد المحاسب الأساسي أولاً.',
       );
     }
 
-    final primaryShort = primaryId.length >= 8
-        ? primaryId.substring(0, 8)
-        : primaryId;
+    final primaryShort = workspaceId.length >= 8
+        ? workspaceId.substring(0, 8)
+        : workspaceId;
 
     // إزالة padding من base64 لتقصير الرمز
     final saltClean = saltB64.replaceAll('=', '');
@@ -104,15 +105,21 @@ class LinkCodeService {
   }
 
   /// تحقق من أن رمز الربط ينتمي لملف الأساسي
+  static bool matchesWorkspaceId(
+    ParsedLinkCode code,
+    String? workspaceId,
+  ) {
+    if (workspaceId == null || workspaceId.isEmpty) return false;
+    final expected = workspaceId.length >= 8
+        ? workspaceId.substring(0, 8)
+        : workspaceId;
+    return code.primaryShort == expected;
+  }
+
+  /// للتوافق مع الملفات القديمة التي ربطت الرمز بمعرّف الجهاز الأساسي.
   static bool matchesPrimaryDevice(
     ParsedLinkCode code,
     String? primaryDeviceId,
-  ) {
-    if (primaryDeviceId == null || primaryDeviceId.isEmpty) return false;
-    final expected =
-        primaryDeviceId.length >= 8
-            ? primaryDeviceId.substring(0, 8)
-            : primaryDeviceId;
-    return code.primaryShort == expected;
-  }
+  ) =>
+      matchesWorkspaceId(code, primaryDeviceId);
 }

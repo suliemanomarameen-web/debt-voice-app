@@ -733,11 +733,8 @@ class GDriveService {
       return ownId;
     }
 
-    final sharedId = await findSharedSyncFileId();
-    if (sharedId != null && sharedId.isNotEmpty) {
-      debugPrint('🔗 [GDrive] Active shared sync file: $sharedId');
-      return sharedId;
-    }
+    // لا نستخدم ملفاً مشتركاً عشوائياً؛ الثانوي لا يعمل إلا على الملف
+    // الذي تم التحقق منه وحفظ معرّفه أثناء الربط.
     return null;
   }
 
@@ -761,17 +758,13 @@ class GDriveService {
     try {
       if (!await ensureSignedIn()) return false;
 
-      final encryptEnabled = await CryptoService.isEncryptionEnabled();
-
-      String content;
-      if (encryptEnabled) {
-        final encrypted = await CryptoService.encryptData(data);
-        content = '$_encryptedPrefix$encrypted';
-        debugPrint('🔐 Uploading ENCRYPTED sync file');
-      } else {
-        content = jsonEncode(data);
-        debugPrint('📄 Uploading PLAIN sync file');
+      if (!await CryptoService.isEncryptionEnabled()) {
+        debugPrint('🚫 [GDrive] Refusing to upload an unencrypted sync file');
+        return false;
       }
+      final encrypted = await CryptoService.encryptData(data);
+      final content = '$_encryptedPrefix$encrypted';
+      debugPrint('🔐 Uploading ENCRYPTED sync file');
 
       final bytes = utf8.encode(content);
 

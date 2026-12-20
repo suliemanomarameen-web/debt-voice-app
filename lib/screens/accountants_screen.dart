@@ -4,6 +4,7 @@ import '../services/accountant_service.dart';
 import '../services/device_service.dart';
 import '../services/gdrive_service.dart';
 import '../services/sync_service.dart';
+import '../services/crypto_service.dart';
 import 'link_to_primary_screen.dart';
 
 class AccountantsScreen extends StatefulWidget {
@@ -210,7 +211,7 @@ class _AccountantsScreenState extends State<AccountantsScreen> {
                     controller: emailCtrl,
                     keyboardType: TextInputType.emailAddress,
                     decoration: const InputDecoration(
-                      labelText: 'الإيميل (اختياري)',
+                      labelText: 'إيميل المحاسب الثانوي *',
                       border: OutlineInputBorder(),
                       prefixIcon: Icon(Icons.email),
                       helperText: 'سيُزامن ويُشارك تلقائياً',
@@ -240,6 +241,16 @@ class _AccountantsScreenState extends State<AccountantsScreen> {
                     : () async {
                         if (nameCtrl.text.trim().isEmpty) {
                           setSt(() => error = 'الاسم مطلوب');
+                          return;
+                        }
+                        final newEmail = emailCtrl.text.trim().toLowerCase();
+                        if (!newEmail.contains('@')) {
+                          setSt(() => error = 'إيميل المحاسب مطلوب وصحيح');
+                          return;
+                        }
+                        if (!await CryptoService.isEncryptionEnabled()) {
+                          setSt(() => error =
+                              'فعّل تشفير المزامنة قبل إضافة محاسب ثانوي');
                           return;
                         }
                         setSt(() {

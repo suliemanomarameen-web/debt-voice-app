@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'handlers/overlay_handler.dart';
 import 'screens/add_account_screen.dart';
+import 'screens/account_setup_screen.dart';
 import 'screens/advanced_settings_screen.dart';
 import 'screens/duplicates_screen.dart';
 import 'screens/lock_screen.dart';
@@ -835,7 +836,9 @@ class _DebtAppState extends State<DebtApp> with WidgetsBindingObserver {
       theme: theme.light,
       darkTheme: theme.dark,
       themeMode: theme.mode,
-      home: LockScreen(child: TabsScreen(key: TabsScreen.globalKey)),
+      home: AccountSetupGate(
+        child: LockScreen(child: TabsScreen(key: TabsScreen.globalKey)),
+      ),
     );
   }
 }

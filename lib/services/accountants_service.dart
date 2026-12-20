@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 import 'device_service.dart';
 import 'accountant_service.dart';
+import 'crypto_service.dart';
 
 class Accountant {
   final String id;
@@ -391,69 +392,17 @@ class AccountantsService {
     }
   }
 
-  /// جلب المحاسب الحالي — مع Self-heal تلقائي للـ deviceId والـ code
+  /// الهوية لا تُستنتج من اسم محلي؛ يجب أن يطابق معرّف الجهاز سجلاً معتمداً.
   static Future<Accountant?> getCurrentAccountant() async {
     final deviceId = await DeviceService.getDeviceId();
-
-    // 1. المحاولة الأساسية: البحث بـ deviceId
-    try {
-      final byDevice = _accountants.firstWhere((a) => a.deviceId == deviceId);
-      // Self-heal للرمز إذا كان فارغاً
-      if (byDevice.code.trim().isEmpty) {
-        final derived = _deriveCodeFromName(byDevice.name);
-        if (derived.isNotEmpty) {
-          final healed = byDevice.copyWith(code: derived);
-          final idx = _accountants.indexWhere((a) => a.id == byDevice.id);
-          if (idx != -1) {
-            _accountants[idx] = healed;
-            await _saveToLocal();
-            debugPrint(
-              '🔧 [Accountants] Self-healed code for "${healed.name}" → ${healed.code}',
-            );
-          }
-          return healed;
-        }
-      }
-      return byDevice;
-    } catch (_) {}
-
-    // 2. محاولة احتياطية: البحث بالاسم
-    try {
-      final name = await AccountantService.getAccountantName();
-      if (name != null && name.isNotEmpty) {
-        final byName = _accountants.firstWhere((a) => a.name == name);
-
-        var healed = byName;
-
-        // Self-heal: deviceId
-        if (healed.deviceId == null || healed.deviceId!.isEmpty) {
-          healed = healed.copyWith(deviceId: deviceId);
-        }
-
-        // Self-heal: code
-        if (healed.code.trim().isEmpty) {
-          final derived = _deriveCodeFromName(healed.name);
-          if (derived.isNotEmpty) healed = healed.copyWith(code: derived);
-        }
-
-        // احفظ إذا تغيّر شيء
-        final idx = _accountants.indexWhere((a) => a.id == healed.id);
-        if (idx != -1 &&
-            (_accountants[idx].deviceId != healed.deviceId ||
-                _accountants[idx].code != healed.code)) {
-          _accountants[idx] = healed;
-          await _saveToLocal();
-          debugPrint(
-            '🔧 [Accountants] Self-healed "${healed.name}" '
-            '(deviceId: ${healed.deviceId?.substring(0, 8)}, code: ${healed.code})',
-          );
-        }
-        return healed;
-      }
-    } catch (_) {}
-
+    for (final accountant in _accountants) {
+      if (accountant.deviceId == deviceId) return accountant;
+    }
     return null;
   }
+
+  static Future<bool> hasActiveSecondaryAccountants() async =>
+      _accountants.any((a) => !a.isPrimary && a.status == 'active');
 
   static Future<bool> hasAnyAccountants() async => _accountants.isNotEmpty;
 
@@ -485,8 +434,32 @@ class AccountantsService {
     bool isPrimary = false,
   }) async {
     try {
-      if (!isPrimary && !await canManageAccountants()) {
-        return {'success': false, 'message': 'ليس لديك صلاحية إضافة محاسبين'};
+      final myDeviceId = await DeviceService.getDeviceId();
+      final primaryDeviceId = await DeviceService.getPrimaryDeviceId();
+      final authorized = await DeviceService.isAuthorized();
+      if (!await CryptoService.isEncryptionEnabled()) {
+        return {'success': false,
+          'message': 'يجب تفعيل تشفير المزامنة قبل إضافة أي محاسب.'};
+      }
+      if (email == null || !email.trim().contains('@')) {
+        return {'success': false, 'message': 'البريد الإلكتروني للمحاسب مطلوب.'};
+      }
+      if (isPrimary) {
+        if (_accountants.any((a) => a.isPrimary && a.status == 'active')) {
+          return {'success': false,
+            'message': 'توجد مساحة بيانات ومحاسب أساسي بالفعل.'};
+        }
+        if (!authorized || primaryDeviceId != myDeviceId ||
+            deviceId != myDeviceId) {
+          return {'success': false,
+            'message': 'لا يمكن تأسيس المحاسب الأساسي قبل اعتماد هذا الجهاز.'};
+        }
+      } else {
+        if (!authorized || !await DeviceService.isPrimaryDevice() ||
+            !await canManageAccountants()) {
+          return {'success': false,
+            'message': 'إضافة المحاسبين متاحة للمحاسب الأساسي المعتمد فقط.'};
+        }
       }
       if (name.trim().isEmpty) {
         return {'success': false, 'message': 'الاسم مطلوب'};
@@ -602,6 +575,7 @@ class AccountantsService {
       final hasOtherChanges = name != null ||
           code != null ||
           email != null ||
+          deviceId != null ||
           permissions != null ||
           status != null;
 

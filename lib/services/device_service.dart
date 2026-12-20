@@ -12,6 +12,8 @@ class DeviceService {
   static const _keyDeviceName = 'device_name';
   static const _keyDeviceStatus = 'device_status'; // pending | authorized | revoked
   static const _keyPrimaryDeviceId = 'primary_device_id';
+  static const _keyWorkspaceId = 'workspace_id';
+  static const _keyPrimaryEmail = 'primary_email';
   static const _keyDeviceAccountantCode = 'device_accountant_code';
 
   static const String statusPending = 'pending';
@@ -64,6 +66,28 @@ class DeviceService {
     await _storage.write(key: _keyPrimaryDeviceId, value: id);
   }
 
+  /// هوية مساحة البيانات ثابتة عند نقل المحاسب الأساسي إلى هاتف جديد.
+  static Future<String?> getWorkspaceId() async =>
+      _storage.read(key: _keyWorkspaceId);
+
+  static Future<void> setWorkspaceId(String id) async {
+    if (id.trim().isEmpty) {
+      await _storage.delete(key: _keyWorkspaceId);
+    } else {
+      await _storage.write(key: _keyWorkspaceId, value: id.trim());
+    }
+  }
+
+  static Future<String?> getPrimaryEmail() async =>
+      _storage.read(key: _keyPrimaryEmail);
+
+  static Future<void> setPrimaryEmail(String email) async {
+    await _storage.write(
+      key: _keyPrimaryEmail,
+      value: email.trim().toLowerCase(),
+    );
+  }
+
   static Future<bool> isPrimaryDevice() async {
     final primaryId = await getPrimaryDeviceId();
     if (primaryId == null) return false;
@@ -90,6 +114,8 @@ class DeviceService {
     await _storage.delete(key: _keyDeviceName);
     await _storage.delete(key: _keyDeviceStatus);
     await _storage.delete(key: _keyPrimaryDeviceId);
+    await _storage.delete(key: _keyWorkspaceId);
+    await _storage.delete(key: _keyPrimaryEmail);
     await _storage.delete(key: _keyDeviceAccountantCode);
   }
 }

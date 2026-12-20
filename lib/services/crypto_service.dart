@@ -68,8 +68,12 @@ class CryptoService {
   }
 
   static Future<bool> isEncryptionEnabled() async {
-    final v = await _storage.read(key: _keyEnabled);
-    return v == 'true';
+    final enabled = await _storage.read(key: _keyEnabled) == 'true';
+    final password = await _storage.read(key: _keyPassword);
+    final salt = await _storage.read(key: _keySalt);
+    return enabled &&
+        password != null && password.isNotEmpty &&
+        salt != null && salt.isNotEmpty;
   }
 
   // ========== التشفير وفك التشفير (باستخدام salt المحفوظ) ==========
