@@ -426,16 +426,6 @@ class SyncService {
         );
       }
 
-      if (!await AccountantsService.hasAnyAccountants()) {
-        final deviceId = await DeviceService.getDeviceId();
-        final primaryId = await DeviceService.getPrimaryDeviceId();
-        if (primaryId == null || primaryId.isEmpty) {
-          await DeviceService.setPrimaryDeviceId(deviceId);
-          await DeviceService.setDeviceStatus(DeviceService.statusAuthorized);
-          debugPrint('👑 [Sync] This device became primary automatically');
-        }
-      }
-
       final prefs = await SharedPreferences.getInstance();
       final lastSyncStr = prefs.getString(_keyLastSyncTime);
       final lastLocalStr = prefs.getString(_keyLastLocalChange);
@@ -466,6 +456,31 @@ class SyncService {
               GDriveService.downloadSyncFile,
             )
           : null;
+
+      // هوية الجهاز الأساسي في الملف السحابي هي المرجع عند وجود ملف سابق.
+      // لا نسمح لجهاز جديد بتعيين نفسه أساسياً قبل قراءة هذه الهوية.
+      final cloudPrimaryId = cloudData?['primary_device_id'] as String?;
+      if (cloudPrimaryId != null && cloudPrimaryId.isNotEmpty) {
+        final localPrimaryId = await DeviceService.getPrimaryDeviceId();
+        if (localPrimaryId != cloudPrimaryId) {
+          await DeviceService.setPrimaryDeviceId(cloudPrimaryId);
+          debugPrint(
+            '🔒 [Sync] Primary device restored from cloud; local device cannot claim primary',
+          );
+        }
+      } else if (cloudModified == null &&
+          cloudData == null &&
+          !await AccountantsService.hasAnyAccountants()) {
+        // أول تشغيل فقط: لا يوجد ملف سحابي سابق ولا سجل محاسبين.
+        // عندها فقط يصبح هذا الجهاز أساسياً.
+        final deviceId = await DeviceService.getDeviceId();
+        final primaryId = await DeviceService.getPrimaryDeviceId();
+        if (primaryId == null || primaryId.isEmpty) {
+          await DeviceService.setPrimaryDeviceId(deviceId);
+          await DeviceService.setDeviceStatus(DeviceService.statusAuthorized);
+          debugPrint('👑 [Sync] First device became primary (no cloud file)');
+        }
+      }
 
       final hasLocalChanges = forceUpload ||
           (lastLocal != null &&
