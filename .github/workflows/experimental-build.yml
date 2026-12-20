@@ -3,8 +3,6 @@ name: Build Experimental APK
 on:
   push:
     branches: [ experimental-1 ]
-    paths-ignore:
-      - '.github/workflows/experimental-build.yml'
   workflow_dispatch:
 
 permissions:
