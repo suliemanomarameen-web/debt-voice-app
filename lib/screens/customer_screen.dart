@@ -599,6 +599,12 @@ class _CustomerScreenState extends State<CustomerScreen> {
     final itemsCtrl = TextEditingController();
     String? returnDirection;
     bool isSaving = false;
+    final cashboxesEnabled = await CashboxService.isEnabled();
+    final cashboxes = cashboxesEnabled
+        ? await CashboxService.getCashboxes(enabledOnly: true)
+        : <Map<String, dynamic>>[];
+    String? manualCashboxId;
+    String? detectedCashboxId;
 
     if (!mounted) return;
 
@@ -657,6 +663,11 @@ class _CustomerScreenState extends State<CustomerScreen> {
                 TextField(
                   controller: itemsCtrl,
                   enabled: !isSaving,
+                  onChanged: (value) async {
+                    detectedCashboxId =
+                        await CashboxService.detectCashbox(value, type);
+                    setStateDialog(() {});
+                  },
                   decoration: InputDecoration(
                     labelText: type == 'payment'
                         ? 'البيان / ملاحظة'
@@ -666,6 +677,33 @@ class _CustomerScreenState extends State<CustomerScreen> {
                         : Icons.inventory_2_outlined),
                   ),
                 ),
+                if (cashboxesEnabled && cashboxes.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  const Align(
+                    alignment: Alignment.centerRight,
+                    child: Text('الصندوق'),
+                  ),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: cashboxes.map((box) {
+                      final id = box['cashbox_id'] as String;
+                      final selected =
+                          (manualCashboxId ?? detectedCashboxId) == id;
+                      return ChoiceChip(
+                        label: Text(box['name'] as String),
+                        selected: selected,
+                        onSelected: isSaving
+                            ? null
+                            : (_) => setStateDialog(() {
+                                  manualCashboxId = id;
+                                }),
+                        selectedColor:
+                            Color(box['color'] as int).withOpacity(0.25),
+                      );
+                    }).toList(),
+                  ),
+                ],
                 if (type == 'return') ...[
                   const SizedBox(height: 8),
                   Row(
@@ -786,7 +824,8 @@ class _CustomerScreenState extends State<CustomerScreen> {
                           }
 
                           final createdAt = DateTime.now().toIso8601String();
-                          final cashboxId =
+                          final cashboxId = manualCashboxId ??
+                              detectedCashboxId ??
                               await CashboxService.detectCashbox(extraText, type);
                           final transactionId =
                               await db.insertTransaction(Transaction(
