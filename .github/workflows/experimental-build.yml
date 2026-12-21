@@ -1,8 +1,6 @@
 name: Build Experimental APK
 
 on:
-  push:
-    branches: [ experimental-1 ]
   workflow_dispatch:
 
 permissions:
@@ -10,7 +8,6 @@ permissions:
 
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, 'ONE_TIME_EXPERIMENTAL_APK_ARTIFACT')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -406,5 +403,3 @@ jobs:
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 7
-
-# One-time artifact delivery trigger.
