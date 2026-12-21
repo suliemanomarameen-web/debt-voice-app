@@ -6,6 +6,7 @@ class Transaction {
   final String? code;
   final String? accountant;
   final String? source;
+  final String? cashboxId;
   final double amount;
   final String currency;
   final String type;
@@ -32,6 +33,7 @@ class Transaction {
     this.code,
     this.accountant,
     this.source,
+    this.cashboxId,
     required this.amount,
     this.currency = 'YER',
     required this.type,
@@ -54,6 +56,7 @@ class Transaction {
         'code': code,
         'accountant': accountant,
         'source': source,
+        'cashbox_id': cashboxId,
         'amount': amount,
         'currency': currency,
         'type': type,
@@ -76,6 +79,7 @@ class Transaction {
         code: m['code'],
         accountant: m['accountant'],
         source: m['source'],
+        cashboxId: m['cashbox_id'] as String?,
         amount: (m['amount'] as num).toDouble(),
         currency: m['currency'] ?? 'YER',
         type: m['type'],
@@ -98,6 +102,7 @@ class Transaction {
     String? code,
     String? accountant,
     String? source,
+    String? cashboxId,
     double? amount,
     String? currency,
     String? type,
@@ -119,6 +124,7 @@ class Transaction {
       code: code ?? this.code,
       accountant: accountant ?? this.accountant,
       source: source ?? this.source,
+      cashboxId: cashboxId ?? this.cashboxId,
       amount: amount ?? this.amount,
       currency: currency ?? this.currency,
       type: type ?? this.type,
