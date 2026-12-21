@@ -304,6 +304,20 @@ class BackupService {
         if (id == null || id.isEmpty) continue;
         row.remove('id');
 
+        // لا نستعيد توزيعاً إذا كانت عملية السداد الأصلية غير موجودة
+        // محلياً؛ فهذا يمنع النسخة الاحتياطية القديمة من إعادة توزيع يتيم
+        // بعد حذف عملية السداد نهائياً.
+        final paymentCloudId = row['payment_cloud_id'] as String?;
+        if (paymentCloudId == null || paymentCloudId.isEmpty) continue;
+        final paymentExists = await dbi.query(
+          'transactions',
+          columns: ['id'],
+          where: 'cloud_id = ?',
+          whereArgs: [paymentCloudId],
+          limit: 1,
+        );
+        if (paymentExists.isEmpty) continue;
+
         final existing = await dbi.query(
           'payment_allocations',
           columns: ['id', 'updated_at'],
