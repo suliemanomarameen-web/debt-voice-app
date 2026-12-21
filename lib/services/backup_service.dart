@@ -56,14 +56,18 @@ class BackupService {
       final customersRaw = await dbi.query('customers');
       final transactionsRaw = await dbi.query('transactions');
       final usedCodesRaw = await dbi.query('used_codes');
+      final cashboxesRaw = await dbi.query('cashboxes');
+      final allocationsRaw = await dbi.query('payment_allocations');
 
       final data = {
         'app': 'debt_voice_app',
-        'version': 2, // 🆕 v2 — يحفظ used_codes
+        'version': 3, // v3 — الصناديق وتوزيعات السداد
         'created_at': DateTime.now().toIso8601String(),
         'customers': customersRaw,
         'transactions': transactionsRaw,
-        'used_codes': usedCodesRaw, // 🆕
+        'used_codes': usedCodesRaw,
+        'cashboxes': cashboxesRaw,
+        'payment_allocations': allocationsRaw,
       };
 
       final jsonStr = jsonEncode(data);
@@ -149,6 +153,10 @@ class BackupService {
       final transactions = (data['transactions'] as List).cast<Map>();
       final usedCodes =
           (data['used_codes'] as List?)?.cast<Map>() ?? <Map>[];
+      final cashboxes =
+          (data['cashboxes'] as List?)?.cast<Map>() ?? <Map>[];
+      final allocations =
+          (data['payment_allocations'] as List?)?.cast<Map>() ?? <Map>[];
 
       final dbi = await DatabaseHelper.instance.database;
 
@@ -156,9 +164,11 @@ class BackupService {
       int addedTransactions = 0;
 
       if (mode == 'replace') {
+        await dbi.delete('payment_allocations');
         await dbi.delete('transactions');
         await dbi.delete('customers');
         await dbi.delete('used_codes');
+        await dbi.delete('cashboxes');
       }
 
       final idMap = <int, int>{};
@@ -246,6 +256,7 @@ class BackupService {
         final newMap = Map<String, dynamic>.from(t);
         newMap.remove('id');
         newMap['customer_id'] = newCustomerId;
+        newMap['cashbox_id'] ??= 'cashbox_1';
 
         if (newMap['cloud_id'] == null ||
             (newMap['cloud_id'] as String?)?.isEmpty == true) {
@@ -254,6 +265,40 @@ class BackupService {
 
         await DatabaseHelper.instance.insertTransactionRaw(newMap);
         addedTransactions++;
+      }
+
+
+      // الصناديق: تُستعاد قبل سجل التوزيع، مع الحفاظ على إعدادات النسخة.
+      for (final raw in cashboxes) {
+        final row = Map<String, dynamic>.from(raw);
+        row.remove('id');
+        final id = row['cashbox_id'] as String?;
+        if (id == null || id.isEmpty) continue;
+        await dbi.insert('cashboxes', row,
+            conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      if (cashboxes.isEmpty) {
+        await dbi.insert('cashboxes', {
+          'cashbox_id': 'cashbox_1',
+          'name': 'الصندوق 1',
+          'color': 0xFF4CAF50,
+          'sort_order': 0,
+          'is_enabled': 1,
+          'debt_keywords': '[]',
+          'payment_keywords': '[]',
+          'return_keywords': '[]',
+          'updated_at': DateTime.now().toIso8601String(),
+        }, conflictAlgorithm: ConflictAlgorithm.ignore);
+      }
+
+      // التوزيعات مرتبطة بمعرفات العمليات العالمية ولا تُكرر عند الدمج.
+      for (final raw in allocations) {
+        final row = Map<String, dynamic>.from(raw);
+        final id = row['allocation_id'] as String?;
+        if (id == null || id.isEmpty) continue;
+        row.remove('id');
+        await dbi.insert('payment_allocations', row,
+            conflictAlgorithm: ConflictAlgorithm.ignore);
       }
 
       // ═══════════════════════════════════════════════════
