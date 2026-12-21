@@ -134,8 +134,15 @@ class CashboxService {
   /// يطابق بداية البيان فقط، ويعيد الصندوق الافتراضي عند غياب المطابقة.
   static Future<String> detectCashbox(String? text, String transactionType) async {
     if (!await isEnabled()) return defaultCashboxId;
-    final input = _normalize(text ?? '');
+    var input = _normalize(text ?? '');
     if (input.isEmpty) return defaultCashboxId;
+    if (transactionType == 'return') {
+      input = input.replaceFirst(
+        RegExp(r'^مرتجع\\s+(?:له|عليه|على|لها)\\s*:?\\s*'),
+        '',
+      );
+      if (!input.startsWith('مرتجع ')) input = 'مرتجع $input';
+    }
 
     final field = switch (transactionType) {
       'debt' => 'debt_keywords',
