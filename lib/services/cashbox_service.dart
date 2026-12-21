@@ -152,6 +152,55 @@ class CashboxService {
     return matches.first.id;
   }
 
+  /// يسجل مرتجعاً لصالح العميل في صندوقه فقط؛ لا يعاد توزيعه على صناديق أخرى.
+  static Future<void> recordReturnCredit({
+    required int transactionId,
+    required String cashboxId,
+  }) async {
+    if (!await isEnabled()) return;
+    final database = await DatabaseHelper.instance.database;
+    final rows = await database.query(
+      'transactions',
+      where: 'id = ? AND type = ? AND (is_deleted = 0 OR is_deleted IS NULL)',
+      whereArgs: [transactionId, 'payment'],
+      limit: 1,
+    );
+    if (rows.isEmpty) return;
+    final payment = rows.first;
+    final cloudId = payment['cloud_id'] as String?;
+    if (cloudId == null || cloudId.isEmpty) return;
+    final customerRows = await database.query(
+      'customers',
+      columns: ['cloud_id'],
+      where: 'id = ?',
+      whereArgs: [payment['customer_id']],
+      limit: 1,
+    );
+    final customerCloudId = customerRows.isEmpty
+        ? null
+        : customerRows.first['cloud_id'] as String?;
+    final existing = await database.query(
+      'payment_allocations',
+      columns: ['id'],
+      where: 'payment_cloud_id = ?',
+      whereArgs: [cloudId],
+      limit: 1,
+    );
+    if (existing.isNotEmpty) return;
+    final now = DateTime.now().toIso8601String();
+    await database.insert('payment_allocations', {
+      'allocation_id': _uuid.v4(),
+      'payment_cloud_id': cloudId,
+      'customer_cloud_id': customerCloudId,
+      'cashbox_id': cashboxId,
+      'amount': (payment['amount'] as num).toDouble(),
+      'currency': payment['currency'] ?? 'YER',
+      'created_at': now,
+      'updated_at': now,
+      'is_deleted': 0,
+    });
+  }
+
   /// يحفظ توزيع دفعة على مديونية الصناديق. أي فائض يذهب دائماً للصندوق 1.
   static Future<void> allocatePayment({
     required int paymentTransactionId,
