@@ -1052,7 +1052,6 @@ class _CustomerScreenState extends State<CustomerScreen> {
               ],
             ),
           ),
-          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
