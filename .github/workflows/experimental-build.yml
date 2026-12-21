@@ -2,16 +2,12 @@ name: Build Experimental APK
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - experimental-1
 
 permissions:
   contents: write
 
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'TEMPORARY_ONE_TIME_EXPERIMENTAL_APK_ARTIFACT'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -28,7 +24,7 @@ jobs:
 
       - name: Update version in pubspec.yaml
         run: |
-          BUILD_NUMBER="51"
+          BUILD_NUMBER="$GITHUB_RUN_NUMBER"
           VERSION_CODE=$((100000 + BUILD_NUMBER))
           NEW_VERSION="1.0.${BUILD_NUMBER}+${VERSION_CODE}"
           sed -i "s/^version: .*/version: $NEW_VERSION/" pubspec.yaml
@@ -405,7 +401,7 @@ jobs:
       - name: Upload Experimental APK (temporary)
         uses: actions/upload-artifact@v4
         with:
-          name: experimental-apk-v1.0.51
+          name: experimental-apk-v1.0.${{ github.run_number }}
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 1
