@@ -32,7 +32,7 @@ class DatabaseHelper {
     final path = join(await getDatabasesPath(), file);
     return openDatabase(
       path,
-      version: 19,
+      version: 20,
       onCreate: _createDB,
       onUpgrade: _upgrade,
     );
@@ -577,7 +577,9 @@ class DatabaseHelper {
           currency TEXT NOT NULL DEFAULT 'YER',
           created_at TEXT NOT NULL,
           updated_at TEXT NOT NULL,
-          is_deleted INTEGER NOT NULL DEFAULT 0
+          is_deleted INTEGER NOT NULL DEFAULT 0,
+          allocation_group_id TEXT,
+          group_updated_at TEXT
         )
       ''');
       await db.execute("CREATE INDEX IF NOT EXISTS idx_payment_alloc_payment ON payment_allocations(payment_cloud_id)");
@@ -648,7 +650,24 @@ class DatabaseHelper {
       );
       debugPrint('✅ [DB] Upgraded to v19 (original transaction link)');
     }
-
+    if (oldV < 20) {
+      await _addColumnIfMissing(db, 'payment_allocations', 'allocation_group_id', 'TEXT');
+      await _addColumnIfMissing(db, 'payment_allocations', 'group_updated_at', 'TEXT');
+      await db.execute("""
+        UPDATE payment_allocations
+        SET allocation_group_id = 'legacy-group-' || payment_cloud_id
+        WHERE allocation_group_id IS NULL OR allocation_group_id = ''
+      """);
+      await db.execute('''
+        UPDATE payment_allocations
+        SET group_updated_at = COALESCE(
+          (SELECT MAX(a2.updated_at) FROM payment_allocations a2
+           WHERE a2.payment_cloud_id = payment_allocations.payment_cloud_id),
+          updated_at
+        )
+        WHERE group_updated_at IS NULL OR group_updated_at = ''
+      ''');
+    }
   }
 
 
