@@ -580,6 +580,25 @@ class DatabaseHelper {
       }, conflictAlgorithm: ConflictAlgorithm.ignore);
       await db.update('transactions', {'cashbox_id': 'cashbox_1'},
           where: 'cashbox_id IS NULL OR cashbox_id = ?', whereArgs: ['']);
+      await db.execute('''
+        INSERT OR IGNORE INTO payment_allocations(
+          allocation_id, payment_cloud_id, customer_cloud_id, cashbox_id,
+          amount, currency, created_at, updated_at, is_deleted
+        )
+        SELECT
+          'legacy-' || t.id,
+          COALESCE(t.cloud_id, 'legacy-' || t.id),
+          c.cloud_id,
+          'cashbox_1',
+          t.amount,
+          COALESCE(t.currency, 'YER'),
+          COALESCE(t.created_at, CURRENT_TIMESTAMP),
+          COALESCE(t.updated_at, t.created_at, CURRENT_TIMESTAMP),
+          COALESCE(t.is_deleted, 0)
+        FROM transactions t
+        LEFT JOIN customers c ON c.id = t.customer_id
+        WHERE t.type = 'payment'
+      ''');
       debugPrint('✅ [DB] Upgraded to v18 (cashboxes and payment allocations)');
     }
 
