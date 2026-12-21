@@ -7,6 +7,7 @@ import '../services/logger_service.dart';
 import '../services/voice_prompts_service.dart';
 import '../models/log_event.dart';
 import 'logs_screen.dart';
+import 'cashbox_settings_screen.dart';
 import 'voice_prompts_screen.dart';
 import 'whatsapp_templates_screen.dart';
 
@@ -516,6 +517,25 @@ class _AdvancedSettingsScreenState extends State<AdvancedSettingsScreen> {
                         'التحكم الكامل في سلوك التطبيق. الإعدادات تُحفظ فورًا. الإعدادات الخطيرة تحتاج كلمة المرور.',
                         style: TextStyle(fontSize: 12, height: 1.5))),
               ]),
+            ),
+            Card(
+              margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              child: ListTile(
+                leading: const CircleAvatar(
+                  child: Icon(Icons.account_balance_wallet_outlined),
+                ),
+                title: const Text('إدارة الصناديق'),
+                subtitle: const Text(
+                  'إضافة الصناديق وتحديد ألوانها وكلمات تصنيف العمليات',
+                ),
+                trailing: const Icon(Icons.chevron_left),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const CashboxSettingsScreen(),
+                  ),
+                ),
+              ),
             ),
             // ... (جميع الأقسام السابقة كما هي)
             // للاختصار في الرد، أضفت قسم المطور فقط في النهاية
