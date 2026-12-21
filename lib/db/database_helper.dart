@@ -2082,34 +2082,67 @@ class DatabaseHelper {
     final db = await database;
     final now = _now();
 
-    final data = <String, dynamic>{
-      'is_deleted': 0,
-      'deleted_at': null,
-      'deleted_by': null,
-      'updated_at': now,
-      if (by != null && by.isNotEmpty) 'updated_by': by,
-    };
-
-    const fields = ['amount', 'items', 'type', 'currency', 'cashbox_id', 'original_transaction_cloud_id'];
-
-    for (final f in fields) {
-      if (cloudRow.containsKey(f)) {
-        data[f] = cloudRow[f];
-      }
-    }
-
-    final sanitized = await _sanitizeForTable('transactions', data);
-    await db.update('transactions', sanitized,
-        where: 'id = ?', whereArgs: [localId]);
-    final cloudId = cloudRow['cloud_id'] as String?;
-    if (cloudId != null && cloudId.isNotEmpty) {
-      await db.update(
-        'payment_allocations',
-        {'is_deleted': 0, 'updated_at': now},
-        where: 'payment_cloud_id = ?',
-        whereArgs: [cloudId],
+    await db.transaction((txn) async {
+      // Capture the local deletion timestamp before clearing it. Only the
+      // allocations tombstoned by this exact deletion may be reactivated.
+      final localRows = await txn.query(
+        'transactions',
+        columns: ['cloud_id', 'deleted_at'],
+        where: 'id = ?',
+        whereArgs: [localId],
+        limit: 1,
       );
-    }
+      final localDeletedAt = localRows.isEmpty
+          ? null
+          : localRows.first['deleted_at'] as String?;
+      final localCloudId = localRows.isEmpty
+          ? null
+          : localRows.first['cloud_id'] as String?;
+
+      final data = <String, dynamic>{
+        'is_deleted': 0,
+        'deleted_at': null,
+        'deleted_by': null,
+        'updated_at': now,
+        if (by != null && by.isNotEmpty) 'updated_by': by,
+      };
+
+      const fields = [
+        'amount',
+        'items',
+        'type',
+        'currency',
+        'cashbox_id',
+        'original_transaction_cloud_id',
+      ];
+
+      for (final f in fields) {
+        if (cloudRow.containsKey(f)) {
+          data[f] = cloudRow[f];
+        }
+      }
+
+      final sanitized = await _sanitizeForTable('transactions', data);
+      await txn.update(
+        'transactions',
+        sanitized,
+        where: 'id = ?',
+        whereArgs: [localId],
+      );
+
+      final cloudId = cloudRow['cloud_id'] as String? ?? localCloudId;
+      if (cloudId != null &&
+          cloudId.isNotEmpty &&
+          localDeletedAt != null &&
+          localDeletedAt.isNotEmpty) {
+        await txn.update(
+          'payment_allocations',
+          {'is_deleted': 0, 'updated_at': now},
+          where: 'payment_cloud_id = ? AND is_deleted = 1 AND updated_at = ?',
+          whereArgs: [cloudId, localDeletedAt],
+        );
+      }
+    });
 
     _notifyChanged();
   }
