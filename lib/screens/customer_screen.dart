@@ -806,6 +806,12 @@ class _CustomerScreenState extends State<CustomerScreen> {
                               preferredCashboxId: cashboxId,
                             );
                           }
+                          if (type == 'return' && storedType == 'payment') {
+                            await CashboxService.recordReturnCredit(
+                              transactionId: transactionId,
+                              cashboxId: cashboxId,
+                            );
+                          }
 
                           final typeLabel = {
                             'debt': 'دين',
