@@ -168,6 +168,60 @@ class CashboxService {
         .toLowerCase();
   }
 
+  static Future<List<Map<String, dynamic>>> getCustomerBalances(
+    int customerId,
+  ) async {
+    if (!await isEnabled()) return [];
+    final db = await DatabaseHelper.instance.database;
+    final customerRows = await db.query(
+      'customers',
+      columns: ['cloud_id'],
+      where: 'id = ?',
+      whereArgs: [customerId],
+      limit: 1,
+    );
+    final customerCloudId = customerRows.isEmpty
+        ? null
+        : customerRows.first['cloud_id'] as String?;
+
+    final boxes = await getCashboxes(enabledOnly: true);
+    final debts = await db.rawQuery('''
+      SELECT cashbox_id, COALESCE(SUM(amount), 0) AS total
+      FROM transactions
+      WHERE customer_id = ?
+        AND type = 'debt'
+        AND (is_deleted = 0 OR is_deleted IS NULL)
+      GROUP BY cashbox_id
+    ''', [customerId]);
+    final allocations = customerCloudId == null
+        ? <Map<String, Object?>>[]
+        : await db.rawQuery('''
+            SELECT cashbox_id, COALESCE(SUM(amount), 0) AS total
+            FROM payment_allocations
+            WHERE customer_cloud_id = ? AND is_deleted = 0
+            GROUP BY cashbox_id
+          ''', [customerCloudId]);
+
+    final debtByBox = <String, double>{};
+    final paidByBox = <String, double>{};
+    for (final row in debts) {
+      debtByBox[row['cashbox_id'] as String? ?? defaultCashboxId] =
+          (row['total'] as num).toDouble();
+    }
+    for (final row in allocations) {
+      paidByBox[row['cashbox_id'] as String] =
+          (row['total'] as num).toDouble();
+    }
+
+    return boxes.map((box) {
+      final id = box['cashbox_id'] as String;
+      return {
+        ...box,
+        'balance': (debtByBox[id] ?? 0) - (paidByBox[id] ?? 0),
+      };
+    }).toList();
+  }
+
   /// يطابق بداية البيان فقط، ويعيد الصندوق الافتراضي عند غياب المطابقة.
   static Future<String> detectCashbox(String? text, String transactionType) async {
     if (!await isEnabled()) return defaultCashboxId;
