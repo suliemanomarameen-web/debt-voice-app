@@ -728,6 +728,23 @@ class SyncService {
               where: 'cloud_id = ?', whereArgs: [cloudId], limit: 1);
           if (rows.isNotEmpty) {
             final localId = rows.first['id'] as int;
+            final paymentRows = await dbi.query(
+              'transactions',
+              columns: ['cloud_id'],
+              where: 'id = ?',
+              whereArgs: [localId],
+              limit: 1,
+            );
+            final paymentCloudId = paymentRows.isEmpty
+                ? null
+                : paymentRows.first['cloud_id'] as String?;
+            if (paymentCloudId != null) {
+              await dbi.delete(
+                'payment_allocations',
+                where: 'payment_cloud_id = ?',
+                whereArgs: [paymentCloudId],
+              );
+            }
             await dbi.delete('transactions',
                 where: 'id = ?', whereArgs: [localId]);
             deletedLocal++;
