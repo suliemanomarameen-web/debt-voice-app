@@ -418,9 +418,10 @@ class CashboxService {
       final amount = (payment['amount'] as num).toDouble();
       if (amount <= 0) return;
 
+      // الصندوق المعطّل لا يستقبل عمليات جديدة، لكن مديونيته القديمة
+      // تبقى قابلة للسداد ولا يجوز أن تصبح عالقة.
       final boxes = await txn.query(
         'cashboxes',
-        where: 'is_enabled = 1',
         orderBy: 'sort_order ASC, cashbox_id ASC',
       );
       if (boxes.isEmpty) {
