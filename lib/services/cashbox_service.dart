@@ -152,6 +152,55 @@ class CashboxService {
     return matches.first.id;
   }
 
+  static Future<void> reallocatePayment({
+    required int transactionId,
+    required String preferredCashboxId,
+  }) async {
+    final database = await DatabaseHelper.instance.database;
+    final rows = await database.query(
+      'transactions',
+      columns: ['cloud_id'],
+      where: 'id = ?',
+      whereArgs: [transactionId],
+      limit: 1,
+    );
+    if (rows.isEmpty) return;
+    final cloudId = rows.first['cloud_id'] as String?;
+    if (cloudId == null || cloudId.isEmpty) return;
+    await database.delete(
+      'payment_allocations',
+      where: 'payment_cloud_id = ?',
+      whereArgs: [cloudId],
+    );
+    await allocatePayment(
+      paymentTransactionId: transactionId,
+      preferredCashboxId: preferredCashboxId,
+    );
+  }
+
+  static Future<void> reallocateReturnCredit({
+    required int transactionId,
+    required String cashboxId,
+  }) async {
+    final database = await DatabaseHelper.instance.database;
+    final rows = await database.query(
+      'transactions',
+      columns: ['cloud_id'],
+      where: 'id = ?',
+      whereArgs: [transactionId],
+      limit: 1,
+    );
+    if (rows.isEmpty) return;
+    final cloudId = rows.first['cloud_id'] as String?;
+    if (cloudId == null || cloudId.isEmpty) return;
+    await database.delete(
+      'payment_allocations',
+      where: 'payment_cloud_id = ?',
+      whereArgs: [cloudId],
+    );
+    await recordReturnCredit(transactionId: transactionId, cashboxId: cashboxId);
+  }
+
   /// يسجل مرتجعاً لصالح العميل في صندوقه فقط؛ لا يعاد توزيعه على صناديق أخرى.
   static Future<void> recordReturnCredit({
     required int transactionId,
