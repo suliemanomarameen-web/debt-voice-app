@@ -1942,6 +1942,14 @@ class DatabaseHelper {
     try {
       final db = await database;
       final now = _now();
+      final rows = await db.query(
+        'transactions',
+        columns: ['cloud_id'],
+        where: 'id = ?',
+        whereArgs: [id],
+        limit: 1,
+      );
+      final cloudId = rows.isEmpty ? null : rows.first['cloud_id'] as String?;
       final r = await db.update(
         'transactions',
         {
@@ -1954,6 +1962,14 @@ class DatabaseHelper {
         where: 'id = ?',
         whereArgs: [id],
       );
+      if (cloudId != null) {
+        await db.update(
+          'payment_allocations',
+          {'is_deleted': 1, 'updated_at': now},
+          where: 'payment_cloud_id = ?',
+          whereArgs: [cloudId],
+        );
+      }
       _notifyChanged();
       return r;
     } catch (e) {
@@ -1966,6 +1982,14 @@ class DatabaseHelper {
     try {
       final db = await database;
       final now = _now();
+      final rows = await db.query(
+        'transactions',
+        columns: ['cloud_id'],
+        where: 'id = ?',
+        whereArgs: [id],
+        limit: 1,
+      );
+      final cloudId = rows.isEmpty ? null : rows.first['cloud_id'] as String?;
       final r = await db.update(
         'transactions',
         {
@@ -1978,6 +2002,14 @@ class DatabaseHelper {
         where: 'id = ?',
         whereArgs: [id],
       );
+      if (cloudId != null) {
+        await db.update(
+          'payment_allocations',
+          {'is_deleted': 0, 'updated_at': now},
+          where: 'payment_cloud_id = ?',
+          whereArgs: [cloudId],
+        );
+      }
       _notifyChanged();
       return r;
     } catch (e) {
@@ -2002,7 +2034,7 @@ class DatabaseHelper {
       if (by != null && by.isNotEmpty) 'updated_by': by,
     };
 
-    const fields = ['amount', 'items', 'type', 'currency'];
+    const fields = ['amount', 'items', 'type', 'currency', 'cashbox_id'];
 
     for (final f in fields) {
       if (cloudRow.containsKey(f)) {
@@ -2048,6 +2080,13 @@ class DatabaseHelper {
           );
         }
 
+        if (cloudId != null && cloudId.isNotEmpty) {
+          await txn.delete(
+            'payment_allocations',
+            where: 'payment_cloud_id = ?',
+            whereArgs: [cloudId],
+          );
+        }
         return txn.delete(
           'transactions',
           where: 'id = ?',
