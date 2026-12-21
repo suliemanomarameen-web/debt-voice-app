@@ -2068,7 +2068,7 @@ class DatabaseHelper {
       if (by != null && by.isNotEmpty) 'updated_by': by,
     };
 
-    const fields = ['amount', 'items', 'type', 'currency', 'cashbox_id'];
+    const fields = ['amount', 'items', 'type', 'currency', 'cashbox_id', 'original_transaction_cloud_id'];
 
     for (final f in fields) {
       if (cloudRow.containsKey(f)) {
