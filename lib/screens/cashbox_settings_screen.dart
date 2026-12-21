@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 
@@ -49,14 +51,7 @@ class _CashboxSettingsScreenState extends State<CashboxSettingsScreen> {
     List<String> keywords(String key) {
       final raw = box?[key] as String? ?? '[]';
       try {
-        return (raw as String)
-            .replaceAll('[', '')
-            .replaceAll(']', '')
-            .replaceAll('"', '')
-            .split(',')
-            .map((e) => e.trim())
-            .where((e) => e.isNotEmpty)
-            .toList();
+        return (jsonDecode(raw) as List).whereType<String>().toList();
       } catch (_) {
         return [];
       }
@@ -98,7 +93,7 @@ class _CashboxSettingsScreenState extends State<CashboxSettingsScreen> {
                     children: const [
                       0xFF4CAF50, 0xFF2196F3, 0xFFFF9800,
                       0xFF9C27B0, 0xFFF44336, 0xFF607D8B,
-                    ].map((value) => value).map((value) => ChoiceChip(
+                    ].map((value) => ChoiceChip(
                       label: const Text(' '),
                       selected: color == value,
                       onSelected: (_) => setDialogState(() => color = value),
@@ -186,13 +181,8 @@ class _CashboxSettingsScreenState extends State<CashboxSettingsScreen> {
 
   List<String> _readKeywords(dynamic raw) {
     try {
-      return (raw as String)
-          .replaceAll('[', '')
-          .replaceAll(']', '')
-          .replaceAll('"', '')
-          .split(',')
-          .map((e) => e.trim())
-          .where((e) => e.isNotEmpty)
+      return (jsonDecode(raw as String) as List)
+          .whereType<String>()
           .toList();
     } catch (_) {
       return [];
