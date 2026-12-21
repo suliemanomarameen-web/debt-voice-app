@@ -605,7 +605,7 @@ class DatabaseHelper {
           amount, currency, created_at, updated_at, is_deleted
         )
         SELECT
-          'legacy-' || t.id,
+          'legacy-' || COALESCE(t.cloud_id, t.id),
           COALESCE(t.cloud_id, 'legacy-' || t.id),
           c.cloud_id,
           'cashbox_1',
