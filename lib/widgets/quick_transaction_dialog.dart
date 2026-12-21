@@ -41,6 +41,8 @@ class QuickTransactionDialog {
     String type = 'debt';
     String? returnDirection;
     Customer? selectedCustomer;
+    List<Transaction> availableOriginalTransactions = [];
+    Transaction? selectedOriginalTransaction;
     final amountCtrl = TextEditingController();
     final itemsCtrl = TextEditingController();
     final noteCtrl = TextEditingController();
@@ -211,9 +213,21 @@ class QuickTransactionDialog {
                                                 fontSize: 11),
                                           )
                                         : null,
-                                    onTap: () {
+                                    onTap: () async {
+                                      final previous = await db.customerTransactions(c.id!);
+                                      if (!ctx.mounted) return;
                                       setStateDialog(() {
                                         selectedCustomer = c;
+                                        availableOriginalTransactions = previous
+                                            .where((t) =>
+                                                !t.isDeleted &&
+                                                !t.isReturn &&
+                                                (t.type == 'debt' ||
+                                                    t.type == 'payment') &&
+                                                t.cloudId != null &&
+                                                t.cloudId!.isNotEmpty)
+                                            .toList();
+                                        selectedOriginalTransaction = null;
                                       });
                                     },
                                   );
@@ -305,6 +319,37 @@ class QuickTransactionDialog {
                             ),
                           ),
                         ],
+                      ),
+                    ],
+                    if (type == 'return' &&
+                        availableOriginalTransactions.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      DropdownButtonFormField<String>(
+                        value: selectedOriginalTransaction?.cloudId,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'العملية الأصلية (اختياري)',
+                          helperText: 'عند اختيارها يرث المرتجع صندوقها',
+                          border: OutlineInputBorder(),
+                        ),
+                        items: availableOriginalTransactions
+                            .map((t) => DropdownMenuItem<String>(
+                                  value: t.cloudId,
+                                  child: Text(
+                                    '${t.displayLabel} • ${t.amount.toStringAsFixed(0)} ${t.currency}'
+                                    '${t.code == null ? '' : ' • ${t.code}'}',
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ))
+                            .toList(),
+                        onChanged: isSaving
+                            ? null
+                            : (cloudId) => setStateDialog(() {
+                                  selectedOriginalTransaction =
+                                      availableOriginalTransactions.firstWhere(
+                                    (t) => t.cloudId == cloudId,
+                                  );
+                                }),
                       ),
                     ],
 
@@ -497,9 +542,15 @@ class QuickTransactionDialog {
 
                           // ============ حفظ العملية ============
                           final createdAt = DateTime.now().toIso8601String();
-                          final cashboxId = manualCashboxId ??
-                              detectedCashboxId ??
-                              await CashboxService.detectCashbox(extraText, type);
+                          final originalTransaction =
+                              type == 'return' ? selectedOriginalTransaction : null;
+                          final cashboxId = originalTransaction != null
+                              ? (originalTransaction.cashboxId ??
+                                  CashboxService.defaultCashboxId)
+                              : (manualCashboxId ??
+                                  detectedCashboxId ??
+                                  await CashboxService.detectCashbox(
+                                      extraText, type));
                           final transactionId =
                               await db.insertTransaction(Transaction(
                             customerId: selectedCustomer!.id!,
@@ -510,6 +561,8 @@ class QuickTransactionDialog {
                             type: storedType,
                             items: extraText,
                             cashboxId: cashboxId,
+                            originalTransactionCloudId:
+                                originalTransaction?.cloudId,
                             createdAt: createdAt,
                           ));
                           if (type == 'payment') {
