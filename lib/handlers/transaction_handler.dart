@@ -5,6 +5,7 @@ import '../models/transaction.dart';
 import '../services/accountant_service.dart';
 import '../services/code_service.dart';
 import '../services/logger_service.dart';
+import '../services/cashbox_service.dart';
 import '../services/notification_dispatcher.dart';
 import '../services/notification_service.dart';
 import '../services/settings_service.dart';
@@ -165,7 +166,11 @@ class TransactionHandler {
       final transactionItems = normalizedType == 'return'
           ? (returnDetails.isEmpty ? returnPrefix : '$returnPrefix: $returnDetails')
           : parsed.items;
-      await db.insertTransaction(Transaction(
+      final cashboxId = await CashboxService.detectCashbox(
+        transactionItems,
+        normalizedType,
+      );
+      final transactionId = await db.insertTransaction(Transaction(
         customerId: customer.id!,
         code: code,
         accountant: accountant,
@@ -174,8 +179,15 @@ class TransactionHandler {
         currency: parsed.currency,
         type: storedType,
         items: transactionItems,
+        cashboxId: cashboxId,
         createdAt: createdAt,
       ));
+      if (normalizedType == 'payment') {
+        await CashboxService.allocatePayment(
+          paymentTransactionId: transactionId,
+          preferredCashboxId: cashboxId,
+        );
+      }
 
       // 7. حساب الرصيد الجديد
       final newBalance = await db.customerBalance(customer.id!);
