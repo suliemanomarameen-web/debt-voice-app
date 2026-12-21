@@ -477,6 +477,12 @@ class QuickTransactionDialog {
                               preferredCashboxId: cashboxId,
                             );
                           }
+                          if (type == 'return' && storedType == 'payment') {
+                            await CashboxService.recordReturnCredit(
+                              transactionId: transactionId,
+                              cashboxId: cashboxId,
+                            );
+                          }
 
                           // ============ تسجيل الحدث ============
                           final typeLabelForLog = {
