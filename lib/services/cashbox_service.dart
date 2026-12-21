@@ -193,15 +193,18 @@ class CashboxService {
         AND (is_deleted = 0 OR is_deleted IS NULL)
       GROUP BY cashbox_id
     ''', [customerId]);
-    final allocations = <Map<String, dynamic>>[];
-    if (customerCloudId != null) {
-      allocations.addAll(await db.rawQuery('''
-        SELECT cashbox_id, COALESCE(SUM(amount), 0) AS total
-        FROM payment_allocations
-        WHERE customer_cloud_id = ? AND is_deleted = 0
-        GROUP BY cashbox_id
-      ''', [customerCloudId]));
-    }
+    final allocations = await db.rawQuery('''
+      SELECT cashbox_id, COALESCE(SUM(amount), 0) AS total
+      FROM payment_allocations
+      WHERE is_deleted = 0
+        AND (
+          customer_cloud_id = ?
+          OR payment_cloud_id IN (
+            SELECT cloud_id FROM transactions WHERE customer_id = ?
+          )
+        )
+      GROUP BY cashbox_id
+    ''', [customerCloudId, customerId]);
 
     final debtByBox = <String, double>{};
     final paidByBox = <String, double>{};
@@ -458,9 +461,15 @@ class CashboxService {
       final allocatedRows = await txn.rawQuery('''
         SELECT cashbox_id, COALESCE(SUM(amount), 0) AS total
         FROM payment_allocations
-        WHERE customer_cloud_id = ? AND is_deleted = 0
+        WHERE is_deleted = 0
+          AND (
+            customer_cloud_id = ?
+            OR payment_cloud_id IN (
+              SELECT cloud_id FROM transactions WHERE customer_id = ?
+            )
+          )
         GROUP BY cashbox_id
-      ''', [customerCloudId]);
+      ''', [customerCloudId, customerId]);
       final paidByBox = <String, double>{};
       for (final row in allocatedRows) {
         paidByBox[row['cashbox_id'] as String] =
