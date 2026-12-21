@@ -32,7 +32,7 @@ class DatabaseHelper {
     final path = join(await getDatabasesPath(), file);
     return openDatabase(
       path,
-      version: 17,
+      version: 18,
       onCreate: _createDB,
       onUpgrade: _upgrade,
     );
@@ -81,6 +81,7 @@ class DatabaseHelper {
         accountant TEXT,
         created_from_device TEXT,
         source TEXT,
+        cashbox_id TEXT,
         amount REAL NOT NULL,
         currency TEXT DEFAULT 'YER',
         type TEXT NOT NULL,
@@ -96,6 +97,49 @@ class DatabaseHelper {
         FOREIGN KEY(customer_id) REFERENCES customers(id)
       )
     ''');
+
+
+
+    await db.execute('''
+      CREATE TABLE cashboxes(
+        cashbox_id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        color INTEGER NOT NULL DEFAULT 4280391411,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        is_enabled INTEGER NOT NULL DEFAULT 1,
+        debt_keywords TEXT NOT NULL DEFAULT '[]',
+        payment_keywords TEXT NOT NULL DEFAULT '[]',
+        return_keywords TEXT NOT NULL DEFAULT '[]',
+        updated_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE payment_allocations(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        allocation_id TEXT NOT NULL UNIQUE,
+        payment_cloud_id TEXT NOT NULL,
+        customer_cloud_id TEXT,
+        cashbox_id TEXT NOT NULL,
+        amount REAL NOT NULL,
+        currency TEXT NOT NULL DEFAULT 'YER',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        is_deleted INTEGER NOT NULL DEFAULT 0
+      )
+    ''');
+    await db.execute("CREATE INDEX idx_payment_alloc_payment ON payment_allocations(payment_cloud_id)");
+    await db.execute("CREATE INDEX idx_payment_alloc_customer ON payment_allocations(customer_cloud_id)");
+    await db.insert('cashboxes', {
+      'cashbox_id': 'cashbox_1',
+      'name': 'الصندوق 1',
+      'color': 0xFF4CAF50,
+      'sort_order': 0,
+      'is_enabled': 1,
+      'debt_keywords': '[]',
+      'payment_keywords': '[]',
+      'return_keywords': '[]',
+      'updated_at': DateTime.now().toIso8601String(),
+    });
 
     await db.execute('''
       CREATE TABLE used_codes(
@@ -495,6 +539,49 @@ class DatabaseHelper {
       }
     }
   }
+
+
+    if (oldV < 18) {
+      await _addColumnIfMissing(db, 'transactions', 'cashbox_id', 'TEXT');
+      await db.execute('''
+        CREATE TABLE IF NOT EXISTS cashboxes(
+          cashbox_id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          color INTEGER NOT NULL DEFAULT 4280391411,
+          sort_order INTEGER NOT NULL DEFAULT 0,
+          is_enabled INTEGER NOT NULL DEFAULT 1,
+          debt_keywords TEXT NOT NULL DEFAULT '[]',
+          payment_keywords TEXT NOT NULL DEFAULT '[]',
+          return_keywords TEXT NOT NULL DEFAULT '[]',
+          updated_at TEXT NOT NULL
+        )
+      ''');
+      await db.execute('''
+        CREATE TABLE IF NOT EXISTS payment_allocations(
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          allocation_id TEXT NOT NULL UNIQUE,
+          payment_cloud_id TEXT NOT NULL,
+          customer_cloud_id TEXT,
+          cashbox_id TEXT NOT NULL,
+          amount REAL NOT NULL,
+          currency TEXT NOT NULL DEFAULT 'YER',
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          is_deleted INTEGER NOT NULL DEFAULT 0
+        )
+      ''');
+      await db.execute("CREATE INDEX IF NOT EXISTS idx_payment_alloc_payment ON payment_allocations(payment_cloud_id)");
+      await db.execute("CREATE INDEX IF NOT EXISTS idx_payment_alloc_customer ON payment_allocations(customer_cloud_id)");
+      await db.insert('cashboxes', {
+        'cashbox_id': 'cashbox_1', 'name': 'الصندوق 1',
+        'color': 0xFF4CAF50, 'sort_order': 0, 'is_enabled': 1,
+        'debt_keywords': '[]', 'payment_keywords': '[]',
+        'return_keywords': '[]', 'updated_at': DateTime.now().toIso8601String(),
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
+      await db.update('transactions', {'cashbox_id': 'cashbox_1'},
+          where: 'cashbox_id IS NULL OR cashbox_id = ?', whereArgs: ['']);
+      debugPrint('✅ [DB] Upgraded to v18 (cashboxes and payment allocations)');
+    }
 
   // ═══════════════════════════════════════════════════════════
   // 🆕 تطبيع الاسم العربي — للبحث الذكي
