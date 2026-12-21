@@ -2,16 +2,12 @@ name: Build Experimental APK
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - experimental-1
 
 permissions:
   contents: write
 
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'TEMPORARY_ONE_TIME_EXPERIMENTAL_APK_RELEASE_API'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -28,7 +24,7 @@ jobs:
 
       - name: Update version in pubspec.yaml
         run: |
-          BUILD_NUMBER="51"
+          BUILD_NUMBER="$GITHUB_RUN_NUMBER"
           VERSION_CODE=$((100000 + BUILD_NUMBER))
           NEW_VERSION="1.0.${BUILD_NUMBER}+${VERSION_CODE}"
           sed -i "s/^version: .*/version: $NEW_VERSION/" pubspec.yaml
@@ -406,12 +402,12 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: build/app/outputs/flutter-apk/app-release.apk
-          tag_name: experimental-v1.0.51
-          name: Experimental v1.0.51
+          tag_name: experimental-v1.0.${{ github.run_number }}
+          name: Experimental v1.0.${{ github.run_number }}
           prerelease: true
           make_latest: false
           generate_release_notes: false
-          target_commitish: b18e009daf7f3ae71c7527c2006082bd57fe93be
+          target_commitish: experimental-1
           token: ${{ secrets.GITHUB_TOKEN }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
