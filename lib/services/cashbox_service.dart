@@ -30,8 +30,22 @@ class CashboxService {
   /// حتى لا تُفقد من دفتر الصناديق عند إعادة التفعيل.
   static Future<void> _backfillPaymentsWithoutAllocations() async {
     final db = await DatabaseHelper.instance.database;
+    final transactionColumnInfo =
+        await db.rawQuery('PRAGMA table_info(transactions)');
+    final transactionColumnNames = transactionColumnInfo
+        .map((column) => column['name'] as String)
+        .toSet();
+    final currencyExpression = transactionColumnNames.contains('currency')
+        ? "COALESCE(t.currency, 'YER')"
+        : "'YER'";
+    final updatedAtExpression = transactionColumnNames.contains('updated_at')
+        ? 'COALESCE(t.updated_at, t.created_at, CURRENT_TIMESTAMP)'
+        : 'COALESCE(t.created_at, CURRENT_TIMESTAMP)';
+
     final rows = await db.rawQuery('''
       SELECT t.cloud_id, t.amount, t.created_at,
+             $currencyExpression AS currency,
+             $updatedAtExpression AS allocation_updated_at,
              c.cloud_id AS customer_cloud_id
       FROM transactions t
       LEFT JOIN customers c ON c.id = t.customer_id
@@ -53,9 +67,11 @@ class CashboxService {
           'customer_cloud_id': row['customer_cloud_id'],
           'cashbox_id': defaultCashboxId,
           'amount': (row['amount'] as num).toDouble(),
-          'currency': 'YER',
+          'currency': row['currency'] ?? 'YER',
           'created_at': row['created_at'] ?? DateTime.now().toIso8601String(),
-          'updated_at': row['created_at'] ?? DateTime.now().toIso8601String(),
+          'updated_at': row['allocation_updated_at'] ??
+              row['created_at'] ??
+              DateTime.now().toIso8601String(),
           'is_deleted': 0,
         });
       }
