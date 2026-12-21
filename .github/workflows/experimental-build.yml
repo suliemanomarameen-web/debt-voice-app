@@ -2,12 +2,16 @@ name: Build Experimental APK
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - experimental-1
 
 permissions:
   contents: write
 
 jobs:
   build:
+    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'TEMPORARY_RESTORE_BUILD4_RELEASE_FLOW'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -394,14 +398,27 @@ jobs:
             echo "❌ APK not found at $APK_PATH"
           fi
 
-      # ═══════════════════════════════════════════════════════════
-      # 🆕 تم حذف خطوة Upload Artifact لأنها تسبب خطأ المساحة
-      # سنستخدم Create Release فقط (لا يُحسب ضد مساحة 500 MB)
-      # ═══════════════════════════════════════════════════════════
-      - name: Upload Experimental APK (temporary)
-        uses: actions/upload-artifact@v4
+      - name: Create immutable experimental tag
+        env:
+          TAG_NAME: experimental-v1.0.${{ github.run_number }}
+          BUILD_SOURCE_SHA: b18e009daf7f3ae71c7527c2006082bd57fe93be
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag "$TAG_NAME" "$BUILD_SOURCE_SHA"
+          git push origin "refs/tags/$TAG_NAME"
+
+      - name: Publish Experimental Pre-release
+        uses: softprops/action-gh-release@v2
         with:
-          name: experimental-apk-v1.0.${{ github.run_number }}
-          path: build/app/outputs/flutter-apk/app-release.apk
-          if-no-files-found: error
-          retention-days: 7
+          files: build/app/outputs/flutter-apk/app-release.apk
+          tag_name: experimental-v1.0.${{ github.run_number }}
+          name: Experimental v1.0.${{ github.run_number }}
+          prerelease: true
+          make_latest: false
+          generate_release_notes: false
+          target_commitish: b18e009daf7f3ae71c7527c2006082bd57fe93be
+          token: ${{ secrets.GITHUB_TOKEN }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
