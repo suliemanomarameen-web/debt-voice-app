@@ -801,6 +801,12 @@ class SyncService {
       // فيُدمج على كل الأجهزة باستخدام allocation_id لمنع التكرار.
       if (!isPrimary) {
         final database = await db.database;
+        if (cloudData['cashboxes_enabled'] is bool) {
+          await db.setSetting(
+            'cashboxes_enabled',
+            cloudData['cashboxes_enabled'] == true ? '1' : '0',
+          );
+        }
         for (final raw in cloudCashboxes) {
           if (raw is! Map) continue;
           final row = Map<String, dynamic>.from(raw);
@@ -1848,6 +1854,7 @@ class SyncService {
       final database = await db.database;
       final cashboxes = await database.query('cashboxes');
       final paymentAllocations = await database.query('payment_allocations');
+      final cashboxesEnabled = (await db.getSetting('cashboxes_enabled')) == '1';
       final logEvents = (await db.allLogEventsRaw())
           .where((event) => !_isSyncDiagnosticLog(event))
           .toList();
@@ -1909,6 +1916,7 @@ class SyncService {
         'customers': customers,
         'transactions': transactions,
         'cashboxes': cashboxes,
+        'cashboxes_enabled': cashboxesEnabled,
         'payment_allocations': paymentAllocations,
         'used_codes': usedCodes,
         'log_events': logEvents,
