@@ -5,6 +5,7 @@ import '../models/transaction.dart';
 import '../services/accountant_service.dart';
 import '../services/code_service.dart';
 import '../services/logger_service.dart';
+import '../services/cashbox_service.dart';
 import '../services/notification_dispatcher.dart';
 
 /// نافذة "عملية جديدة" — مشتركة بين customers_tab و debts_tab
@@ -456,7 +457,10 @@ class QuickTransactionDialog {
 
                           // ============ حفظ العملية ============
                           final createdAt = DateTime.now().toIso8601String();
-                          await db.insertTransaction(Transaction(
+                          final cashboxId =
+                              await CashboxService.detectCashbox(extraText, type);
+                          final transactionId =
+                              await db.insertTransaction(Transaction(
                             customerId: selectedCustomer!.id!,
                             code: code,
                             accountant: accountant,
@@ -464,8 +468,15 @@ class QuickTransactionDialog {
                             amount: amt,
                             type: storedType,
                             items: extraText,
+                            cashboxId: cashboxId,
                             createdAt: createdAt,
                           ));
+                          if (type == 'payment') {
+                            await CashboxService.allocatePayment(
+                              paymentTransactionId: transactionId,
+                              preferredCashboxId: cashboxId,
+                            );
+                          }
 
                           // ============ تسجيل الحدث ============
                           final typeLabelForLog = {
