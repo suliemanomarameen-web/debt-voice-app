@@ -793,6 +793,27 @@ class SyncService {
       final cloudTransactions = (cloudData['transactions'] as List?) ?? [];
       final cloudUsedCodes = (cloudData['used_codes'] as List?) ?? [];
       final cloudLogs = (cloudData['log_events'] as List?) ?? [];
+      final cloudCashboxes = (cloudData['cashboxes'] as List?) ?? [];
+      final cloudAllocations = (cloudData['payment_allocations'] as List?) ?? [];
+
+      // إعدادات الصناديق تأتي من الجهاز الأساسي فقط، أما سجل التوزيع
+      // فيُدمج على كل الأجهزة باستخدام allocation_id لمنع التكرار.
+      if (!isPrimary) {
+        final database = await db.database;
+        for (final raw in cloudCashboxes) {
+          if (raw is! Map) continue;
+          final row = Map<String, dynamic>.from(raw);
+          final id = row['cashbox_id'] as String?;
+          if (id == null || id.isEmpty) continue;
+          row.remove('id');
+          await database.insert(
+            'cashboxes',
+            row,
+            conflictAlgorithm: ConflictAlgorithm.replace,
+          );
+        }
+      }
+
 
       debugPrint(
           '📊 [Sync] Cloud data: ${cloudCustomers.length} customers, ${cloudTransactions.length} transactions');
@@ -984,6 +1005,34 @@ class SyncService {
         'نجاح',
         'عدد العمليات السحابية التي تمت مراجعتها: ${cloudTransactions.length}',
       );
+
+
+      // استيراد توزيعات السداد بعد العملاء والعمليات حتى تتوفر مراجعها.
+      final allocationsDb = await db.database;
+      for (final raw in cloudAllocations) {
+        if (raw is! Map) continue;
+        final row = Map<String, dynamic>.from(raw);
+        final allocationId = row['allocation_id'] as String?;
+        if (allocationId == null || allocationId.isEmpty) continue;
+        row.remove('id');
+        final existing = await allocationsDb.query(
+          'payment_allocations',
+          columns: ['id'],
+          where: 'allocation_id = ?',
+          whereArgs: [allocationId],
+          limit: 1,
+        );
+        if (existing.isEmpty) {
+          await allocationsDb.insert('payment_allocations', row);
+        } else {
+          await allocationsDb.update(
+            'payment_allocations',
+            row,
+            where: 'allocation_id = ?',
+            whereArgs: [allocationId],
+          );
+        }
+      }
 
       final logsWatch = Stopwatch()..start();
       if (SettingsService.getBool(AppSettings.syncLogs)) {
@@ -1795,6 +1844,9 @@ class SyncService {
       final customers = await db.allCustomersRaw();
       final transactions = await db.allTransactionsRaw();
       final usedCodes = await db.allUsedCodesRaw();
+      final database = await db.database;
+      final cashboxes = await database.query('cashboxes');
+      final paymentAllocations = await database.query('payment_allocations');
       final logEvents = (await db.allLogEventsRaw())
           .where((event) => !_isSyncDiagnosticLog(event))
           .toList();
@@ -1855,6 +1907,8 @@ class SyncService {
         'primary_device_id': primaryDeviceId,
         'customers': customers,
         'transactions': transactions,
+        'cashboxes': cashboxes,
+        'payment_allocations': paymentAllocations,
         'used_codes': usedCodes,
         'log_events': logEvents,
         'tombstones': tombstones,
