@@ -295,67 +295,49 @@ class BackupService {
         }, conflictAlgorithm: ConflictAlgorithm.ignore);
       }
 
-      // التوزيعات مرتبطة بمعرفات العمليات العالمية.
-      // في وضع الدمج لا نسمح لنسخة احتياطية أقدم بإرجاع توزيع سابق
-      // فوق توزيع أحدث أو فوق علامة حذف (is_deleted).
+      // استعادة مجموعات التوزيع كوحدة واحدة، مع حماية التوزيع الأحدث.
+      final backupGroups = <String, List<Map<String, dynamic>>>{};
       for (final raw in allocations) {
         final row = Map<String, dynamic>.from(raw);
-        final id = row['allocation_id'] as String?;
-        if (id == null || id.isEmpty) continue;
-        row.remove('id');
-
-        // لا نستعيد توزيعاً إذا كانت عملية السداد الأصلية غير موجودة
-        // محلياً؛ فهذا يمنع النسخة الاحتياطية القديمة من إعادة توزيع يتيم
-        // بعد حذف عملية السداد نهائياً.
-        final paymentCloudId = row['payment_cloud_id'] as String?;
-        if (paymentCloudId == null || paymentCloudId.isEmpty) continue;
-        final paymentExists = await dbi.query(
-          'transactions',
-          columns: ['id'],
-          where: 'cloud_id = ?',
-          whereArgs: [paymentCloudId],
-          limit: 1,
-        );
-        if (paymentExists.isEmpty) continue;
-
-        final existing = await dbi.query(
-          'payment_allocations',
-          columns: ['id', 'updated_at'],
-          where: 'allocation_id = ?',
-          whereArgs: [id],
-          limit: 1,
-        );
-
-        if (existing.isEmpty) {
-          await dbi.insert('payment_allocations', row);
-          continue;
+        final paymentId = row['payment_cloud_id'] as String?;
+        if (paymentId == null || paymentId.isEmpty) continue;
+        row['allocation_group_id'] ??= 'legacy-group-$paymentId';
+        row['group_updated_at'] ??= row['updated_at'];
+        backupGroups.putIfAbsent(paymentId, () => []).add(row);
+      }
+      for (final entry in backupGroups.entries) {
+        final paymentId = entry.key;
+        final existsPayment = await dbi.query('transactions', columns: ['id'],
+          where: 'cloud_id=?', whereArgs: [paymentId], limit: 1);
+        if (existsPayment.isEmpty) continue;
+        final rows = entry.value;
+        rows.sort((a,b) {
+          final at = DateTime.tryParse(a['group_updated_at']?.toString() ?? '') ?? DateTime(2000);
+          final bt = DateTime.tryParse(b['group_updated_at']?.toString() ?? '') ?? DateTime(2000);
+          final c = at.compareTo(bt);
+          return c != 0 ? c : (a['allocation_group_id']?.toString() ?? '').compareTo(b['allocation_group_id']?.toString() ?? '');
+        });
+        final winner = rows.last;
+        final groupId = winner['allocation_group_id']?.toString() ?? '';
+        final backupTime = DateTime.tryParse(winner['group_updated_at']?.toString() ?? '') ?? DateTime(2000);
+        final localRows = await dbi.query('payment_allocations',
+          where: 'payment_cloud_id=?', whereArgs: [paymentId]);
+        if (mode == 'merge' && localRows.isNotEmpty) {
+          DateTime localTime = DateTime(2000); String localGroup = '';
+          for (final row in localRows) {
+            final t = DateTime.tryParse(row['group_updated_at']?.toString() ?? row['updated_at']?.toString() ?? '') ?? DateTime(2000);
+            final g = row['allocation_group_id']?.toString() ?? '';
+            if (t.isAfter(localTime) || (t.isAtSameMomentAs(localTime) && g.compareTo(localGroup)>0)) { localTime=t; localGroup=g; }
+          }
+          if (backupTime.isBefore(localTime) || (backupTime.isAtSameMomentAs(localTime) && groupId.compareTo(localGroup)<=0)) continue;
         }
-
-        if (mode == 'replace') {
-          await dbi.update(
-            'payment_allocations',
-            row,
-            where: 'allocation_id = ?',
-            whereArgs: [id],
-          );
-          continue;
-        }
-
-        final localUpdated = DateTime.tryParse(
-          existing.first['updated_at'] as String? ?? '',
-        );
-        final backupUpdated = DateTime.tryParse(
-          row['updated_at'] as String? ?? '',
-        );
-        if (backupUpdated != null &&
-            (localUpdated == null || backupUpdated.isAfter(localUpdated))) {
-          await dbi.update(
-            'payment_allocations',
-            row,
-            where: 'allocation_id = ?',
-            whereArgs: [id],
-          );
-        }
+        await dbi.transaction((txn) async {
+          await txn.delete('payment_allocations', where: 'payment_cloud_id=?', whereArgs: [paymentId]);
+          for (final rawRow in rows.where((r) => (r['allocation_group_id']?.toString() ?? '') == groupId)) {
+            final row = Map<String,dynamic>.from(rawRow)..remove('id');
+            await txn.insert('payment_allocations', row, conflictAlgorithm: ConflictAlgorithm.replace);
+          }
+        });
       }
 
       // استعادة حالة تشغيل نظام الصناديق إذا كانت محفوظة في النسخة.
