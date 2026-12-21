@@ -140,6 +140,17 @@ class DatabaseHelper {
       'return_keywords': '[]',
       'updated_at': DateTime.now().toIso8601String(),
     });
+    await db.insert('cashboxes', {
+      'cashbox_id': 'cashbox_balance',
+      'name': 'صندوق الرصيد',
+      'color': 0xFF2196F3,
+      'sort_order': 1,
+      'is_enabled': 1,
+      'debt_keywords': '["رصيد","باقة","باقه","باقي رصيد","باقي باقة","باقي باقه"]',
+      'payment_keywords': '["نقد رصيد","حوالة رصيد","حواله رصيد","سداد رصيد"]',
+      'return_keywords': '["مرتجع رصيد","مرتجع باقة","مرتجع باقه"]',
+      'updated_at': DateTime.now().toIso8601String(),
+    });
 
     await db.execute('''
       CREATE TABLE used_codes(
@@ -577,6 +588,14 @@ class DatabaseHelper {
         'color': 0xFF4CAF50, 'sort_order': 0, 'is_enabled': 1,
         'debt_keywords': '[]', 'payment_keywords': '[]',
         'return_keywords': '[]', 'updated_at': DateTime.now().toIso8601String(),
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
+      await db.insert('cashboxes', {
+        'cashbox_id': 'cashbox_balance', 'name': 'صندوق الرصيد',
+        'color': 0xFF2196F3, 'sort_order': 1, 'is_enabled': 1,
+        'debt_keywords': '["رصيد","باقة","باقه","باقي رصيد","باقي باقة","باقي باقه"]',
+        'payment_keywords': '["نقد رصيد","حوالة رصيد","حواله رصيد","سداد رصيد"]',
+        'return_keywords': '["مرتجع رصيد","مرتجع باقة","مرتجع باقه"]',
+        'updated_at': DateTime.now().toIso8601String(),
       }, conflictAlgorithm: ConflictAlgorithm.ignore);
       await db.update('transactions', {'cashbox_id': 'cashbox_1'},
           where: 'cashbox_id IS NULL OR cashbox_id = ?', whereArgs: ['']);
