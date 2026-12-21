@@ -1864,6 +1864,20 @@ class SyncService {
           whereArgs: [row['id']],
         );
       }
+
+      // Backfill stable customer cloud IDs into allocations created before
+      // the first sync, when the customer did not yet have a cloud_id.
+      await db.rawUpdate('''
+        UPDATE payment_allocations
+        SET customer_cloud_id = (
+          SELECT c.cloud_id
+          FROM transactions t
+          INNER JOIN customers c ON c.id = t.customer_id
+          WHERE t.cloud_id = payment_allocations.payment_cloud_id
+          LIMIT 1
+        )
+        WHERE customer_cloud_id IS NULL OR customer_cloud_id = ''
+      ''');
     } catch (e) {
       debugPrint('⚠️ [Sync] _ensureCloudIds error: $e');
     }
