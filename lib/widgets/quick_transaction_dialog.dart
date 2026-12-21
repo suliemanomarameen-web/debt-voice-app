@@ -362,7 +362,10 @@ class QuickTransactionDialog {
                     if (type != 'payment') ...[
                       TextField(
                         controller: itemsCtrl,
-                        onChanged: (value) => refreshCashbox(value),
+                        onChanged: (value) async {
+                          detectedCashboxId = await CashboxService.detectCashbox(value, type);
+                          setStateDialog(() {});
+                        },
                         decoration: InputDecoration(
                           hintText: 'الصنف او البيان',
                           prefixIcon:
