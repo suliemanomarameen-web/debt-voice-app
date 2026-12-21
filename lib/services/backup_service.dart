@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:sqflite/sqflite.dart';
 import '../config/build_flavor.dart';
 import 'package:share_plus/share_plus.dart';
 import '../db/database_helper.dart';
