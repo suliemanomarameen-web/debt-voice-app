@@ -53,12 +53,6 @@ class QuickTransactionDialog {
         : <Map<String, dynamic>>[];
     String? manualCashboxId;
     String? detectedCashboxId;
-    Future<void> refreshCashbox(String value) async {
-      final detected = await CashboxService.detectCashbox(value, type);
-      if (context.mounted) {
-        setStateDialog(() => detectedCashboxId = detected);
-      }
-    }
 
 
     if (!context.mounted) return false;
@@ -348,7 +342,10 @@ class QuickTransactionDialog {
                       const SizedBox(height: 6),
                       TextField(
                         controller: noteCtrl,
-                        onChanged: (value) => refreshCashbox(value),
+                        onChanged: (value) async {
+                          detectedCashboxId = await CashboxService.detectCashbox(value, type);
+                          setStateDialog(() {});
+                        },
                         decoration: InputDecoration(
                           hintText: 'مثال: دفعة شهر أكتوبر...',
                           prefixIcon:
