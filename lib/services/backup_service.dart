@@ -295,14 +295,53 @@ class BackupService {
         }, conflictAlgorithm: ConflictAlgorithm.ignore);
       }
 
-      // التوزيعات مرتبطة بمعرفات العمليات العالمية ولا تُكرر عند الدمج.
+      // التوزيعات مرتبطة بمعرفات العمليات العالمية.
+      // في وضع الدمج لا نسمح لنسخة احتياطية أقدم بإرجاع توزيع سابق
+      // فوق توزيع أحدث أو فوق علامة حذف (is_deleted).
       for (final raw in allocations) {
         final row = Map<String, dynamic>.from(raw);
         final id = row['allocation_id'] as String?;
         if (id == null || id.isEmpty) continue;
         row.remove('id');
-        await dbi.insert('payment_allocations', row,
-            conflictAlgorithm: ConflictAlgorithm.replace);
+
+        final existing = await dbi.query(
+          'payment_allocations',
+          columns: ['id', 'updated_at'],
+          where: 'allocation_id = ?',
+          whereArgs: [id],
+          limit: 1,
+        );
+
+        if (existing.isEmpty) {
+          await dbi.insert('payment_allocations', row);
+          continue;
+        }
+
+        if (mode == 'replace') {
+          await dbi.update(
+            'payment_allocations',
+            row,
+            where: 'allocation_id = ?',
+            whereArgs: [id],
+          );
+          continue;
+        }
+
+        final localUpdated = DateTime.tryParse(
+          existing.first['updated_at'] as String? ?? '',
+        );
+        final backupUpdated = DateTime.tryParse(
+          row['updated_at'] as String? ?? '',
+        );
+        if (backupUpdated != null &&
+            (localUpdated == null || backupUpdated.isAfter(localUpdated))) {
+          await dbi.update(
+            'payment_allocations',
+            row,
+            where: 'allocation_id = ?',
+            whereArgs: [id],
+          );
+        }
       }
 
       // استعادة حالة تشغيل نظام الصناديق إذا كانت محفوظة في النسخة.
