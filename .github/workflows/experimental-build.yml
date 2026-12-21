@@ -2,16 +2,12 @@ name: Build Experimental APK
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - experimental-1
 
 permissions:
   contents: write
 
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'TEMPORARY_ONE_TIME_EXPERIMENTAL_APK_ARTIFACT'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
