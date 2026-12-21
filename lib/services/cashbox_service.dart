@@ -375,7 +375,7 @@ class CashboxService {
   static Future<void> _replaceAllocationSet({
     required int transactionId,
     required Future<void> Function(
-      Transaction txn, Map<String, dynamic> payment, String? customerCloudId,
+      dynamic txn, Map<String, dynamic> payment, String? customerCloudId,
       String cloudId, String groupId, String now,
     ) replacement,
   }) async {
