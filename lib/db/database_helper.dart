@@ -32,7 +32,7 @@ class DatabaseHelper {
     final path = join(await getDatabasesPath(), file);
     return openDatabase(
       path,
-      version: 18,
+      version: 19,
       onCreate: _createDB,
       onUpgrade: _upgrade,
     );
@@ -82,6 +82,7 @@ class DatabaseHelper {
         created_from_device TEXT,
         source TEXT,
         cashbox_id TEXT,
+        original_transaction_cloud_id TEXT,
         amount REAL NOT NULL,
         currency TEXT DEFAULT 'YER',
         type TEXT NOT NULL,
@@ -616,6 +617,19 @@ class DatabaseHelper {
         WHERE t.type = 'payment'
       ''');
       debugPrint('✅ [DB] Upgraded to v18 (cashboxes and payment allocations)');
+    }
+
+    if (oldV < 19) {
+      await _addColumnIfMissing(
+        db,
+        'transactions',
+        'original_transaction_cloud_id',
+        'TEXT',
+      );
+      await db.execute(
+        "CREATE INDEX IF NOT EXISTS idx_transactions_original_cloud ON transactions(original_transaction_cloud_id)",
+      );
+      debugPrint('✅ [DB] Upgraded to v19 (original transaction link)');
     }
 
   }
