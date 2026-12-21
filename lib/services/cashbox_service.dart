@@ -193,14 +193,15 @@ class CashboxService {
         AND (is_deleted = 0 OR is_deleted IS NULL)
       GROUP BY cashbox_id
     ''', [customerId]);
-    final allocations = customerCloudId == null
-        ? <Map<String, Object?>>[]
-        : await db.rawQuery('''
-            SELECT cashbox_id, COALESCE(SUM(amount), 0) AS total
-            FROM payment_allocations
-            WHERE customer_cloud_id = ? AND is_deleted = 0
-            GROUP BY cashbox_id
-          ''', [customerCloudId]);
+    final allocations = <Map<String, dynamic>>[];
+    if (customerCloudId != null) {
+      allocations.addAll(await db.rawQuery('''
+        SELECT cashbox_id, COALESCE(SUM(amount), 0) AS total
+        FROM payment_allocations
+        WHERE customer_cloud_id = ? AND is_deleted = 0
+        GROUP BY cashbox_id
+      ''', [customerCloudId]));
+    }
 
     final debtByBox = <String, double>{};
     final paidByBox = <String, double>{};
