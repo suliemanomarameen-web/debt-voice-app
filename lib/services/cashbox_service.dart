@@ -138,7 +138,7 @@ class CashboxService {
     if (input.isEmpty) return defaultCashboxId;
     if (transactionType == 'return') {
       input = input.replaceFirst(
-        RegExp(r'^مرتجع\\s+(?:له|عليه|على|لها)\\s*:?\\s*'),
+        RegExp(r'^مرتجع\s+(?:له|عليه|على|لها)\s*:?\s*'),
         '',
       );
       if (!input.startsWith('مرتجع ')) input = 'مرتجع $input';
