@@ -59,16 +59,19 @@ class BackupService {
       final usedCodesRaw = await dbi.query('used_codes');
       final cashboxesRaw = await dbi.query('cashboxes');
       final allocationsRaw = await dbi.query('payment_allocations');
+      final cashboxesEnabled =
+          await DatabaseHelper.instance.getSetting('cashboxes_enabled') == '1';
 
       final data = {
         'app': 'debt_voice_app',
-        'version': 3, // v3 — الصناديق وتوزيعات السداد
+        'version': 4, // v4 — حالة تفعيل نظام الصناديق
         'created_at': DateTime.now().toIso8601String(),
         'customers': customersRaw,
         'transactions': transactionsRaw,
         'used_codes': usedCodesRaw,
         'cashboxes': cashboxesRaw,
         'payment_allocations': allocationsRaw,
+        'cashboxes_enabled': cashboxesEnabled,
       };
 
       final jsonStr = jsonEncode(data);
@@ -300,6 +303,15 @@ class BackupService {
         row.remove('id');
         await dbi.insert('payment_allocations', row,
             conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+
+      // استعادة حالة تشغيل نظام الصناديق إذا كانت محفوظة في النسخة.
+      // النسخ الأقدم لا تحتوي هذا الحقل، لذلك لا نغيّر إعدادها الحالي.
+      if (data['cashboxes_enabled'] is bool) {
+        await DatabaseHelper.instance.setSetting(
+          'cashboxes_enabled',
+          data['cashboxes_enabled'] == true ? '1' : '0',
+        );
       }
 
       // ═══════════════════════════════════════════════════
