@@ -611,7 +611,7 @@ class DatabaseHelper {
           t.amount,
           'YER',
           COALESCE(t.created_at, CURRENT_TIMESTAMP),
-          COALESCE(t.updated_at, t.created_at, CURRENT_TIMESTAMP),
+          COALESCE(t.created_at, CURRENT_TIMESTAMP),
           COALESCE(t.is_deleted, 0)
         FROM transactions t
         LEFT JOIN customers c ON c.id = t.customer_id
