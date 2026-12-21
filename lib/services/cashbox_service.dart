@@ -184,7 +184,7 @@ class CashboxService {
         ? null
         : customerRows.first['cloud_id'] as String?;
 
-    final boxes = await getCashboxes(enabledOnly: true);
+    final boxes = await getCashboxes();
     final debts = await db.rawQuery('''
       SELECT cashbox_id, COALESCE(SUM(amount), 0) AS total
       FROM transactions
