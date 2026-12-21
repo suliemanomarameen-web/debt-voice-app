@@ -7,6 +7,7 @@ class Transaction {
   final String? accountant;
   final String? source;
   final String? cashboxId;
+  final String? originalTransactionCloudId;
   final double amount;
   final String currency;
   final String type;
@@ -34,6 +35,7 @@ class Transaction {
     this.accountant,
     this.source,
     this.cashboxId,
+    this.originalTransactionCloudId,
     required this.amount,
     this.currency = 'YER',
     required this.type,
@@ -57,6 +59,7 @@ class Transaction {
         'accountant': accountant,
         'source': source,
         'cashbox_id': cashboxId,
+        'original_transaction_cloud_id': originalTransactionCloudId,
         'amount': amount,
         'currency': currency,
         'type': type,
@@ -80,6 +83,7 @@ class Transaction {
         accountant: m['accountant'],
         source: m['source'],
         cashboxId: m['cashbox_id'] as String?,
+        originalTransactionCloudId: m['original_transaction_cloud_id'] as String?,
         amount: (m['amount'] as num).toDouble(),
         currency: m['currency'] ?? 'YER',
         type: m['type'],
@@ -103,6 +107,7 @@ class Transaction {
     String? accountant,
     String? source,
     String? cashboxId,
+    String? originalTransactionCloudId,
     double? amount,
     String? currency,
     String? type,
@@ -125,6 +130,7 @@ class Transaction {
       accountant: accountant ?? this.accountant,
       source: source ?? this.source,
       cashboxId: cashboxId ?? this.cashboxId,
+      originalTransactionCloudId: originalTransactionCloudId ?? this.originalTransactionCloudId,
       amount: amount ?? this.amount,
       currency: currency ?? this.currency,
       type: type ?? this.type,
