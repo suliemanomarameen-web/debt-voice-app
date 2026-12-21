@@ -48,7 +48,7 @@ class CashboxService {
         final cloudId = row['cloud_id'] as String?;
         if (cloudId == null || cloudId.isEmpty) continue;
         await txn.insert('payment_allocations', {
-          'allocation_id': 'backfill-${_uuid.v4()}',
+          'allocation_id': 'backfill-$cloudId',
           'payment_cloud_id': cloudId,
           'customer_cloud_id': row['customer_cloud_id'],
           'cashbox_id': defaultCashboxId,
