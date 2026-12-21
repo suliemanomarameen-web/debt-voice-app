@@ -130,6 +130,7 @@ class DatabaseHelper {
     ''');
     await db.execute("CREATE INDEX idx_payment_alloc_payment ON payment_allocations(payment_cloud_id)");
     await db.execute("CREATE INDEX idx_payment_alloc_customer ON payment_allocations(customer_cloud_id)");
+    await db.execute("CREATE INDEX idx_transactions_original_cloud ON transactions(original_transaction_cloud_id)");
     await db.insert('cashboxes', {
       'cashbox_id': 'cashbox_1',
       'name': 'الصندوق 1',
