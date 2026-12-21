@@ -42,6 +42,28 @@ class CashboxService {
       },
       conflictAlgorithm: ConflictAlgorithm.ignore,
     );
+    await db.insert(
+      'cashboxes',
+      {
+        'cashbox_id': 'cashbox_balance',
+        'name': 'صندوق الرصيد',
+        'color': 0xFF2196F3,
+        'sort_order': 1,
+        'is_enabled': 1,
+        'debt_keywords': jsonEncode([
+          'رصيد', 'باقة', 'باقه', 'باقي رصيد',
+          'باقي باقة', 'باقي باقه',
+        ]),
+        'payment_keywords': jsonEncode([
+          'نقد رصيد', 'حوالة رصيد', 'حواله رصيد', 'سداد رصيد',
+        ]),
+        'return_keywords': jsonEncode([
+          'مرتجع رصيد', 'مرتجع باقة', 'مرتجع باقه',
+        ]),
+        'updated_at': DateTime.now().toIso8601String(),
+      },
+      conflictAlgorithm: ConflictAlgorithm.ignore,
+    );
   }
 
   static Future<List<Map<String, dynamic>>> getCashboxes({
