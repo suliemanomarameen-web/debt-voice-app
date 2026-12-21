@@ -1,6 +1,8 @@
 name: Flutter Tests
 
 on:
+  push:
+    branches: [ experimental-1 ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:
@@ -21,6 +23,9 @@ jobs:
 
       - name: Get dependencies
         run: flutter pub get
+
+      - name: Analyze Dart and Flutter code
+        run: flutter analyze
 
       - name: Run Flutter tests
         run: flutter test
