@@ -1679,7 +1679,7 @@ class SyncService {
     final changedFields = <String>[];
     final updateData = <String, dynamic>{};
 
-    final fields = ['amount', 'items', 'type', 'currency'];
+    final fields = ['amount', 'items', 'type', 'currency', 'cashbox_id'];
     for (final f in fields) {
       if (localRow[f] != cloudRow[f]) {
         updateData[f] = cloudRow[f];
