@@ -33,6 +33,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
   double _balance = 0;
   List<Transaction> _allTx = [];
   List<Transaction> _tx = [];
+  List<Map<String, dynamic>> _cashboxBalances = [];
   DateFilter _dateFilter = DateFilter();
   bool _alertShown = false;
   late Customer _customer;
@@ -48,6 +49,8 @@ class _CustomerScreenState extends State<CustomerScreen> {
   Future<void> _load() async {
     final bal = await db.customerBalance(_customer.id!);
     final allTx = await db.customerTransactions(_customer.id!);
+    final cashboxBalances =
+        await CashboxService.getCustomerBalances(_customer.id!);
 
     final updated = await db.getCustomer(_customer.id!);
     if (updated != null) {
@@ -58,6 +61,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
     setState(() {
       _balance = bal;
       _allTx = allTx;
+      _cashboxBalances = cashboxBalances;
       _applyFilter();
     });
 
@@ -2006,6 +2010,43 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
               color: balanceColor,
             ),
           ),
+          if (_cashboxBalances.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 6,
+              runSpacing: 6,
+              children: _cashboxBalances.map((box) {
+                final value = (box['balance'] as num).toDouble();
+                final label = value > 0
+                    ? 'عليه'
+                    : value < 0
+                        ? 'له'
+                        : 'متوازن';
+                return Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Color(box['color'] as int).withOpacity(0.12),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: Color(box['color'] as int).withOpacity(0.4),
+                    ),
+                  ),
+                  child: Text(
+                    '${box['name']}: ${value.abs().toStringAsFixed(0)} ($label)',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: Color(box['color'] as int),
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+          ],
           if (_customer.maxBalance != null) ...[
             const SizedBox(height: 6),
             Container(
