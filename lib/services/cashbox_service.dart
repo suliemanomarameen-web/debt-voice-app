@@ -31,7 +31,7 @@ class CashboxService {
   static Future<void> _backfillPaymentsWithoutAllocations() async {
     final db = await DatabaseHelper.instance.database;
     final rows = await db.rawQuery('''
-      SELECT t.cloud_id, t.amount, t.currency, t.created_at, t.updated_at,
+      SELECT t.cloud_id, t.amount, t.created_at,
              c.cloud_id AS customer_cloud_id
       FROM transactions t
       LEFT JOIN customers c ON c.id = t.customer_id
@@ -53,9 +53,9 @@ class CashboxService {
           'customer_cloud_id': row['customer_cloud_id'],
           'cashbox_id': defaultCashboxId,
           'amount': (row['amount'] as num).toDouble(),
-          'currency': row['currency'] ?? 'YER',
+          'currency': 'YER',
           'created_at': row['created_at'] ?? DateTime.now().toIso8601String(),
-          'updated_at': row['updated_at'] ?? DateTime.now().toIso8601String(),
+          'updated_at': row['created_at'] ?? DateTime.now().toIso8601String(),
           'is_deleted': 0,
         });
       }
