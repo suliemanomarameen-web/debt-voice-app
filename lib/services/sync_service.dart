@@ -1047,58 +1047,55 @@ class SyncService {
       );
 
 
-      // استيراد توزيعات السداد بعد العملاء والعمليات حتى تتوفر مراجعها.
+      // استيراد مجموعات التوزيع كوحدة واحدة؛ يمنع جمع توزيعين متزامنين للدفعة نفسها.
       final allocationsDb = await db.database;
+      final cloudGroups = <String, List<Map<String, dynamic>>>{};
       for (final raw in cloudAllocations) {
         if (raw is! Map) continue;
         final row = Map<String, dynamic>.from(raw);
-        final allocationId = row['allocation_id'] as String?;
-        final paymentCloudId = row['payment_cloud_id'] as String?;
-        if (allocationId == null ||
-            allocationId.isEmpty ||
-            paymentCloudId == null ||
-            paymentCloudId.isEmpty) {
-          continue;
-        }
-
-        // Do not resurrect allocations whose payment transaction has already
-        // been permanently removed (for example by a deletion tombstone).
-        final paymentExists = await allocationsDb.query(
-          'transactions',
-          columns: ['id'],
-          where: 'cloud_id = ?',
-          whereArgs: [paymentCloudId],
-          limit: 1,
-        );
+        final paymentId = row['payment_cloud_id'] as String?;
+        if (paymentId == null || paymentId.isEmpty) continue;
+        row['allocation_group_id'] ??= 'legacy-group-$paymentId';
+        row['group_updated_at'] ??= row['updated_at'];
+        cloudGroups.putIfAbsent(paymentId, () => []).add(row);
+      }
+      for (final entry in cloudGroups.entries) {
+        final paymentId = entry.key;
+        final paymentExists = await allocationsDb.query('transactions',
+          columns: ['id'], where: 'cloud_id=?', whereArgs: [paymentId], limit: 1);
         if (paymentExists.isEmpty) continue;
-
-        row.remove('id');
-        final existing = await allocationsDb.query(
-          'payment_allocations',
-          columns: ['id', 'updated_at'],
-          where: 'allocation_id = ?',
-          whereArgs: [allocationId],
-          limit: 1,
-        );
-        if (existing.isEmpty) {
-          await allocationsDb.insert('payment_allocations', row);
-        } else {
-          final localUpdated = DateTime.tryParse(
-            existing.first['updated_at'] as String? ?? '',
-          );
-          final cloudUpdated = DateTime.tryParse(
-            row['updated_at'] as String? ?? '',
-          );
-          if (cloudUpdated != null &&
-              (localUpdated == null || cloudUpdated.isAfter(localUpdated))) {
-            await allocationsDb.update(
-              'payment_allocations',
-              row,
-              where: 'allocation_id = ?',
-              whereArgs: [allocationId],
-            );
+        final cloudRows = entry.value;
+        cloudRows.sort((a,b) {
+          final at = DateTime.tryParse(a['group_updated_at']?.toString() ?? '') ?? DateTime(2000);
+          final bt = DateTime.tryParse(b['group_updated_at']?.toString() ?? '') ?? DateTime(2000);
+          final cmp = at.compareTo(bt);
+          if (cmp != 0) return cmp;
+          return (a['allocation_group_id']?.toString() ?? '').compareTo(b['allocation_group_id']?.toString() ?? '');
+        });
+        final cloudWinner = cloudRows.last;
+        final cloudTime = DateTime.tryParse(cloudWinner['group_updated_at']?.toString() ?? '') ?? DateTime(2000);
+        final cloudGroupId = cloudWinner['allocation_group_id']?.toString() ?? '';
+        final localRows = await allocationsDb.query('payment_allocations',
+          where: 'payment_cloud_id=?', whereArgs: [paymentId]);
+        DateTime localTime = DateTime(2000);
+        String localGroupId = '';
+        for (final row in localRows) {
+          final time = DateTime.tryParse(row['group_updated_at']?.toString() ?? row['updated_at']?.toString() ?? '') ?? DateTime(2000);
+          final group = row['allocation_group_id']?.toString() ?? 'legacy-group-$paymentId';
+          if (time.isAfter(localTime) || (time.isAtSameMomentAs(localTime) && group.compareTo(localGroupId) > 0)) {
+            localTime = time; localGroupId = group;
           }
         }
+        final cloudWins = localRows.isEmpty || cloudTime.isAfter(localTime) ||
+          (cloudTime.isAtSameMomentAs(localTime) && cloudGroupId.compareTo(localGroupId) > 0);
+        if (!cloudWins) continue;
+        await allocationsDb.transaction((txn) async {
+          await txn.delete('payment_allocations', where: 'payment_cloud_id=?', whereArgs: [paymentId]);
+          for (final rawRow in cloudRows.where((r) => (r['allocation_group_id']?.toString() ?? '') == cloudGroupId)) {
+            final row = Map<String,dynamic>.from(rawRow)..remove('id');
+            await txn.insert('payment_allocations', row, conflictAlgorithm: ConflictAlgorithm.replace);
+          }
+        });
       }
 
       final logsWatch = Stopwatch()..start();
