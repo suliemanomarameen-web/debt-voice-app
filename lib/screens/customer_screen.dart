@@ -1101,6 +1101,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
                   }).toList(),
                 ),
               ],
+              ],
             ),
           ),
           actions: [
