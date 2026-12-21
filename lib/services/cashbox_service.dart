@@ -73,6 +73,10 @@ class CashboxService {
               row['created_at'] ??
               DateTime.now().toIso8601String(),
           'is_deleted': 0,
+          'allocation_group_id': 'backfill-group-$cloudId',
+          'group_updated_at': row['allocation_updated_at'] ??
+              row['created_at'] ??
+              DateTime.now().toIso8601String(),
         });
       }
     });
@@ -296,26 +300,55 @@ class CashboxService {
     required int transactionId,
     required String preferredCashboxId,
   }) async {
-    final database = await DatabaseHelper.instance.database;
-    final rows = await database.query(
-      'transactions',
-      columns: ['cloud_id'],
-      where: 'id = ?',
-      whereArgs: [transactionId],
-      limit: 1,
-    );
-    if (rows.isEmpty) return;
-    final cloudId = rows.first['cloud_id'] as String?;
-    if (cloudId == null || cloudId.isEmpty) return;
-    await database.update(
-      'payment_allocations',
-      {'is_deleted': 1, 'updated_at': DateTime.now().toIso8601String()},
-      where: 'payment_cloud_id = ? AND is_deleted = 0',
-      whereArgs: [cloudId],
-    );
-    await allocatePayment(
-      paymentTransactionId: transactionId,
-      preferredCashboxId: preferredCashboxId,
+    if (!await isEnabled()) return;
+    await _replaceAllocationSet(
+      transactionId: transactionId,
+      replacement: (txn, payment, customerCloudId, cloudId, groupId, now) async {
+        final amount = (payment['amount'] as num).toDouble();
+        if (amount <= 0) return;
+        final boxes = await txn.query('cashboxes',
+            orderBy: 'sort_order ASC, cashbox_id ASC');
+        if (boxes.isEmpty) throw StateError('لا يوجد صندوق');
+        final ids = boxes.map((b) => b['cashbox_id'] as String).toList();
+        final preferred = ids.contains(preferredCashboxId)
+            ? preferredCashboxId
+            : (ids.contains(defaultCashboxId) ? defaultCashboxId : ids.first);
+        final order = <String>[preferred, ...ids.where((id) => id != preferred)];
+        final customerId = payment['customer_id'] as int;
+        final debts = await txn.rawQuery("""
+          SELECT cashbox_id, COALESCE(SUM(amount),0) AS total
+          FROM transactions WHERE customer_id=? AND type='debt'
+          AND (is_deleted=0 OR is_deleted IS NULL) GROUP BY cashbox_id
+        """, [customerId]);
+        final paid = await txn.rawQuery("""
+          SELECT cashbox_id, COALESCE(SUM(amount),0) AS total
+          FROM payment_allocations WHERE is_deleted=0
+          AND payment_cloud_id IN (SELECT cloud_id FROM transactions WHERE customer_id=?)
+          GROUP BY cashbox_id
+        """, [customerId]);
+        final debtByBox = {for (final r in debts) (r['cashbox_id'] as String? ?? defaultCashboxId): (r['total'] as num).toDouble()};
+        final paidByBox = {for (final r in paid) r['cashbox_id'] as String: (r['total'] as num).toDouble()};
+        Future<void> add(String box, double value) async {
+          if (value <= 0) return;
+          await txn.insert('payment_allocations', {
+            'allocation_id': _uuid.v4(), 'payment_cloud_id': cloudId,
+            'customer_cloud_id': customerCloudId, 'cashbox_id': box,
+            'amount': value, 'currency': payment['currency'] ?? 'YER',
+            'created_at': now, 'updated_at': now, 'is_deleted': 0,
+            'allocation_group_id': groupId, 'group_updated_at': now,
+          });
+        }
+        var remaining = amount;
+        for (final id in order) {
+          if (remaining <= 0) break;
+          final outstanding = (debtByBox[id] ?? 0) - (paidByBox[id] ?? 0);
+          if (outstanding <= 0) continue;
+          final applied = remaining < outstanding ? remaining : outstanding;
+          await add(id, applied);
+          remaining -= applied;
+        }
+        if (remaining > 0) await add(defaultCashboxId, remaining);
+      },
     );
   }
 
@@ -323,24 +356,49 @@ class CashboxService {
     required int transactionId,
     required String cashboxId,
   }) async {
+    if (!await isEnabled()) return;
+    await _replaceAllocationSet(
+      transactionId: transactionId,
+      replacement: (txn, payment, customerCloudId, cloudId, groupId, now) async {
+        await txn.insert('payment_allocations', {
+          'allocation_id': _uuid.v4(), 'payment_cloud_id': cloudId,
+          'customer_cloud_id': customerCloudId, 'cashbox_id': cashboxId,
+          'amount': (payment['amount'] as num).toDouble(),
+          'currency': payment['currency'] ?? 'YER',
+          'created_at': now, 'updated_at': now, 'is_deleted': 0,
+          'allocation_group_id': groupId, 'group_updated_at': now,
+        });
+      },
+    );
+  }
+
+  static Future<void> _replaceAllocationSet({
+    required int transactionId,
+    required Future<void> Function(
+      Transaction txn, Map<String, dynamic> payment, String? customerCloudId,
+      String cloudId, String groupId, String now,
+    ) replacement,
+  }) async {
     final database = await DatabaseHelper.instance.database;
-    final rows = await database.query(
-      'transactions',
-      columns: ['cloud_id'],
-      where: 'id = ?',
-      whereArgs: [transactionId],
-      limit: 1,
-    );
-    if (rows.isEmpty) return;
-    final cloudId = rows.first['cloud_id'] as String?;
-    if (cloudId == null || cloudId.isEmpty) return;
-    await database.update(
-      'payment_allocations',
-      {'is_deleted': 1, 'updated_at': DateTime.now().toIso8601String()},
-      where: 'payment_cloud_id = ? AND is_deleted = 0',
-      whereArgs: [cloudId],
-    );
-    await recordReturnCredit(transactionId: transactionId, cashboxId: cashboxId);
+    await database.transaction((txn) async {
+      final rows = await txn.query('transactions',
+        where: "id=? AND type='payment' AND (is_deleted=0 OR is_deleted IS NULL)",
+        whereArgs: [transactionId], limit: 1);
+      if (rows.isEmpty) return;
+      final payment = rows.first;
+      final cloudId = payment['cloud_id'] as String?;
+      if (cloudId == null || cloudId.isEmpty) return;
+      final customerRows = await txn.query('customers', columns: ['cloud_id'],
+        where: 'id=?', whereArgs: [payment['customer_id']], limit: 1);
+      final customerCloudId = customerRows.isEmpty ? null : customerRows.first['cloud_id'] as String?;
+      final now = DateTime.now().toUtc().toIso8601String();
+      final groupId = _uuid.v4();
+      await txn.update('payment_allocations', {
+        'is_deleted': 1, 'updated_at': now,
+        'allocation_group_id': groupId, 'group_updated_at': now,
+      }, where: 'payment_cloud_id=?', whereArgs: [cloudId]);
+      await replacement(txn, payment, customerCloudId, cloudId, groupId, now);
+    });
   }
 
   /// يسجل مرتجعاً لصالح العميل في صندوقه فقط؛ لا يعاد توزيعه على صناديق أخرى.
@@ -389,6 +447,8 @@ class CashboxService {
       'created_at': now,
       'updated_at': now,
       'is_deleted': 0,
+      'allocation_group_id': _uuid.v4(),
+      'group_updated_at': now,
     });
   }
 
@@ -493,7 +553,8 @@ class CashboxService {
       }
 
       var remaining = amount;
-      final now = DateTime.now().toIso8601String();
+      final now = DateTime.now().toUtc().toIso8601String();
+      final groupId = _uuid.v4();
       Future<void> addAllocation(String boxId, double value) async {
         if (value <= 0) return;
         await txn.insert('payment_allocations', {
@@ -506,6 +567,8 @@ class CashboxService {
           'created_at': now,
           'updated_at': now,
           'is_deleted': 0,
+          'allocation_group_id': groupId,
+          'group_updated_at': now,
         });
       }
 
