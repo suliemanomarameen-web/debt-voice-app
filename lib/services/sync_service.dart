@@ -1041,7 +1041,7 @@ class SyncService {
         row.remove('id');
         final existing = await allocationsDb.query(
           'payment_allocations',
-          columns: ['id'],
+          columns: ['id', 'updated_at'],
           where: 'allocation_id = ?',
           whereArgs: [allocationId],
           limit: 1,
@@ -1049,12 +1049,21 @@ class SyncService {
         if (existing.isEmpty) {
           await allocationsDb.insert('payment_allocations', row);
         } else {
-          await allocationsDb.update(
-            'payment_allocations',
-            row,
-            where: 'allocation_id = ?',
-            whereArgs: [allocationId],
+          final localUpdated = DateTime.tryParse(
+            existing.first['updated_at'] as String? ?? '',
           );
+          final cloudUpdated = DateTime.tryParse(
+            row['updated_at'] as String? ?? '',
+          );
+          if (cloudUpdated != null &&
+              (localUpdated == null || cloudUpdated.isAfter(localUpdated))) {
+            await allocationsDb.update(
+              'payment_allocations',
+              row,
+              where: 'allocation_id = ?',
+              whereArgs: [allocationId],
+            );
+          }
         }
       }
 
