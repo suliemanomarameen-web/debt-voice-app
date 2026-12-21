@@ -1053,7 +1053,25 @@ class SyncService {
         if (raw is! Map) continue;
         final row = Map<String, dynamic>.from(raw);
         final allocationId = row['allocation_id'] as String?;
-        if (allocationId == null || allocationId.isEmpty) continue;
+        final paymentCloudId = row['payment_cloud_id'] as String?;
+        if (allocationId == null ||
+            allocationId.isEmpty ||
+            paymentCloudId == null ||
+            paymentCloudId.isEmpty) {
+          continue;
+        }
+
+        // Do not resurrect allocations whose payment transaction has already
+        // been permanently removed (for example by a deletion tombstone).
+        final paymentExists = await allocationsDb.query(
+          'transactions',
+          columns: ['id'],
+          where: 'cloud_id = ?',
+          whereArgs: [paymentCloudId],
+          limit: 1,
+        );
+        if (paymentExists.isEmpty) continue;
+
         row.remove('id');
         final existing = await allocationsDb.query(
           'payment_allocations',
