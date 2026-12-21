@@ -299,7 +299,7 @@ class BackupService {
         if (id == null || id.isEmpty) continue;
         row.remove('id');
         await dbi.insert('payment_allocations', row,
-            conflictAlgorithm: ConflictAlgorithm.ignore);
+            conflictAlgorithm: ConflictAlgorithm.replace);
       }
 
       // ═══════════════════════════════════════════════════
