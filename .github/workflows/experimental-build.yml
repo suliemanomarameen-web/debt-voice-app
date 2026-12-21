@@ -1,8 +1,6 @@
 name: Build Experimental APK
 
 on:
-  push:
-    branches: [ experimental-1 ]
   workflow_dispatch:
 
 permissions:
