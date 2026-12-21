@@ -549,9 +549,6 @@ class DatabaseHelper {
         debugPrint('⚠️ [DB v16] $e');
       }
     }
-  }
-
-
     if (oldV < 18) {
       await _addColumnIfMissing(db, 'transactions', 'cashbox_id', 'TEXT');
       await db.execute('''
@@ -620,6 +617,9 @@ class DatabaseHelper {
       ''');
       debugPrint('✅ [DB] Upgraded to v18 (cashboxes and payment allocations)');
     }
+
+  }
+
 
   // ═══════════════════════════════════════════════════════════
   // 🆕 تطبيع الاسم العربي — للبحث الذكي
