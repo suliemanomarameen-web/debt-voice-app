@@ -2,15 +2,21 @@ name: Build Experimental APK
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - experimental-1
 
 permissions:
   contents: write
 
 jobs:
   build:
+    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'TEMPORARY_FIX_FULL_GIT_HISTORY_ONE_TIME_BUILD'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-java@v4
         with:
