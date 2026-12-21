@@ -2045,6 +2045,15 @@ class DatabaseHelper {
     final sanitized = await _sanitizeForTable('transactions', data);
     await db.update('transactions', sanitized,
         where: 'id = ?', whereArgs: [localId]);
+    final cloudId = cloudRow['cloud_id'] as String?;
+    if (cloudId != null && cloudId.isNotEmpty) {
+      await db.update(
+        'payment_allocations',
+        {'is_deleted': 0, 'updated_at': now},
+        where: 'payment_cloud_id = ?',
+        whereArgs: [cloudId],
+      );
+    }
 
     _notifyChanged();
   }
