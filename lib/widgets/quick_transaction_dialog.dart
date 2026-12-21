@@ -47,6 +47,19 @@ class QuickTransactionDialog {
     final searchCtrl = TextEditingController();
     List<Customer> filtered = List.from(all);
     bool isSaving = false;
+    final cashboxesEnabled = await CashboxService.isEnabled();
+    final cashboxes = cashboxesEnabled
+        ? await CashboxService.getCashboxes(enabledOnly: true)
+        : <Map<String, dynamic>>[];
+    String? manualCashboxId;
+    String? detectedCashboxId;
+    Future<void> refreshCashbox(String value) async {
+      final detected = await CashboxService.detectCashbox(value, type);
+      if (context.mounted) {
+        setStateDialog(() => detectedCashboxId = detected);
+      }
+    }
+
 
     if (!context.mounted) return false;
 
@@ -335,6 +348,7 @@ class QuickTransactionDialog {
                       const SizedBox(height: 6),
                       TextField(
                         controller: noteCtrl,
+                        onChanged: (value) => refreshCashbox(value),
                         decoration: InputDecoration(
                           hintText: 'مثال: دفعة شهر أكتوبر...',
                           prefixIcon:
@@ -351,6 +365,7 @@ class QuickTransactionDialog {
                     if (type != 'payment') ...[
                       TextField(
                         controller: itemsCtrl,
+                        onChanged: (value) => refreshCashbox(value),
                         decoration: InputDecoration(
                           hintText: 'الصنف او البيان',
                           prefixIcon:
@@ -362,6 +377,31 @@ class QuickTransactionDialog {
                           contentPadding: const EdgeInsets.symmetric(
                               horizontal: 12, vertical: 12),
                         ),
+                      ),
+                    ],
+                    if (cashboxesEnabled && cashboxes.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      const Align(
+                        alignment: Alignment.centerRight,
+                        child: Text('الصندوق'),
+                      ),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        children: cashboxes.map((box) {
+                          final id = box['cashbox_id'] as String;
+                          final selected = (manualCashboxId ?? detectedCashboxId) == id;
+                          return ChoiceChip(
+                            label: Text(box['name'] as String),
+                            selected: selected,
+                            onSelected: isSaving
+                                ? null
+                                : (_) => setStateDialog(() {
+                                      manualCashboxId = id;
+                                    }),
+                            selectedColor: Color(box['color'] as int).withOpacity(0.25),
+                          );
+                        }).toList(),
                       ),
                     ],
                   ],
@@ -457,7 +497,8 @@ class QuickTransactionDialog {
 
                           // ============ حفظ العملية ============
                           final createdAt = DateTime.now().toIso8601String();
-                          final cashboxId =
+                          final cashboxId = manualCashboxId ??
+                              detectedCashboxId ??
                               await CashboxService.detectCashbox(extraText, type);
                           final transactionId =
                               await db.insertTransaction(Transaction(
