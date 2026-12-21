@@ -602,6 +602,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
     final amountCtrl = TextEditingController();
     final itemsCtrl = TextEditingController();
     String? returnDirection;
+    String? originalTransactionCloudId;
     bool isSaving = false;
     final cashboxesEnabled = await CashboxService.isEnabled();
     final cashboxes = cashboxesEnabled
@@ -762,6 +763,39 @@ class _CustomerScreenState extends State<CustomerScreen> {
                         ),
                       ),
                     ],
+                    if (type == 'return') ...[
+                      const SizedBox(height: 10),
+                      DropdownButtonFormField<String>(
+                        value: originalTransactionCloudId,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'العملية الأصلية (اختياري)',
+                          helperText: 'عند اختيارها يرث المرتجع صندوقها',
+                          border: OutlineInputBorder(),
+                        ),
+                        items: _allTx
+                            .where((t) =>
+                                !t.isDeleted &&
+                                !t.isReturn &&
+                                (t.type == 'debt' || t.type == 'payment') &&
+                                t.cloudId != null &&
+                                t.cloudId!.isNotEmpty)
+                            .map((t) => DropdownMenuItem<String>(
+                                  value: t.cloudId,
+                                  child: Text(
+                                    '${t.displayLabel} • ${t.amount.toStringAsFixed(0)} ${t.currency}'
+                                    '${t.code == null ? '' : ' • ${t.code}'}',
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ))
+                            .toList(),
+                        onChanged: isSaving
+                            ? null
+                            : (value) => setStateDialog(
+                                  () => originalTransactionCloudId = value,
+                                ),
+                      ),
+                    ],
                   ),
                 ],
               ],
@@ -828,9 +862,24 @@ class _CustomerScreenState extends State<CustomerScreen> {
                           }
 
                           final createdAt = DateTime.now().toIso8601String();
-                          final cashboxId = manualCashboxId ??
-                              detectedCashboxId ??
-                              await CashboxService.detectCashbox(extraText, type);
+                          Transaction? originalTransaction;
+                          if (type == 'return' &&
+                              originalTransactionCloudId != null) {
+                            for (final candidate in _allTx) {
+                              if (candidate.cloudId ==
+                                  originalTransactionCloudId) {
+                                originalTransaction = candidate;
+                                break;
+                              }
+                            }
+                          }
+                          final cashboxId = originalTransaction != null
+                              ? (originalTransaction.cashboxId ??
+                                  CashboxService.defaultCashboxId)
+                              : (manualCashboxId ??
+                                  detectedCashboxId ??
+                                  await CashboxService.detectCashbox(
+                                      extraText, type));
                           final transactionId =
                               await db.insertTransaction(Transaction(
                             customerId: _customer.id!,
@@ -841,6 +890,8 @@ class _CustomerScreenState extends State<CustomerScreen> {
                             type: storedType,
                             items: extraText,
                             cashboxId: cashboxId,
+                            originalTransactionCloudId:
+                                originalTransaction?.cloudId,
                             createdAt: createdAt,
                           ));
                           if (type == 'payment') {
