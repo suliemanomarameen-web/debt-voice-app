@@ -1051,6 +1051,20 @@ class _CustomerScreenState extends State<CustomerScreen> {
                 );
 
                 await db.updateTransaction(updatedTx, by: accountant);
+                if (await CashboxService.isEnabled() && t.type == 'payment') {
+                  final cashboxId = t.cashboxId ?? CashboxService.defaultCashboxId;
+                  if (newItems.trim().startsWith('مرتجع')) {
+                    await CashboxService.reallocateReturnCredit(
+                      transactionId: t.id!,
+                      cashboxId: cashboxId,
+                    );
+                  } else {
+                    await CashboxService.reallocatePayment(
+                      transactionId: t.id!,
+                      preferredCashboxId: cashboxId,
+                    );
+                  }
+                }
 
                 if (changedFields.isNotEmpty &&
                     SettingsService.getBool(
