@@ -125,7 +125,9 @@ class DatabaseHelper {
         currency TEXT NOT NULL DEFAULT 'YER',
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL,
-        is_deleted INTEGER NOT NULL DEFAULT 0
+        is_deleted INTEGER NOT NULL DEFAULT 0,
+        allocation_group_id TEXT,
+        group_updated_at TEXT
       )
     ''');
     await db.execute("CREATE INDEX idx_payment_alloc_payment ON payment_allocations(payment_cloud_id)");
