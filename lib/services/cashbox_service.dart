@@ -1,0 +1,276 @@
+import 'dart:convert';
+
+import 'package:sqflite/sqflite.dart';
+import 'package:uuid/uuid.dart';
+
+import '../db/database_helper.dart';
+
+/// إدارة الصناديق وتوزيع السداد. لا تغيّر هذه الخدمة الرصيد الإجمالي القديم؛
+/// بل تحفظ دفتر الصناديق بشكل مستقل عند تفعيل الميزة.
+class CashboxService {
+  CashboxService._();
+
+  static const String enabledKey = 'cashboxes_enabled';
+  static const String defaultCashboxId = 'cashbox_1';
+  static const Uuid _uuid = Uuid();
+
+  static Future<bool> isEnabled() async {
+    final value = await DatabaseHelper.instance.getSetting(enabledKey);
+    return value == '1';
+  }
+
+  static Future<void> setEnabled(bool enabled) async {
+    final db = DatabaseHelper.instance;
+    await ensureDefaultCashbox();
+    await db.setSetting(enabledKey, enabled ? '1' : '0');
+  }
+
+  static Future<void> ensureDefaultCashbox() async {
+    final db = await DatabaseHelper.instance.database;
+    await db.insert(
+      'cashboxes',
+      {
+        'cashbox_id': defaultCashboxId,
+        'name': 'الصندوق 1',
+        'color': 0xFF4CAF50,
+        'sort_order': 0,
+        'is_enabled': 1,
+        'debt_keywords': jsonEncode(<String>[]),
+        'payment_keywords': jsonEncode(<String>[]),
+        'return_keywords': jsonEncode(<String>[]),
+        'updated_at': DateTime.now().toIso8601String(),
+      },
+      conflictAlgorithm: ConflictAlgorithm.ignore,
+    );
+  }
+
+  static Future<List<Map<String, dynamic>>> getCashboxes({
+    bool enabledOnly = false,
+  }) async {
+    await ensureDefaultCashbox();
+    final db = await DatabaseHelper.instance.database;
+    return db.query(
+      'cashboxes',
+      where: enabledOnly ? 'is_enabled = 1' : null,
+      orderBy: 'sort_order ASC, cashbox_id ASC',
+    );
+  }
+
+  static Future<void> saveCashbox({
+    required String id,
+    required String name,
+    required int color,
+    required int sortOrder,
+    required bool isEnabled,
+    required List<String> debtKeywords,
+    required List<String> paymentKeywords,
+    required List<String> returnKeywords,
+  }) async {
+    if (id.trim().isEmpty || name.trim().isEmpty) {
+      throw ArgumentError('معرف الصندوق واسمه مطلوبان');
+    }
+    final db = await DatabaseHelper.instance.database;
+    await db.insert(
+      'cashboxes',
+      {
+        'cashbox_id': id.trim(),
+        'name': name.trim(),
+        'color': color,
+        'sort_order': sortOrder,
+        'is_enabled': isEnabled ? 1 : 0,
+        'debt_keywords': jsonEncode(_cleanKeywords(debtKeywords)),
+        'payment_keywords': jsonEncode(_cleanKeywords(paymentKeywords)),
+        'return_keywords': jsonEncode(_cleanKeywords(returnKeywords)),
+        'updated_at': DateTime.now().toIso8601String(),
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  static List<String> _cleanKeywords(List<String> values) {
+    final result = <String>[];
+    final seen = <String>{};
+    for (final raw in values) {
+      final value = _normalize(raw);
+      if (value.isNotEmpty && seen.add(value)) result.add(value);
+    }
+    return result;
+  }
+
+  static String _normalize(String value) {
+    return value
+        .trim()
+        .replaceAll(RegExp(r'[\u064B-\u065F\u0670]'), '')
+        .replaceAll('\u0640', '')
+        .replaceAll(RegExp(r'[أإآ]'), 'ا')
+        .replaceAll('ة', 'ه')
+        .replaceAll('ى', 'ي')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .toLowerCase();
+  }
+
+  /// يطابق بداية البيان فقط، ويعيد الصندوق الافتراضي عند غياب المطابقة.
+  static Future<String> detectCashbox(String? text, String transactionType) async {
+    if (!await isEnabled()) return defaultCashboxId;
+    final input = _normalize(text ?? '');
+    if (input.isEmpty) return defaultCashboxId;
+
+    final field = switch (transactionType) {
+      'debt' => 'debt_keywords',
+      'payment' => 'payment_keywords',
+      'return' => 'return_keywords',
+      _ => 'debt_keywords',
+    };
+
+    final boxes = await getCashboxes(enabledOnly: true);
+    final matches = <({String id, int length, int order})>[];
+    for (final box in boxes) {
+      final raw = box[field] as String? ?? '[]';
+      List<dynamic> keywords;
+      try {
+        keywords = jsonDecode(raw) as List<dynamic>;
+      } catch (_) {
+        keywords = const [];
+      }
+      for (final keyword in keywords.whereType<String>()) {
+        final normalized = _normalize(keyword);
+        if (normalized.isNotEmpty &&
+            (input == normalized || input.startsWith('$normalized '))) {
+          matches.add((
+            id: box['cashbox_id'] as String,
+            length: normalized.length,
+            order: (box['sort_order'] as int?) ?? 0,
+          ));
+        }
+      }
+    }
+    if (matches.isEmpty) return defaultCashboxId;
+    matches.sort((a, b) {
+      final byLength = b.length.compareTo(a.length);
+      return byLength != 0 ? byLength : a.order.compareTo(b.order);
+    });
+    return matches.first.id;
+  }
+
+  /// يحفظ توزيع دفعة على مديونية الصناديق. أي فائض يذهب دائماً للصندوق 1.
+  static Future<void> allocatePayment({
+    required int paymentTransactionId,
+    required String preferredCashboxId,
+  }) async {
+    if (!await isEnabled()) return;
+    final database = await DatabaseHelper.instance.database;
+
+    await database.transaction((txn) async {
+      final rows = await txn.query(
+        'transactions',
+        where: 'id = ? AND type = ? AND (is_deleted = 0 OR is_deleted IS NULL)',
+        whereArgs: [paymentTransactionId, 'payment'],
+        limit: 1,
+      );
+      if (rows.isEmpty) return;
+      final payment = rows.first;
+      final paymentCloudId = payment['cloud_id'] as String?;
+      if (paymentCloudId == null || paymentCloudId.isEmpty) {
+        throw StateError('معرف عملية السداد غير موجود');
+      }
+
+      final existing = await txn.query(
+        'payment_allocations',
+        columns: ['id'],
+        where: 'payment_cloud_id = ? AND is_deleted = 0',
+        whereArgs: [paymentCloudId],
+        limit: 1,
+      );
+      if (existing.isNotEmpty) return;
+
+      final customerId = payment['customer_id'] as int;
+      final customerRows = await txn.query(
+        'customers',
+        columns: ['cloud_id'],
+        where: 'id = ?',
+        whereArgs: [customerId],
+        limit: 1,
+      );
+      final customerCloudId = customerRows.isEmpty
+          ? null
+          : customerRows.first['cloud_id'] as String?;
+      final amount = (payment['amount'] as num).toDouble();
+      if (amount <= 0) return;
+
+      final boxes = await txn.query(
+        'cashboxes',
+        where: 'is_enabled = 1',
+        orderBy: 'sort_order ASC, cashbox_id ASC',
+      );
+      if (boxes.isEmpty) {
+        throw StateError('لا يوجد صندوق مفعّل');
+      }
+      final orderedIds = boxes
+          .map((b) => b['cashbox_id'] as String)
+          .where((id) => id != preferredCashboxId)
+          .toList();
+      final validPreferred = boxes.any(
+        (b) => b['cashbox_id'] == preferredCashboxId,
+      )
+          ? preferredCashboxId
+          : defaultCashboxId;
+      final order = <String>[validPreferred, ...orderedIds];
+
+      final debtRows = await txn.rawQuery('''
+        SELECT cashbox_id, COALESCE(SUM(amount), 0) AS total
+        FROM transactions
+        WHERE customer_id = ? AND type = 'debt'
+          AND (is_deleted = 0 OR is_deleted IS NULL)
+        GROUP BY cashbox_id
+      ''', [customerId]);
+      final debtByBox = <String, double>{};
+      for (final row in debtRows) {
+        debtByBox[row['cashbox_id'] as String? ?? defaultCashboxId] =
+            (row['total'] as num).toDouble();
+      }
+
+      final allocatedRows = await txn.rawQuery('''
+        SELECT cashbox_id, COALESCE(SUM(amount), 0) AS total
+        FROM payment_allocations
+        WHERE customer_cloud_id = ? AND is_deleted = 0
+        GROUP BY cashbox_id
+      ''', [customerCloudId]);
+      final paidByBox = <String, double>{};
+      for (final row in allocatedRows) {
+        paidByBox[row['cashbox_id'] as String] =
+            (row['total'] as num).toDouble();
+      }
+
+      var remaining = amount;
+      final now = DateTime.now().toIso8601String();
+      Future<void> addAllocation(String boxId, double value) async {
+        if (value <= 0) return;
+        await txn.insert('payment_allocations', {
+          'allocation_id': _uuid.v4(),
+          'payment_cloud_id': paymentCloudId,
+          'customer_cloud_id': customerCloudId,
+          'cashbox_id': boxId,
+          'amount': value,
+          'currency': payment['currency'] ?? 'YER',
+          'created_at': now,
+          'updated_at': now,
+          'is_deleted': 0,
+        });
+      }
+
+      for (final boxId in order) {
+        if (remaining <= 0) break;
+        final outstanding =
+            (debtByBox[boxId] ?? 0) - (paidByBox[boxId] ?? 0);
+        if (outstanding <= 0) continue;
+        final applied = remaining < outstanding ? remaining : outstanding;
+        await addAllocation(boxId, applied);
+        remaining -= applied;
+      }
+
+      if (remaining > 0) {
+        await addAllocation(defaultCashboxId, remaining);
+      }
+    });
+  }
+}
