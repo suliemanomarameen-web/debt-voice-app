@@ -287,9 +287,10 @@ class CashboxService {
     if (rows.isEmpty) return;
     final cloudId = rows.first['cloud_id'] as String?;
     if (cloudId == null || cloudId.isEmpty) return;
-    await database.delete(
+    await database.update(
       'payment_allocations',
-      where: 'payment_cloud_id = ?',
+      {'is_deleted': 1, 'updated_at': DateTime.now().toIso8601String()},
+      where: 'payment_cloud_id = ? AND is_deleted = 0',
       whereArgs: [cloudId],
     );
     await allocatePayment(
@@ -313,9 +314,10 @@ class CashboxService {
     if (rows.isEmpty) return;
     final cloudId = rows.first['cloud_id'] as String?;
     if (cloudId == null || cloudId.isEmpty) return;
-    await database.delete(
+    await database.update(
       'payment_allocations',
-      where: 'payment_cloud_id = ?',
+      {'is_deleted': 1, 'updated_at': DateTime.now().toIso8601String()},
+      where: 'payment_cloud_id = ? AND is_deleted = 0',
       whereArgs: [cloudId],
     );
     await recordReturnCredit(transactionId: transactionId, cashboxId: cashboxId);
@@ -351,7 +353,7 @@ class CashboxService {
     final existing = await database.query(
       'payment_allocations',
       columns: ['id'],
-      where: 'payment_cloud_id = ?',
+      where: 'payment_cloud_id = ? AND is_deleted = 0',
       whereArgs: [cloudId],
       limit: 1,
     );
