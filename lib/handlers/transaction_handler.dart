@@ -188,6 +188,12 @@ class TransactionHandler {
           preferredCashboxId: cashboxId,
         );
       }
+      if (normalizedType == 'return' && storedType == 'payment') {
+        await CashboxService.recordReturnCredit(
+          transactionId: transactionId,
+          cashboxId: cashboxId,
+        );
+      }
 
       // 7. حساب الرصيد الجديد
       final newBalance = await db.customerBalance(customer.id!);
