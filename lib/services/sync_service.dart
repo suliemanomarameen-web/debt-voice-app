@@ -716,6 +716,22 @@ class SyncService {
               where: 'cloud_id = ?', whereArgs: [cloudId], limit: 1);
           if (rows.isNotEmpty) {
             final localId = rows.first['id'] as int;
+
+            // Remove allocations before deleting the customer's transactions.
+            // customer_cloud_id covers synced allocations; the subquery also
+            // covers legacy allocations whose customer_cloud_id was not set.
+            await dbi.rawDelete('''
+              DELETE FROM payment_allocations
+              WHERE customer_cloud_id = ?
+                 OR payment_cloud_id IN (
+                   SELECT cloud_id
+                   FROM transactions
+                   WHERE customer_id = ?
+                     AND cloud_id IS NOT NULL
+                     AND cloud_id != ''
+                 )
+            ''', [cloudId, localId]);
+
             await dbi.delete('transactions',
                 where: 'customer_id = ?', whereArgs: [localId]);
             await dbi.delete('customers',
