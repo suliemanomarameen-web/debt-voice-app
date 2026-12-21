@@ -763,9 +763,9 @@ class _CustomerScreenState extends State<CustomerScreen> {
                         ),
                       ),
                     ],
-                    if (type == 'return') ...[
-                      const SizedBox(height: 10),
-                      DropdownButtonFormField<String>(
+                  ),
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<String>(
                         value: originalTransactionCloudId,
                         isExpanded: true,
                         decoration: const InputDecoration(
@@ -794,8 +794,6 @@ class _CustomerScreenState extends State<CustomerScreen> {
                             : (value) => setStateDialog(
                                   () => originalTransactionCloudId = value,
                                 ),
-                      ),
-                    ],
                   ),
                 ],
               ],
