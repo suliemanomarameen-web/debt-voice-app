@@ -609,7 +609,7 @@ class DatabaseHelper {
           c.cloud_id,
           'cashbox_1',
           t.amount,
-          COALESCE(t.currency, 'YER'),
+          'YER',
           COALESCE(t.created_at, CURRENT_TIMESTAMP),
           COALESCE(t.updated_at, t.created_at, CURRENT_TIMESTAMP),
           COALESCE(t.is_deleted, 0)
