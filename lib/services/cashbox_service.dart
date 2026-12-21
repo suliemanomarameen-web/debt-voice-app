@@ -20,9 +20,46 @@ class CashboxService {
   }
 
   static Future<void> setEnabled(bool enabled) async {
-    final db = DatabaseHelper.instance;
+    final helper = DatabaseHelper.instance;
     await ensureDefaultCashbox();
-    await db.setSetting(enabledKey, enabled ? '1' : '0');
+    await helper.setSetting(enabledKey, enabled ? '1' : '0');
+    if (enabled) await _backfillPaymentsWithoutAllocations();
+  }
+
+  /// العمليات التي أُضيفت بينما كانت الميزة متوقفة تبقى في الصندوق 1
+  /// حتى لا تُفقد من دفتر الصناديق عند إعادة التفعيل.
+  static Future<void> _backfillPaymentsWithoutAllocations() async {
+    final db = await DatabaseHelper.instance.database;
+    final rows = await db.rawQuery('''
+      SELECT t.cloud_id, t.amount, t.currency, t.created_at, t.updated_at,
+             c.cloud_id AS customer_cloud_id
+      FROM transactions t
+      LEFT JOIN customers c ON c.id = t.customer_id
+      WHERE t.type = 'payment'
+        AND t.cloud_id IS NOT NULL
+        AND (t.is_deleted = 0 OR t.is_deleted IS NULL)
+        AND NOT EXISTS (
+          SELECT 1 FROM payment_allocations a
+          WHERE a.payment_cloud_id = t.cloud_id AND a.is_deleted = 0
+        )
+    ''');
+    await db.transaction((txn) async {
+      for (final row in rows) {
+        final cloudId = row['cloud_id'] as String?;
+        if (cloudId == null || cloudId.isEmpty) continue;
+        await txn.insert('payment_allocations', {
+          'allocation_id': 'backfill-${_uuid.v4()}',
+          'payment_cloud_id': cloudId,
+          'customer_cloud_id': row['customer_cloud_id'],
+          'cashbox_id': defaultCashboxId,
+          'amount': (row['amount'] as num).toDouble(),
+          'currency': row['currency'] ?? 'YER',
+          'created_at': row['created_at'] ?? DateTime.now().toIso8601String(),
+          'updated_at': row['updated_at'] ?? DateTime.now().toIso8601String(),
+          'is_deleted': 0,
+        });
+      }
+    });
   }
 
   static Future<void> ensureDefaultCashbox() async {
