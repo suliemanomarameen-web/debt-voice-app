@@ -2013,10 +2013,12 @@ class DatabaseHelper {
         whereArgs: [id],
       );
       if (cloudId != null) {
+        // لا نعدّل التوزيعات المحذوفة سابقاً بسبب إعادة التوزيع؛
+        // نضع علامة الحذف على التوزيعات النشطة فقط.
         await db.update(
           'payment_allocations',
           {'is_deleted': 1, 'updated_at': now},
-          where: 'payment_cloud_id = ?',
+          where: 'payment_cloud_id = ? AND is_deleted = 0',
           whereArgs: [cloudId],
         );
       }
@@ -2034,12 +2036,14 @@ class DatabaseHelper {
       final now = _now();
       final rows = await db.query(
         'transactions',
-        columns: ['cloud_id'],
+        columns: ['cloud_id', 'deleted_at'],
         where: 'id = ?',
         whereArgs: [id],
         limit: 1,
       );
       final cloudId = rows.isEmpty ? null : rows.first['cloud_id'] as String?;
+      final deletedAt =
+          rows.isEmpty ? null : rows.first['deleted_at'] as String?;
       final r = await db.update(
         'transactions',
         {
@@ -2052,12 +2056,14 @@ class DatabaseHelper {
         where: 'id = ?',
         whereArgs: [id],
       );
-      if (cloudId != null) {
+      if (cloudId != null && deletedAt != null) {
+        // استعد فقط التوزيعات التي حُذفت مع هذه العملية تحديداً.
+        // تبقى التوزيعات القديمة الملغاة بسبب إعادة التوزيع محذوفة.
         await db.update(
           'payment_allocations',
           {'is_deleted': 0, 'updated_at': now},
-          where: 'payment_cloud_id = ?',
-          whereArgs: [cloudId],
+          where: 'payment_cloud_id = ? AND is_deleted = 1 AND updated_at = ?',
+          whereArgs: [cloudId, deletedAt],
         );
       }
       _notifyChanged();
