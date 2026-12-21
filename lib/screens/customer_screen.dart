@@ -764,8 +764,14 @@ class _CustomerScreenState extends State<CustomerScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 10),
-                  DropdownButtonFormField<String>(
+                  if (_allTx.any((t) =>
+                      !t.isDeleted &&
+                      !t.isReturn &&
+                      (t.type == 'debt' || t.type == 'payment') &&
+                      t.cloudId != null &&
+                      t.cloudId!.isNotEmpty)) ...[
+                    const SizedBox(height: 10),
+                    DropdownButtonFormField<String>(
                         value: originalTransactionCloudId,
                         isExpanded: true,
                         decoration: const InputDecoration(
@@ -794,7 +800,8 @@ class _CustomerScreenState extends State<CustomerScreen> {
                             : (value) => setStateDialog(
                                   () => originalTransactionCloudId = value,
                                 ),
-                  ),
+                    ),
+                  ],
                 ],
               ],
             ),
