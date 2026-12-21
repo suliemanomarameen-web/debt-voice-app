@@ -427,15 +427,19 @@ class CashboxService {
       if (boxes.isEmpty) {
         throw StateError('لا يوجد صندوق مفعّل');
       }
-      final orderedIds = boxes
-          .map((b) => b['cashbox_id'] as String)
-          .where((id) => id != preferredCashboxId)
-          .toList();
       final validPreferred = boxes.any(
         (b) => b['cashbox_id'] == preferredCashboxId,
       )
           ? preferredCashboxId
-          : defaultCashboxId;
+          : (boxes.any((b) => b['cashbox_id'] == defaultCashboxId)
+              ? defaultCashboxId
+              : boxes.first['cashbox_id'] as String);
+      // احسب الصندوق المختار أولاً ثم أضف كل صندوق آخر مرة واحدة فقط.
+      // هذا يمنع تكرار الصندوق 1 إذا وصل معرف صندوق قديم أو غير صالح.
+      final orderedIds = boxes
+          .map((b) => b['cashbox_id'] as String)
+          .where((id) => id != validPreferred)
+          .toList();
       final order = <String>[validPreferred, ...orderedIds];
 
       final debtRows = await txn.rawQuery('''
