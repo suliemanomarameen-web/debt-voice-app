@@ -953,6 +953,12 @@ class _CustomerScreenState extends State<CustomerScreen> {
 
     final isDebt = t.type == 'debt';
     final isReturn = t.items.startsWith('مرتجع');
+    final cashboxesEnabled = await CashboxService.isEnabled();
+    final cashboxes = cashboxesEnabled
+        ? await CashboxService.getCashboxes(enabledOnly: true)
+        : <Map<String, dynamic>>[];
+    String editedCashboxId =
+        t.cashboxId ?? CashboxService.defaultCashboxId;
     final amountCtrl = TextEditingController(text: t.amount.toStringAsFixed(0));
     final itemsCtrl = TextEditingController(
         text: isReturn
@@ -970,9 +976,10 @@ class _CustomerScreenState extends State<CustomerScreen> {
               : isReturn
                   ? 'تعديل المرتجع'
                   : 'تعديل السداد'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
+          content: StatefulBuilder(
+            builder: (dialogContext, setEditState) => Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
               if (t.code != null && t.code!.isNotEmpty) ...[
                 InkWell(
                   onTap: () => _copyCode(t.code!),
@@ -1020,7 +1027,31 @@ class _CustomerScreenState extends State<CustomerScreen> {
                       : Icons.description_outlined),
                 ),
               ),
-            ],
+              if (cashboxesEnabled && cashboxes.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                const Align(
+                  alignment: Alignment.centerRight,
+                  child: Text('الصندوق'),
+                ),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: cashboxes.map((box) {
+                    final id = box['cashbox_id'] as String;
+                    return ChoiceChip(
+                      label: Text(box['name'] as String),
+                      selected: editedCashboxId == id,
+                      onSelected: (_) => setEditState(() {
+                        editedCashboxId = id;
+                      }),
+                      selectedColor:
+                          Color(box['color'] as int).withOpacity(0.25),
+                    );
+                  }).toList(),
+                ),
+              ],
+            ),
+          ),
           ),
           actions: [
             TextButton(
@@ -1044,10 +1075,14 @@ class _CustomerScreenState extends State<CustomerScreen> {
                 final changedFields = <String>[];
                 if (amt != t.amount) changedFields.add('amount');
                 if (newItems != t.items) changedFields.add('items');
+                if (editedCashboxId != (t.cashboxId ?? CashboxService.defaultCashboxId)) {
+                  changedFields.add('cashbox_id');
+                }
 
                 final updatedTx = t.copyWith(
                   amount: amt,
                   items: newItems,
+                  cashboxId: editedCashboxId,
                   updatedBy: accountant,
                   updatedAt: DateTime.now().toIso8601String(),
                   lastModifiedBy: accountant,
@@ -1056,7 +1091,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
 
                 await db.updateTransaction(updatedTx, by: accountant);
                 if (await CashboxService.isEnabled() && t.type == 'payment') {
-                  final cashboxId = t.cashboxId ?? CashboxService.defaultCashboxId;
+                  final cashboxId = editedCashboxId;
                   if (newItems.trim().startsWith('مرتجع')) {
                     await CashboxService.reallocateReturnCredit(
                       transactionId: t.id!,
