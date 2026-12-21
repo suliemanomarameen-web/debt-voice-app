@@ -598,6 +598,22 @@ class DatabaseHelper {
       }, conflictAlgorithm: ConflictAlgorithm.ignore);
       await db.update('transactions', {'cashbox_id': 'cashbox_1'},
           where: 'cashbox_id IS NULL OR cashbox_id = ?', whereArgs: ['']);
+      // احتفظ بعملة العملية ووقت آخر تعديل الأصليين متى كانا موجودين.
+      // بعض قواعد البيانات القديمة جداً لا تحتوي على هذين العمودين؛
+      // في هذه الحالة فقط نستخدم القيم الافتراضية المتوافقة مع مخططها.
+      final transactionColumnInfo =
+          await db.rawQuery('PRAGMA table_info(transactions)');
+      final transactionColumnNames = transactionColumnInfo
+          .map((column) => column['name'] as String)
+          .toSet();
+      final currencyExpression = transactionColumnNames.contains('currency')
+          ? "COALESCE(t.currency, 'YER')"
+          : "'YER'";
+      final updatedAtExpression =
+          transactionColumnNames.contains('updated_at')
+              ? 'COALESCE(t.updated_at, t.created_at, CURRENT_TIMESTAMP)'
+              : 'COALESCE(t.created_at, CURRENT_TIMESTAMP)';
+
       await db.execute('''
         INSERT OR IGNORE INTO payment_allocations(
           allocation_id, payment_cloud_id, customer_cloud_id, cashbox_id,
@@ -609,9 +625,9 @@ class DatabaseHelper {
           c.cloud_id,
           'cashbox_1',
           t.amount,
-          'YER',
+          $currencyExpression,
           COALESCE(t.created_at, CURRENT_TIMESTAMP),
-          COALESCE(t.created_at, CURRENT_TIMESTAMP),
+          $updatedAtExpression,
           COALESCE(t.is_deleted, 0)
         FROM transactions t
         LEFT JOIN customers c ON c.id = t.customer_id
