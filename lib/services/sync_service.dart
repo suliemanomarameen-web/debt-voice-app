@@ -1873,11 +1873,23 @@ class SyncService {
         whereArgs: [''],
       );
       for (final row in transactions) {
+        final transactionId = row['id'] as int;
+        final cloudId = const Uuid().v4();
         await db.update(
           'transactions',
-          {'cloud_id': const Uuid().v4()},
+          {'cloud_id': cloudId},
           where: 'id = ?',
-          whereArgs: [row['id']],
+          whereArgs: [transactionId],
+        );
+
+        // Migration v18 may have created a legacy allocation reference before
+        // this transaction received its first cloud_id. Keep that reference
+        // aligned so the allocation follows the transaction during sync.
+        await db.update(
+          'payment_allocations',
+          {'payment_cloud_id': cloudId},
+          where: 'payment_cloud_id = ?',
+          whereArgs: ['legacy-$transactionId'],
         );
       }
 
