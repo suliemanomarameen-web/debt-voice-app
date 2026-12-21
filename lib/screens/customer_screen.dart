@@ -11,6 +11,7 @@ import '../services/code_service.dart';
 import '../services/date_filter.dart';
 import '../services/export_service.dart';
 import '../services/logger_service.dart';
+import '../services/cashbox_service.dart';
 import '../services/pdf_service.dart';
 import '../services/permission_gate.dart';
 import '../services/whatsapp_service.dart';
@@ -785,7 +786,10 @@ class _CustomerScreenState extends State<CustomerScreen> {
                           }
 
                           final createdAt = DateTime.now().toIso8601String();
-                          await db.insertTransaction(Transaction(
+                          final cashboxId =
+                              await CashboxService.detectCashbox(extraText, type);
+                          final transactionId =
+                              await db.insertTransaction(Transaction(
                             customerId: _customer.id!,
                             code: code,
                             accountant: accountant,
@@ -793,8 +797,15 @@ class _CustomerScreenState extends State<CustomerScreen> {
                             amount: amt,
                             type: storedType,
                             items: extraText,
+                            cashboxId: cashboxId,
                             createdAt: createdAt,
                           ));
+                          if (type == 'payment') {
+                            await CashboxService.allocatePayment(
+                              paymentTransactionId: transactionId,
+                              preferredCashboxId: cashboxId,
+                            );
+                          }
 
                           final typeLabel = {
                             'debt': 'دين',
