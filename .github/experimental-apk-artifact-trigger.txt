@@ -1,1 +1,0 @@
-One-time trigger for experimental APK artifact delivery.
