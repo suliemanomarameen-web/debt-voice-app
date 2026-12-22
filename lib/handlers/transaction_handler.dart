@@ -229,6 +229,7 @@ class TransactionHandler {
         customerName: customer.name,
         newBalance: newBalance,
         currency: parsed.currency,
+        isOwed: storedType == 'debt',
       );
 
       // 10. بناء تفاصيل الإشعار
