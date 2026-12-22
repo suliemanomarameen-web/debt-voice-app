@@ -548,10 +548,20 @@ class _CustomersTabState extends State<CustomersTab> {
               children: [
                 TextField(
                   controller: _searchController,
-                  style: TextStyle(color: theme.colorScheme.onSurface),
-                  cursorColor: theme.colorScheme.primary,
+                  style: TextStyle(
+                    color: theme.brightness == Brightness.dark
+                        ? theme.colorScheme.onSurface
+                        : Colors.black87,
+                  ),
+                  cursorColor: theme.brightness == Brightness.dark
+                      ? theme.colorScheme.primary
+                      : Colors.black87,
                   decoration: InputDecoration(
-                    hintStyle: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+                    hintStyle: TextStyle(
+                      color: theme.brightness == Brightness.dark
+                          ? theme.colorScheme.onSurfaceVariant
+                          : Colors.black54,
+                    ),
                     hintText: 'ابحث بالاسم...',
                     prefixIcon: const Icon(Icons.search),
                     suffixIcon: _search.isEmpty
@@ -571,7 +581,9 @@ class _CustomersTabState extends State<CustomersTab> {
                         borderRadius: BorderRadius.circular(12)),
                     isDense: true,
                     filled: true,
-                    fillColor: theme.colorScheme.surfaceContainerHighest,
+                    fillColor: theme.brightness == Brightness.dark
+                        ? theme.colorScheme.surfaceContainerHighest
+                        : Colors.white,
                   ),
                   onChanged: (v) {
                     setState(() {
