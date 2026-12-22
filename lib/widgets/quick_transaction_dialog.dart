@@ -71,6 +71,25 @@ class QuickTransactionDialog {
 
     if (!context.mounted) return false;
 
+    Widget keepFocusedFieldVisible(Widget child) => Builder(
+          builder: (fieldContext) => Focus(
+            onFocusChange: (focused) {
+              if (!focused) return;
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (fieldContext.mounted) {
+                  Scrollable.ensureVisible(
+                    fieldContext,
+                    duration: const Duration(milliseconds: 220),
+                    curve: Curves.easeOut,
+                    alignment: 0.18,
+                  );
+                }
+              });
+            },
+            child: child,
+          ),
+        );
+
     // 4. عرض النافذة
     final result = await showDialog<bool>(
       context: context,
@@ -161,7 +180,7 @@ class QuickTransactionDialog {
                       ),
                     if (selectedCustomer == null) ...[
                       const SizedBox(height: 8),
-                      TextField(
+                      keepFocusedFieldVisible(TextField(
                         controller: searchCtrl,
                         decoration: InputDecoration(
                           hintText: 'ابحث بالاسم...',
@@ -199,7 +218,7 @@ class QuickTransactionDialog {
                             }
                           });
                         },
-                      ),
+                      ))
                       const SizedBox(height: 8),
                       Container(
                         constraints: const BoxConstraints(maxHeight: 180),
@@ -390,7 +409,7 @@ class QuickTransactionDialog {
                     const Divider(height: 24),
 
                     // ============ المبلغ ============
-                    TextField(
+                    keepFocusedFieldVisible(TextField(
                       controller: amountCtrl,
                       keyboardType: TextInputType.number,
                       decoration: InputDecoration(
@@ -403,7 +422,7 @@ class QuickTransactionDialog {
                         contentPadding: const EdgeInsets.symmetric(
                             horizontal: 12, vertical: 12),
                       ),
-                    ),
+                    ))
                     const SizedBox(height: 16),
 
                     // ============ البيان / الأصناف ============
@@ -417,7 +436,7 @@ class QuickTransactionDialog {
                         ),
                       ),
                       const SizedBox(height: 6),
-                      TextField(
+                      keepFocusedFieldVisible(TextField(
                         controller: noteCtrl,
                         onChanged: (value) async {
                           detectedCashboxId = await CashboxService.detectCashbox(value, type);
@@ -434,10 +453,10 @@ class QuickTransactionDialog {
                           contentPadding: const EdgeInsets.symmetric(
                               horizontal: 12, vertical: 12),
                         ),
-                      ),
+                      ))
                     ],
                     if (type != 'payment') ...[
-                      TextField(
+                      keepFocusedFieldVisible(TextField(
                         controller: itemsCtrl,
                         onChanged: (value) async {
                           detectedCashboxId = await CashboxService.detectCashbox(value, type);
@@ -454,7 +473,7 @@ class QuickTransactionDialog {
                           contentPadding: const EdgeInsets.symmetric(
                               horizontal: 12, vertical: 12),
                         ),
-                      ),
+                      ))
                     ],
                     if (cashboxesEnabled && cashboxes.isNotEmpty) ...[
                       const SizedBox(height: 8),
