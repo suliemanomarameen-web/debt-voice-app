@@ -28,13 +28,16 @@ class _CustomersTabState extends State<CustomersTab> {
   List<Customer> _filtered = [];
   String _search = '';
   final TextEditingController _searchController = TextEditingController();
+  final ScrollController _listScrollController = ScrollController();
+  final Map<int, GlobalKey> _customerKeys = {};
   String? _selectedLetter;
   String? _filterType;
-  CustomerStatusFilter _statusFilter = CustomerStatusFilter.active;
+  CustomerStatusFilter _statusFilter = CustomerStatusFilter.all;
 
   @override
   void dispose() {
     _searchController.dispose();
+    _listScrollController.dispose();
     super.dispose();
   }
 
@@ -107,7 +110,6 @@ class _CustomersTabState extends State<CustomersTab> {
       if (_filterType != null && c.accountType != _filterType) return false;
       final normalizedName = _normalizeArabic(c.name);
       if (query.isNotEmpty && !normalizedName.contains(query)) return false;
-      if (_selectedLetter != null && !normalizedName.startsWith(_selectedLetter!)) return false;
       return true;
     }).toList();
 
@@ -123,6 +125,32 @@ class _CustomersTabState extends State<CustomersTab> {
       });
     } else {
       _filtered.sort((a, b) => _normalizeArabic(a.name).compareTo(_normalizeArabic(b.name)));
+    }
+  }
+
+  Future<void> _jumpToLetter(String letter) async {
+    final index = _filtered.indexWhere(
+      (customer) => _initialLetter(customer.name) == letter,
+    );
+    if (index < 0 || !_listScrollController.hasClients) return;
+    setState(() => _selectedLetter = letter);
+    // Move close to the target first so ListView.builder creates its keyed row.
+    final estimatedOffset = (index * 88.0).clamp(
+      0.0,
+      _listScrollController.position.maxScrollExtent,
+    );
+    _listScrollController.jumpTo(estimatedOffset);
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
+    final key = _customerKeys[_filtered[index].id!];
+    final targetContext = key?.currentContext;
+    if (targetContext != null) {
+      await Scrollable.ensureVisible(
+        targetContext,
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.easeOut,
+        alignment: 0.05,
+      );
     }
   }
 
@@ -538,152 +566,116 @@ class _CustomersTabState extends State<CustomersTab> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('الحسابات'),
+        title: Padding(
+          padding: const EdgeInsets.only(top: 7),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('الحسابات'),
+              PopupMenuButton<String>(
+                tooltip: 'حالة الحسابات',
+                icon: Icon(
+                  Icons.manage_accounts_outlined,
+                  color: _statusFilter == CustomerStatusFilter.all
+                      ? null
+                      : theme.colorScheme.primary,
+                ),
+                onSelected: (value) {
+                  setState(() {
+                    _statusFilter = value == 'active'
+                        ? CustomerStatusFilter.active
+                        : value == 'inactive'
+                            ? CustomerStatusFilter.inactive
+                            : CustomerStatusFilter.all;
+                    _selectedLetter = null;
+                    _applyFilters();
+                  });
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'all', child: Text('حالة الحسابات: الكل')),
+                  PopupMenuItem(value: 'active', child: Text('النشطة')),
+                  PopupMenuItem(value: 'inactive', child: Text('الموقوفة')),
+                ],
+              ),
+              PopupMenuButton<String>(
+                tooltip: 'نوع الحسابات',
+                icon: Icon(
+                  Icons.category_outlined,
+                  color: _filterType == null ? null : theme.colorScheme.primary,
+                ),
+                onSelected: (value) {
+                  setState(() {
+                    _filterType = value == 'all' ? null : value;
+                    _selectedLetter = null;
+                    _applyFilters();
+                  });
+                },
+                itemBuilder: (_) => [
+                  const PopupMenuItem(value: 'all', child: Text('نوع الحسابات: الكل')),
+                  ...AccountType.all.map((type) => PopupMenuItem(
+                        value: type,
+                        child: Text(AccountType.labelsAr[type] ?? type),
+                      )),
+                ],
+              ),
+            ],
+          ),
+        ),
         bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(140),
+          preferredSize: const Size.fromHeight(64),
           child: Padding(
-            padding:
-                const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: Column(
-              children: [
-                TextField(
-                  controller: _searchController,
-                  style: TextStyle(
-                    color: theme.brightness == Brightness.dark
-                        ? theme.colorScheme.onSurface
-                        : Colors.black87,
-                  ),
-                  cursorColor: theme.brightness == Brightness.dark
-                      ? theme.colorScheme.primary
-                      : Colors.black87,
-                  decoration: InputDecoration(
-                    hintStyle: TextStyle(
-                      color: theme.brightness == Brightness.dark
-                          ? theme.colorScheme.onSurfaceVariant
-                          : Colors.black54,
-                    ),
-                    hintText: 'ابحث بالاسم...',
-                    prefixIcon: const Icon(Icons.search),
-                    suffixIcon: _search.isEmpty
-                        ? null
-                        : IconButton(
-                            tooltip: 'مسح البحث',
-                            icon: const Icon(Icons.close),
-                            onPressed: () {
-                              _searchController.clear();
-                              setState(() {
-                                _search = '';
-                                _applyFilters();
-                              });
-                            },
-                          ),
-                    border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12)),
-                    isDense: true,
-                    filled: true,
-                    fillColor: theme.brightness == Brightness.dark
-                        ? theme.colorScheme.surfaceContainerHighest
-                        : Colors.white,
-                  ),
-                  onChanged: (v) {
-                    setState(() {
-                      _search = v;
-                      _selectedLetter = null;
-                      _applyFilters();
-                    });
-                  },
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+            child: TextField(
+              controller: _searchController,
+              style: TextStyle(
+                color: theme.brightness == Brightness.dark
+                    ? theme.colorScheme.onSurface
+                    : Colors.black87,
+              ),
+              cursorColor: theme.brightness == Brightness.dark
+                  ? theme.colorScheme.primary
+                  : Colors.black87,
+              decoration: InputDecoration(
+                hintStyle: TextStyle(
+                  color: theme.brightness == Brightness.dark
+                      ? theme.colorScheme.onSurfaceVariant
+                      : Colors.black54,
                 ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    ChoiceChip(
-                      label: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: const [
-                          Icon(Icons.check_circle, size: 14),
-                          SizedBox(width: 4),
-                          Text('النشطون'),
-                        ],
-                      ),
-                      selected: _statusFilter == CustomerStatusFilter.active,
-                      onSelected: (_) {
-                        setState(() {
-                          _statusFilter = CustomerStatusFilter.active;
-                          _applyFilters();
-                        });
-                      },
-                    ),
-                    const SizedBox(width: 6),
-                    ChoiceChip(
-                      avatar: _inactiveCount > 0
-                          ? CircleAvatar(
-                              backgroundColor: Colors.orange,
-                              radius: 8,
-                              child: Text(
-                                '$_inactiveCount',
-                                style: const TextStyle(
-                                  fontSize: 9,
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            )
-                          : null,
-                      label: const Text('الموقوفون'),
-                      selected:
-                          _statusFilter == CustomerStatusFilter.inactive,
-                      onSelected: (_) {
-                        setState(() {
-                          _statusFilter = CustomerStatusFilter.inactive;
-                          _applyFilters();
-                        });
-                      },
-                    ),
-                    const SizedBox(width: 6),
-                    ChoiceChip(
-                      label: const Text('الكل'),
-                      selected: _statusFilter == CustomerStatusFilter.all,
-                      onSelected: (_) {
-                        setState(() {
-                          _statusFilter = CustomerStatusFilter.all;
-                          _applyFilters();
-                        });
-                      },
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      FilterChip(
-                        label: const Text('كل الأنواع'),
-                        selected: _filterType == null,
-                        onSelected: (_) {
-                          setState(() => _filterType = null);
-                          _applyFilters();
+                hintText: 'ابحث بالاسم...',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: _search.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'مسح البحث',
+                        icon: const Icon(Icons.close),
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() {
+                            _search = '';
+                            _selectedLetter = null;
+                            _applyFilters();
+                          });
                         },
                       ),
-                      const SizedBox(width: 6),
-                      ...AccountType.all.map((t) => Padding(
-                            padding: const EdgeInsets.only(left: 6),
-                            child: FilterChip(
-                              label: Text(AccountType.labelsAr[t]!),
-                              selected: _filterType == t,
-                              onSelected: (_) {
-                                setState(() => _filterType = t);
-                                _applyFilters();
-                              },
-                            ),
-                          )),
-                    ],
-                  ),
-                ),
-              ],
+                border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12)),
+                isDense: true,
+                filled: true,
+                fillColor: theme.brightness == Brightness.dark
+                    ? theme.colorScheme.surfaceContainerHighest
+                    : Colors.white,
+              ),
+              onChanged: (value) {
+                setState(() {
+                  _search = value;
+                  _selectedLetter = null;
+                  _applyFilters();
+                });
+              },
             ),
           ),
         ),
+      ),
       ),
       floatingActionButton: Column(
         mainAxisSize: MainAxisSize.min,
@@ -771,6 +763,7 @@ class _CustomersTabState extends State<CustomersTab> {
                 : RefreshIndicator(
                     onRefresh: _refresh,
                     child: ListView.builder(
+                      controller: _listScrollController,
                       padding: const EdgeInsets.all(8),
                       itemCount: _filtered.length,
                       itemBuilder: (_, i) {
@@ -794,10 +787,13 @@ class _CustomersTabState extends State<CustomersTab> {
                               textColor = Colors.red.shade700;
                             }
                             return Card(
+                              key: _customerKeys.putIfAbsent(c.id!, () => GlobalKey()),
                               color: !c.isActive
                                   ? theme.colorScheme.surfaceContainerHighest.withOpacity(0.5)
                                   : (overLimit ? Colors.red.withOpacity(0.08) : null),
                               child: ListTile(
+                                dense: true,
+                                visualDensity: const VisualDensity(vertical: -2),
                                 leading: Stack(
                                   children: [
                                     CircleAvatar(
@@ -863,12 +859,7 @@ class _CustomersTabState extends State<CustomersTab> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: _availableLetters.map((letter) => Expanded(
                   child: InkWell(
-                    onTap: () {
-                      setState(() {
-                        _selectedLetter = _selectedLetter == letter ? null : letter;
-                        _applyFilters();
-                      });
-                    },
+                    onTap: () => _jumpToLetter(letter),
                     child: Center(
                       child: Text(letter, style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: _selectedLetter == letter ? theme.colorScheme.primary : theme.colorScheme.onSurfaceVariant)),
                     ),
