@@ -760,14 +760,14 @@ class ParserService {
     // والمبلغ قبل كلمة "مرتجع" أو جاء البيان بعدها.
     final normalized = _normalizeForCompare(text)
         .replaceAll('\u0640', '')
-        .replaceAll(RegExp(r'\\s+'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
 
     final toCustomerPrefix = RegExp(
-      r'^(?:وصل(?:ني)?|استلم(?:ت)?)\\s+(?:مرتجع\\s+)?ل(?:ه)?(?:\\s|$)',
+      r'^(?:وصل(?:ني)?|استلم(?:ت)?)\s+(?:مرتجع\s+)?ل(?:ه)?(?:\s|$)',
     );
     final fromCustomerPrefix = RegExp(
-      r'^(?:سجل|قيد)\\s+(?:مرتجع\\s+)?على(?:ه)?(?:\\s|$)',
+      r'^(?:سجل|قيد)\s+(?:مرتجع\s+)?على(?:ه)?(?:\s|$)',
     );
 
     if (_containsAny(text, KeywordsService.get(KeywordsService.catReturnToCustomer)) ||
