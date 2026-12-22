@@ -135,7 +135,7 @@ class _CustomersTabState extends State<CustomersTab> {
     if (index < 0 || !_listScrollController.hasClients) return;
     setState(() => _selectedLetter = letter);
     // Move close to the target first so ListView.builder creates its keyed row.
-    final estimatedOffset = (index * 88.0).clamp(
+    final estimatedOffset = (index * 92.0).clamp(
       0.0,
       _listScrollController.position.maxScrollExtent,
     );
@@ -764,6 +764,7 @@ class _CustomersTabState extends State<CustomersTab> {
                     child: ListView.builder(
                       controller: _listScrollController,
                       padding: const EdgeInsets.all(8),
+                      itemExtent: 92,
                       itemCount: _filtered.length,
                       itemBuilder: (_, i) {
                         final c = _filtered[i];
