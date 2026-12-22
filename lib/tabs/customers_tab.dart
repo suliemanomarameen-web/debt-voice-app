@@ -135,7 +135,7 @@ class _CustomersTabState extends State<CustomersTab> {
     if (index < 0 || !_listScrollController.hasClients) return;
     setState(() => _selectedLetter = letter);
     // Move close to the target first so ListView.builder creates its keyed row.
-    final estimatedOffset = (index * 92.0).clamp(
+    final estimatedOffset = (index * 76.0).clamp(
       0.0,
       _listScrollController.position.maxScrollExtent,
     );
@@ -558,6 +558,30 @@ class _CustomersTabState extends State<CustomersTab> {
     );
   }
 
+  PopupMenuItem<String> _filterMenuItem(String value, String label, bool selected) {
+    final color = selected ? Theme.of(context).colorScheme.primary : null;
+    return PopupMenuItem<String>(
+      value: value,
+      child: Row(
+        children: [
+          Expanded(child: Text(label, style: TextStyle(
+            color: color,
+            fontWeight: selected ? FontWeight.bold : FontWeight.normal,
+          ))),
+          if (selected) Icon(Icons.check_circle, size: 18, color: color),
+        ],
+      ),
+    );
+  }
+
+  String get _statusLabel => _statusFilter == CustomerStatusFilter.all
+      ? 'الكل'
+      : _statusFilter == CustomerStatusFilter.active ? 'نشطة' : 'موقوفة';
+
+  String get _typeLabel => _filterType == null
+      ? 'الكل'
+      : (AccountType.labelsAr[_filterType] ?? _filterType!);
+
   int get _inactiveCount => _allCustomers.where((c) => !c.isActive).length;
 
   @override
@@ -573,7 +597,7 @@ class _CustomersTabState extends State<CustomersTab> {
             children: [
               const Text('الحسابات'),
               PopupMenuButton<String>(
-                tooltip: 'حالة الحسابات',
+                tooltip: 'الحالة: ${_statusFilter == CustomerStatusFilter.all ? 'الكل' : _statusFilter == CustomerStatusFilter.active ? 'نشطة' : 'موقوفة'}',
                 icon: Icon(
                   Icons.manage_accounts_outlined,
                   color: _statusFilter == CustomerStatusFilter.all
@@ -591,14 +615,15 @@ class _CustomersTabState extends State<CustomersTab> {
                     _applyFilters();
                   });
                 },
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'all', child: Text('حالة الحسابات: الكل')),
-                  PopupMenuItem(value: 'active', child: Text('النشطة')),
-                  PopupMenuItem(value: 'inactive', child: Text('الموقوفة')),
+                itemBuilder: (_) => [
+                  _filterMenuItem('all', 'الكل', _statusFilter == CustomerStatusFilter.all),
+                  _filterMenuItem('active', 'نشطة', _statusFilter == CustomerStatusFilter.active),
+                  _filterMenuItem('inactive', 'موقوفة', _statusFilter == CustomerStatusFilter.inactive),
                 ],
+                child: const SizedBox.shrink(),
               ),
               PopupMenuButton<String>(
-                tooltip: 'نوع الحسابات',
+                tooltip: 'النوع: ${_filterType == null ? 'الكل' : (AccountType.labelsAr[_filterType] ?? _filterType!)}',
                 icon: Icon(
                   Icons.category_outlined,
                   color: _filterType == null ? null : theme.colorScheme.primary,
@@ -611,11 +636,10 @@ class _CustomersTabState extends State<CustomersTab> {
                   });
                 },
                 itemBuilder: (_) => [
-                  const PopupMenuItem(value: 'all', child: Text('نوع الحسابات: الكل')),
-                  ...AccountType.all.map((type) => PopupMenuItem(
-                        value: type,
-                        child: Text(AccountType.labelsAr[type] ?? type),
-                      )),
+                  _filterMenuItem('all', 'الكل', _filterType == null),
+                  ...AccountType.all.map((type) => _filterMenuItem(
+                    type, AccountType.labelsAr[type] ?? type, _filterType == type,
+                  )),
                 ],
               ),
             ],
@@ -764,7 +788,7 @@ class _CustomersTabState extends State<CustomersTab> {
                     child: ListView.builder(
                       controller: _listScrollController,
                       padding: const EdgeInsets.all(8),
-                      itemExtent: 92,
+                      itemExtent: 76,
                       itemCount: _filtered.length,
                       itemBuilder: (_, i) {
                         final c = _filtered[i];
@@ -786,7 +810,7 @@ class _CustomersTabState extends State<CustomersTab> {
                                   : (overLimit ? Colors.red.withOpacity(0.08) : null),
                               child: ListTile(
                                 dense: true,
-                                visualDensity: const VisualDensity(vertical: -2),
+                                
                                 leading: Stack(
                                   children: [
                                     CircleAvatar(
@@ -845,20 +869,44 @@ class _CustomersTabState extends State<CustomersTab> {
                   ),
           ),
           if (_search.isEmpty && _availableLetters.isNotEmpty)
-            Container(
-              width: 26,
-              margin: const EdgeInsets.symmetric(vertical: 8),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: _availableLetters.map((letter) => Expanded(
-                  child: InkWell(
-                    onTap: () => _jumpToLetter(letter),
-                    child: Center(
-                      child: Text(letter, style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: _selectedLetter == letter ? theme.colorScheme.primary : theme.colorScheme.onSurfaceVariant)),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final letters = _availableLetters;
+                void selectAt(double y) {
+                  if (letters.isEmpty || constraints.maxHeight <= 0) return;
+                  final index = (y / constraints.maxHeight * letters.length)
+                      .floor()
+                      .clamp(0, letters.length - 1);
+                  final letter = letters[index];
+                  if (_selectedLetter != letter) _jumpToLetter(letter);
+                }
+                return GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onVerticalDragStart: (details) => selectAt(details.localPosition.dy),
+                  onVerticalDragUpdate: (details) => selectAt(details.localPosition.dy),
+                  child: Container(
+                    width: 28,
+                    margin: const EdgeInsets.symmetric(vertical: 8),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: letters.map((letter) => Expanded(
+                        child: Center(
+                          child: Text(
+                            letter,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                              color: _selectedLetter == letter
+                                  ? theme.colorScheme.primary
+                                  : theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      )).toList(),
                     ),
                   ),
-                )).toList(),
-              ),
+                );
+              },
             ),
         ],
       ),
