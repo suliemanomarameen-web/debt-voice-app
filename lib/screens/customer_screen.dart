@@ -683,7 +683,7 @@ keepFocusedFieldVisible(                TextField(
                   keyboardType: TextInputType.number,
                   enabled: !isSaving,
                   decoration: const InputDecoration(labelText: 'المبلغ'),
-                ))
+                )),
                 const SizedBox(height: 12),
 keepFocusedFieldVisible(                TextField(
                   controller: itemsCtrl,
@@ -701,7 +701,7 @@ keepFocusedFieldVisible(                TextField(
                         ? Icons.description_outlined
                         : Icons.inventory_2_outlined),
                   ),
-                ))
+                )),
                 if (cashboxesEnabled && cashboxes.isNotEmpty) ...[
                   const SizedBox(height: 8),
                   const Align(
