@@ -2001,6 +2001,8 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
                         Expanded(
                           child: Text(
                             _customer.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: 22,
                               fontWeight: FontWeight.bold,
@@ -2115,19 +2117,34 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
                   ],
                 ),
               ),
+              const SizedBox(width: 8),
+              SizedBox(
+                width: 104,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    const Text(
+                      'الرصيد المتبقي',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 10, color: Colors.grey),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      '${_balance.toStringAsFixed(0)} ريال',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                        color: balanceColor,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ],
-          ),
-          const SizedBox(height: 8),
-          const Divider(height: 12),
-          const Text('الرصيد المتبقي',
-              style: TextStyle(fontSize: 13, color: Colors.grey)),
-          Text(
-            '${_balance.toStringAsFixed(0)} ريال',
-            style: TextStyle(
-              fontSize: 27,
-              fontWeight: FontWeight.bold,
-              color: balanceColor,
-            ),
           ),
           if (_cashboxBalances.isNotEmpty) ...[
             const SizedBox(height: 10),
