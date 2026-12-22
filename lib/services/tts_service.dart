@@ -149,10 +149,16 @@ class TtsService {
     required String customerName,
     required double newBalance,
     required String currency,
+    bool? isOwed,
   }) async {
     final amountStr = _numToWords(amount);
     final cur = _currencyName(currency);
     final typeAr = _typeAr(type);
+
+    // اتجاه العملية يحدده نوعها، لا إشارة الرصيد النهائي؛ فقد يصبح
+    // الرصيد صفراً أو يبقى دائناً بعد سداد جزئي دون أن يتغير اتجاه العملية.
+    final owed = isOwed ?? (type == 'دين' || type == 'debt');
+    final direction = owed ? 'عَلَى' : 'لِـ';
 
     if (newBalance == 0) {
       final msg = VoicePromptsService.getResponse(
@@ -162,39 +168,27 @@ class TtsService {
           'amount': amountStr,
           'currency': cur,
           'customer': customerName,
+          'direction': direction,
         },
       );
       await speak(msg);
       return;
     }
 
-    if (newBalance > 0) {
-      final balStr = _numToWords(newBalance);
-      final msg = VoicePromptsService.getResponse(
-        VoicePromptsService.tConfirmDebt,
-        vars: {
-          'type': typeAr,
-          'amount': amountStr,
-          'currency': cur,
-          'customer': customerName,
-          'balance': balStr,
-        },
-      );
-      await speak(msg);
-    } else {
-      final balStr = _numToWords(-newBalance);
-      final msg = VoicePromptsService.getResponse(
-        VoicePromptsService.tConfirmPayment,
-        vars: {
-          'type': typeAr,
-          'amount': amountStr,
-          'currency': cur,
-          'customer': customerName,
-          'balance': balStr,
-        },
-      );
-      await speak(msg);
-    }
+    final balStr = _numToWords(newBalance.abs());
+    final msg = VoicePromptsService.getResponse(
+      owed
+          ? VoicePromptsService.tConfirmDebt
+          : VoicePromptsService.tConfirmPayment,
+      vars: {
+        'type': typeAr,
+        'amount': amountStr,
+        'currency': cur,
+        'customer': customerName,
+        'balance': balStr,
+      },
+    );
+    await speak(msg);
   }
 
   static Future<void> speakBalance({
