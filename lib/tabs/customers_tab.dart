@@ -620,7 +620,6 @@ class _CustomersTabState extends State<CustomersTab> {
                   _filterMenuItem('active', 'نشطة', _statusFilter == CustomerStatusFilter.active),
                   _filterMenuItem('inactive', 'موقوفة', _statusFilter == CustomerStatusFilter.inactive),
                 ],
-                child: const SizedBox.shrink(),
               ),
               PopupMenuButton<String>(
                 tooltip: 'النوع: ${_filterType == null ? 'الكل' : (AccountType.labelsAr[_filterType] ?? _filterType!)}',
@@ -882,6 +881,7 @@ class _CustomersTabState extends State<CustomersTab> {
                 }
                 return GestureDetector(
                   behavior: HitTestBehavior.opaque,
+                  onTapDown: (details) => selectAt(details.localPosition.dy),
                   onVerticalDragStart: (details) => selectAt(details.localPosition.dy),
                   onVerticalDragUpdate: (details) => selectAt(details.localPosition.dy),
                   child: Container(
