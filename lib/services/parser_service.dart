@@ -756,15 +756,28 @@ class ParserService {
   }
 
   static String? _detectReturnDirection(String text) {
-    final normalized = _normalizeForCompare(text);
+    // الاتجاه يستخرج من فعل الأمر ومقدّمة الجملة، حتى لو جاء اسم الحساب
+    // والمبلغ قبل كلمة "مرتجع" أو جاء البيان بعدها.
+    final normalized = _normalizeForCompare(text)
+        .replaceAll('\u0640', '')
+        .replaceAll(RegExp(r'\\s+'), ' ')
+        .trim();
+
+    final toCustomerPrefix = RegExp(
+      r'^(?:وصل(?:ني)?|استلم(?:ت)?)\\s+(?:مرتجع\\s+)?ل(?:ه)?(?:\\s|$)',
+    );
+    final fromCustomerPrefix = RegExp(
+      r'^(?:سجل|قيد)\\s+(?:مرتجع\\s+)?على(?:ه)?(?:\\s|$)',
+    );
+
     if (_containsAny(text, KeywordsService.get(KeywordsService.catReturnToCustomer)) ||
-        RegExp(r'^وصل(?:ني)?\s+(?:مرتجع\s+)?ل(?:ه)?(?:\s|$)')
-            .hasMatch(normalized)) {
+        toCustomerPrefix.hasMatch(normalized) ||
+        normalized.contains('مرتجع له')) {
       return 'مرتجع له';
     }
     if (_containsAny(text, KeywordsService.get(KeywordsService.catReturnFromCustomer)) ||
-        RegExp(r'^سجل(?:\s+مرتجع)?\s+على(?:ه)?(?:\s|$)')
-            .hasMatch(normalized)) {
+        fromCustomerPrefix.hasMatch(normalized) ||
+        normalized.contains('مرتجع عليه')) {
       return 'مرتجع عليه';
     }
     return null;
