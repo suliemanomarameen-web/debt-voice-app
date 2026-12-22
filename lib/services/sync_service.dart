@@ -9,6 +9,7 @@ import 'gdrive_service.dart';
 import 'logger_service.dart';
 import 'settings_service.dart';
 import 'whatsapp_template_service.dart';
+import 'keywords_service.dart';
 import 'accountants_service.dart';
 import 'device_service.dart';
 import 'code_service.dart';
@@ -1201,6 +1202,17 @@ class SyncService {
     _isImportingSettings = true;
     try {
       for (final entry in settingsMap.entries) {
+        if (entry.key == KeywordsService.syncKey &&
+            entry.value is String) {
+          try {
+            await KeywordsService.importSerializedConfiguration(
+              entry.value as String,
+            );
+          } catch (e) {
+            debugPrint('⚠️ Import voice keywords: $e');
+          }
+          continue;
+        }
         if (entry.key == WhatsAppTemplateService.syncKey &&
             entry.value is String) {
           try {
@@ -1972,6 +1984,8 @@ class SyncService {
 
       sharedSettingsMap[WhatsAppTemplateService.syncKey] =
           await WhatsAppTemplateService.getSerializedConfiguration();
+      sharedSettingsMap[KeywordsService.syncKey] =
+          KeywordsService.exportSerializedConfiguration();
 
       final codeSettingsMap = {
         'debt_prefix': await CodeService.getDebtPrefix(),
