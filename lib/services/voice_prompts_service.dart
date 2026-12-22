@@ -166,11 +166,11 @@ class VoicePromptsService {
 
     // 🆕 نصوص TtsService
     tConfirmZero:
-        'تَمَّ تَسْجِيلُ {type} بِمَبْلَغِ {amount} {currency}. حِسَابُ {customer} أَصْبَحَ مُتَوَازِنًا',
+        'تَمَّ تَسْجِيلُ {type} بِمَبْلَغِ {amount} {currency} {direction} {customer}. أَصْبَحَ الحِسَابُ مُتَوَازِنًا',
     tConfirmDebt:
         'تَمَّ تَسْجِيلُ {type} بِمَبْلَغِ {amount} {currency} عَلَى {customer}. الرَّصِيدُ المُتَبَقِّي هُوَ {balance} {currency}',
     tConfirmPayment:
-        'تَمَّ تَسْجِيلُ {type} بِمَبْلَغِ {amount} {currency} مِنْ {customer}. البَاقِي لَهُ هُوَ {balance} {currency}',
+        'تَمَّ تَسْجِيلُ {type} بِمَبْلَغِ {amount} {currency} لِـ {customer}. البَاقِي لَهُ هُوَ {balance} {currency}',
 
     tBalanceDebt: '{customer} عَلَيْهِ {balance} {currency}',
     tBalanceCredit: '{customer} بَاقِي لَهُ {balance} {currency}',
