@@ -150,10 +150,12 @@ class TtsService {
     required double newBalance,
     required String currency,
     bool? isOwed,
+    String accountType = 'customer',
   }) async {
     final amountStr = _numToWords(amount);
     final cur = _currencyName(currency);
     final typeAr = _typeAr(type);
+    final accountLabel = accountType == 'supplier' ? 'المورد' : 'العميل';
 
     // اتجاه العملية يحدده نوعها، لا إشارة الرصيد النهائي؛ فقد يصبح
     // الرصيد صفراً أو يبقى دائناً بعد سداد جزئي دون أن يتغير اتجاه العملية.
@@ -169,6 +171,7 @@ class TtsService {
           'currency': cur,
           'customer': customerName,
           'direction': direction,
+          'account': accountLabel,
         },
       );
       await speak(msg);
@@ -185,6 +188,7 @@ class TtsService {
         'amount': amountStr,
         'currency': cur,
         'customer': customerName,
+        'account': accountLabel,
         'balance': balStr,
       },
     );
