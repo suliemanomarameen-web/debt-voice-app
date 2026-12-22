@@ -66,6 +66,7 @@ class QuickTransactionDialog {
         textDirection: TextDirection.rtl,
         child: StatefulBuilder(
           builder: (ctx, setStateDialog) => AlertDialog(
+            scrollable: true,
             title: Row(
               children: [
                 const Icon(Icons.add_card, color: Colors.teal),
