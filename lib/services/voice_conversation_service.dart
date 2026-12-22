@@ -220,6 +220,20 @@ class VoiceConversationService {
               )
               .trim();
         }
+        }
+
+        // لا نعيد تحليل عبارة التصحيح كأنها عملية جديدة؛ وإلا قد يُستبدل
+        // اسم العميل أو البيان بكلمات مثل "دين" و"سداد".
+        if (!session.hasCustomer) {
+          return _askForField(session, 'customerName');
+        }
+        if (!session.hasAmount) {
+          return _askForField(session, 'amount');
+        }
+        if (session.intent == 'return') {
+          return _askForField(session, 'returnDirection');
+        }
+        return _askTransactionConfirmation(session);
       } else {
         if (correctionField == 'customerName') {
           session.matchedCustomer = null;
