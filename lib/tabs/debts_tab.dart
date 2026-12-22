@@ -558,17 +558,12 @@ class _DebtsTabState extends State<DebtsTab> {
     );
   }
 
+  // لون المبلغ يعكس اتجاه الرصيد فقط؛ سقف الدين لا يغير لون المبلغ.
   Color _balanceColor(Customer c, double bal, ThemeData theme) {
-    if (c.maxBalance != null && c.maxBalance! > 0) {
-      if (bal >= c.maxBalance!) {
-        return Colors.red.shade700;
-      }
-      final ratio = c.balanceRatio(bal);
-      if (ratio < 0.5) return Colors.green.shade700;
-      if (ratio < 0.8) return Colors.amber.shade800;
-      return Colors.red.shade700;
-    }
-    return theme.colorScheme.error;
+    final isDark = theme.brightness == Brightness.dark;
+    if (bal > 0) return isDark ? Colors.red.shade300 : Colors.red.shade700;
+    if (bal < 0) return isDark ? Colors.green.shade300 : Colors.green.shade700;
+    return theme.colorScheme.onSurfaceVariant;
   }
 
   bool _isOverLimit(Customer c, double bal) {
