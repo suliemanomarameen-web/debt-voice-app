@@ -493,7 +493,10 @@ class _CustomersTabState extends State<CustomersTab> {
             child: Column(
               children: [
                 TextField(
+                  style: const TextStyle(color: Colors.black87),
+                  cursorColor: Colors.black87,
                   decoration: InputDecoration(
+                    hintStyle: const TextStyle(color: Colors.black54),
                     hintText: 'ابحث بالاسم...',
                     prefixIcon: const Icon(Icons.search),
                     border: OutlineInputBorder(
