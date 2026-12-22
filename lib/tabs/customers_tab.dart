@@ -598,11 +598,19 @@ class _CustomersTabState extends State<CustomersTab> {
               const Text('الحسابات'),
               PopupMenuButton<String>(
                 tooltip: 'الحالة: ${_statusFilter == CustomerStatusFilter.all ? 'الكل' : _statusFilter == CustomerStatusFilter.active ? 'نشطة' : 'موقوفة'}',
-                icon: Icon(
-                  Icons.manage_accounts_outlined,
-                  color: _statusFilter == CustomerStatusFilter.all
-                      ? null
-                      : theme.colorScheme.primary,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.manage_accounts_outlined,
+                      color: _statusFilter == CustomerStatusFilter.all
+                          ? null
+                          : theme.colorScheme.primary,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 3),
+                    Text('الحالة: $_statusLabel', style: const TextStyle(fontSize: 11)),
+                  ],
                 ),
                 onSelected: (value) {
                   setState(() {
@@ -623,9 +631,17 @@ class _CustomersTabState extends State<CustomersTab> {
               ),
               PopupMenuButton<String>(
                 tooltip: 'النوع: ${_filterType == null ? 'الكل' : (AccountType.labelsAr[_filterType] ?? _filterType!)}',
-                icon: Icon(
-                  Icons.category_outlined,
-                  color: _filterType == null ? null : theme.colorScheme.primary,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.category_outlined,
+                      color: _filterType == null ? null : theme.colorScheme.primary,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 3),
+                    Text('النوع: $_typeLabel', style: const TextStyle(fontSize: 11)),
+                  ],
                 ),
                 onSelected: (value) {
                   setState(() {
