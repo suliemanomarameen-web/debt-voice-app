@@ -155,6 +155,33 @@ void main() {
     }
   });
 
+  test('return direction is retained with Arabic digits and descriptions are not account names', () {
+    final cases = <String, Map<String, String>>{
+      'وصل ل كذا ١٠٠ ريال مرتجع رصيد': {
+        'name': 'كذا',
+        'items': 'مرتجع له: رصيد',
+      },
+      'سجل على كذا ١٠٠ ريال مرتجع رصيد': {
+        'name': 'كذا',
+        'items': 'مرتجع عليه: رصيد',
+      },
+      'وصل ل كذا ١٠٠ ريال جعالة': {
+        'name': 'كذا',
+        'items': 'جعالة',
+      },
+      'سجل على كذا ١٠٠ ريال جعالة': {
+        'name': 'كذا',
+        'items': 'جعالة',
+      },
+    };
+
+    for (final entry in cases.entries) {
+      final parsed = ParserService.parsePartial(entry.key);
+      expect(parsed.customerName, entry.value['name'], reason: entry.key);
+      expect(parsed.items, entry.value['items'], reason: entry.key);
+    }
+  });
+
   test('ordinary debt and payment commands keep their original intent', () {
     final debtCases = ['سجل على خالد 500', 'سجل دين على خالد 500'];
     final paymentCases = ['دفع من خالد 500', 'سجل سداد خالد 500', 'وصل من خالد 500'];
