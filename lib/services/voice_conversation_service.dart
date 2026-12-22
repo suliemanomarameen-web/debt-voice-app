@@ -966,8 +966,14 @@ class VoiceConversationService {
         normalized.contains('صحح اتجاه المرتجع')) return 'returnDirection';
     if (normalized.contains('غير نوع العملية') ||
         normalized.contains('غير نوع العمليه') ||
+        normalized == 'غير النوع' ||
+        normalized.startsWith('غير النوع ') ||
+        normalized.contains('غير نوع') ||
         normalized.contains('غير العملية') ||
         normalized.contains('غير العمليه') ||
+        normalized.contains('اجعل النوع') ||
+        normalized.contains('حول النوع الى') ||
+        normalized.contains('حوّل النوع إلى') ||
         normalized.contains('اجعلها سداد') ||
         normalized.contains('اجعلها دين') ||
         normalized.contains('اجعلها مرتجع') ||
