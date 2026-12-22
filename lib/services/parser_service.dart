@@ -436,17 +436,17 @@ class ParserService {
       return 'statement';
     }
 
-    // النوع الصريح للعملية يتقدم على كلمة "مرتجع" إذا وردت في البيان.
-    // مثال: "سجل دين ... البيان مرتجع" يظل ديناً، و"سجل سداد مرتجع"
-    // يظل سداداً. أما "سجل مرتجع له/عليه" فيبقى مرتجعاً مستقلاً.
+    // كلمة "مرتجع" تحدد نوع العملية أينما وردت في أمر التسجيل،
+    // حتى لو جاءت بعد المبلغ أو داخل البيان. أوامر الاستعلام والإدارة
+    // أعلاه تظل أعلى أولوية ولا تتأثر بهذا الترتيب.
+    if (_containsAny(t, KeywordsService.get(KeywordsService.catReturn))) {
+      return 'return';
+    }
     if (_containsAny(t, ['دين', 'دينا', 'ديناً'])) {
       return 'debt';
     }
     if (_containsAny(t, ['سداد', 'سدد', 'دفع'])) {
       return 'payment';
-    }
-    if (_containsAny(t, KeywordsService.get(KeywordsService.catReturn))) {
-      return 'return';
     }
     if (_containsAny(t, KeywordsService.get(KeywordsService.catPayment))) {
       return 'payment';
@@ -727,7 +727,32 @@ class ParserService {
     // احذف علامات الترقيم من البداية
     after = after.replaceAll(RegExp(r'^[،,.!؟?:;\s]+'), '');
 
+    // نفصل اتجاه المرتجع عن نوع العملية ونحفظه كبادئة معيارية.
+    if (_containsAny(text, KeywordsService.get(KeywordsService.catReturn))) {
+      final direction = _detectReturnDirection(text);
+      if (direction != null) {
+        after = after.replaceFirst(
+          RegExp(r'^مرتجع(?:\s+|$)', caseSensitive: false),
+          '',
+        ).trim();
+        return direction + (after.isEmpty ? '' : ': $after');
+      }
+    }
+
     return after.isEmpty ? null : after.trim();
+  }
+
+  static String? _detectReturnDirection(String text) {
+    final normalized = _normalizeForCompare(text);
+    if (RegExp(r'^وصل(?:ني)?\s+(?:مرتجع\s+)?ل(?:ه)?(?:\s|$)')
+        .hasMatch(normalized)) {
+      return 'مرتجع له';
+    }
+    if (RegExp(r'^سجل(?:\s+مرتجع)?\s+على(?:ه)?(?:\s|$)')
+        .hasMatch(normalized)) {
+      return 'مرتجع عليه';
+    }
+    return null;
   }
 
   /// إذا قمنا بتطبيع الأرقام العربية إلى إنجليزية، نحتاج تحويل الموضع
