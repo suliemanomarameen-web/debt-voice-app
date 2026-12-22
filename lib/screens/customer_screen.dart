@@ -1918,8 +1918,8 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
               Stack(
                 children: [
                   Container(
-                    width: 70,
-                    height: 70,
+                    width: 56,
+                    height: 56,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       color: theme.colorScheme.primary.withOpacity(0.2),
@@ -1943,7 +1943,7 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
                             child: Text(
                               _customer.name.characters.first,
                               style: TextStyle(
-                                fontSize: 28,
+                                fontSize: 24,
                                 fontWeight: FontWeight.bold,
                                 color: theme.colorScheme.primary,
                               ),
@@ -2165,7 +2165,7 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
                   Icon(
                     overLimit ? Icons.warning_amber : Icons.shield_outlined,
                     size: 14,
-                    color: balanceColor,
+                    color: limitColor,
                   ),
                   const SizedBox(width: 4),
                   Text(
@@ -2173,7 +2173,7 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.bold,
-                      color: balanceColor,
+                      color: limitColor,
                     ),
                   ),
                   if (_balance > 0) ...[
@@ -2183,7 +2183,7 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.bold,
-                        color: balanceColor,
+                        color: limitColor,
                       ),
                     ),
                   ],
