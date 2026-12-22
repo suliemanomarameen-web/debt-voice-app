@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
+import 'sync_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// خدمة الكلمات المفتاحية القابلة للتعديل
@@ -229,6 +232,8 @@ class KeywordsService {
 
   /// البادئة في SharedPreferences
   static const String _keyPrefix = 'kw_';
+  static const String syncKey = 'voice_keywords_v1';
+  static bool _importingSerialized = false;
 
   // ═══════════════════════════════════════════════════════════
   // Cache في الذاكرة
@@ -357,6 +362,9 @@ class KeywordsService {
       // تحديث الـ cache
       _cache[category] = cleaned;
       debugPrint('✅ [Keywords] Saved ${cleaned.length} words for "$category"');
+      if (!_importingSerialized) {
+        await SyncService.notifySharedConfigurationChanged();
+      }
     } catch (e) {
       debugPrint('❌ [Keywords] set error: $e');
     }
@@ -386,6 +394,9 @@ class KeywordsService {
       await sp.remove('$_keyPrefix$category');
       _cache[category] = List<String>.from(_defaults[category] ?? []);
       debugPrint('✅ [Keywords] Reset "$category" to defaults');
+      if (!_importingSerialized) {
+        await SyncService.notifySharedConfigurationChanged();
+      }
     } catch (e) {
       debugPrint('❌ [Keywords] reset error: $e');
     }
@@ -400,8 +411,38 @@ class KeywordsService {
       }
       await reload();
       debugPrint('✅ [Keywords] Reset ALL to defaults');
+      if (!_importingSerialized) {
+        await SyncService.notifySharedConfigurationChanged();
+      }
     } catch (e) {
       debugPrint('❌ [Keywords] resetAll error: $e');
+    }
+  }
+
+  /// تسلسل كل فئات الكلمات لإرسالها مع الإعدادات المشتركة.
+  static String exportSerializedConfiguration() {
+    return jsonEncode(getAll());
+  }
+
+  /// استيراد الكلمات من الجهاز الأساسي دون إعادة رفع المزامنة أثناء الاستيراد.
+  static Future<void> importSerializedConfiguration(String serialized) async {
+    try {
+      final decoded = jsonDecode(serialized);
+      if (decoded is! Map) return;
+      _importingSerialized = true;
+      for (final category in allCategories) {
+        final values = decoded[category];
+        if (values is List) {
+          await set(
+            category,
+            values.whereType<String>().toList(),
+          );
+        }
+      }
+    } catch (e) {
+      debugPrint('⚠️ [Keywords] Import configuration: $e');
+    } finally {
+      _importingSerialized = false;
     }
   }
 
