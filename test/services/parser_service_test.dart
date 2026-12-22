@@ -138,6 +138,41 @@ void main() {
     expect(parsed.customerName, 'خالد');
   });
 
+
+  test('return keyword wins even when it appears after amount or in the description', () {
+    final cases = <String, String>{
+      'وصل ل كذا 100 ريال مرتجع رصيد': 'مرتجع له: رصيد',
+      'سجل على كذا 100 ريال مرتجع رصيد': 'مرتجع عليه: رصيد',
+      'سجل مرتجع على كذا 100 باقي باقة': 'مرتجع عليه: باقي باقة',
+      'وصل مرتجع ل كذا 100 جعالة': 'مرتجع له: جعالة',
+    };
+
+    for (final entry in cases.entries) {
+      final parsed = ParserService.parsePartial(entry.key);
+      expect(parsed.intent, 'return', reason: entry.key);
+      expect(parsed.amount, 100, reason: entry.key);
+      expect(parsed.items, entry.value, reason: entry.key);
+    }
+  });
+
+  test('ordinary debt and payment commands keep their original intent', () {
+    final debtCases = ['سجل على خالد 500', 'سجل دين على خالد 500'];
+    final paymentCases = ['دفع من خالد 500', 'سجل سداد خالد 500', 'وصل من خالد 500'];
+
+    for (final phrase in debtCases) {
+      expect(ParserService.parsePartial(phrase).intent, 'debt', reason: phrase);
+    }
+    for (final phrase in paymentCases) {
+      expect(ParserService.parsePartial(phrase).intent, 'payment', reason: phrase);
+    }
+  });
+
+  test('intent correction answers recognize all three operation types', () {
+    expect(ParserService.parsePartial('سداد', expecting: 'intent').intent, 'payment');
+    expect(ParserService.parsePartial('دين', expecting: 'intent').intent, 'debt');
+    expect(ParserService.parsePartial('مرتجع', expecting: 'intent').intent, 'return');
+  });
+
   test('a statement keyword inside a transaction description does not override recording', () {
     final parsed = ParserService.parsePartial('سجل على خالد 500 رصيد');
     expect(parsed.intent, 'debt');
