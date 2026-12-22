@@ -772,19 +772,12 @@ class _CustomersTabState extends State<CustomersTab> {
                           builder: (_, snap) {
                             final bal = snap.data ?? 0;
                             final overLimit = c.maxBalance != null && c.maxBalance! > 0 && bal >= c.maxBalance!;
-                            Color textColor;
-                            if (bal <= 0) {
-                              textColor = Colors.green.shade700;
-                            } else if (c.maxBalance != null && c.maxBalance! > 0) {
-                              if (overLimit) {
-                                textColor = Colors.red.shade700;
-                              } else {
-                                final ratio = c.balanceRatio(bal);
-                                textColor = ratio < 0.5 ? Colors.green.shade700 : (ratio < 0.8 ? Colors.amber.shade800 : Colors.red.shade700);
-                              }
-                            } else {
-                              textColor = Colors.red.shade700;
-                            }
+                            final isDark = theme.brightness == Brightness.dark;
+                            final textColor = bal > 0
+                                ? (isDark ? Colors.red.shade300 : Colors.red.shade700)
+                                : bal < 0
+                                    ? (isDark ? Colors.green.shade300 : Colors.green.shade700)
+                                    : theme.colorScheme.onSurfaceVariant;
                             return Card(
                               key: _customerKeys.putIfAbsent(c.id!, () => GlobalKey()),
                               color: !c.isActive
