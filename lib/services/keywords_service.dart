@@ -10,6 +10,8 @@ class KeywordsService {
   static const String catDebt = 'debt';
   static const String catPayment = 'payment';
   static const String catReturn = 'return';
+  static const String catReturnToCustomer = 'return_to_customer';
+  static const String catReturnFromCustomer = 'return_from_customer';
   static const String catAddAccount = 'add_account';
   static const String catQueryBalance = 'query_balance';
   static const String catQueryStatement = 'query_statement';
@@ -35,6 +37,8 @@ class KeywordsService {
     catDebt,
     catPayment,
     catReturn,
+    catReturnToCustomer,
+    catReturnFromCustomer,
     catAddAccount,
     catQueryBalance,
     catQueryStatement,
@@ -57,6 +61,8 @@ class KeywordsService {
     catDebt: 'كلمات الدين',
     catPayment: 'كلمات السداد',
     catReturn: 'كلمات المرتجع',
+    catReturnToCustomer: 'عبارات المرتجع له',
+    catReturnFromCustomer: 'عبارات المرتجع عليه',
     catAddAccount: 'كلمات إنشاء حساب',
     catQueryBalance: 'كلمات الاستعلام عن رصيد',
     catQueryStatement: 'كلمات طلب كشف حساب',
@@ -79,6 +85,8 @@ class KeywordsService {
     catDebt: '📌',
     catPayment: '💰',
     catReturn: '🔄',
+    catReturnToCustomer: '↗️',
+    catReturnFromCustomer: '↙️',
     catAddAccount: '➕',
     catQueryBalance: '❓',
     catQueryStatement: '📄',
@@ -101,6 +109,8 @@ class KeywordsService {
     catDebt: 'عندما يقول المستخدم إحدى هذه الكلمات، سيُفهم أنها عملية دين',
     catPayment: 'عندما يقول المستخدم إحدى هذه الكلمات، سيُفهم أنها عملية سداد',
     catReturn: 'عندما يقول المستخدم إحدى هذه الكلمات، سيُفهم أنها مرتجع',
+    catReturnToCustomer: 'عبارات تحدد أن المرتجع يُسجل له، ويمكنك إضافة عبارات من لهجتك.',
+    catReturnFromCustomer: 'عبارات تحدد أن المرتجع يُسجل عليه، ويمكنك إضافة عبارات من لهجتك.',
     catAddAccount: 'عندما يقول المستخدم إحدى هذه الكلمات، سيُفهم أنه يريد إنشاء حساب',
     catQueryBalance: 'عندما يسأل عن رصيد عميل',
     catQueryStatement: 'عندما يطلب كشف حساب',
@@ -133,6 +143,12 @@ class KeywordsService {
     ],
     catReturn: [
       'مرتجع', 'رجع',
+    ],
+    catReturnToCustomer: [
+      'وصل ل', 'وصل مرتجع ل', 'مرتجع له',
+    ],
+    catReturnFromCustomer: [
+      'سجل على', 'سجل مرتجع على', 'مرتجع عليه',
     ],
     catAddAccount: [
       'أضف حساب', 'اضف حساب', 'أضف عميل', 'اضف عميل',
