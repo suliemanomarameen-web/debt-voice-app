@@ -10,6 +10,18 @@ import '../services/notification_dispatcher.dart';
 
 /// نافذة "عملية جديدة" — مشتركة بين customers_tab و debts_tab
 class QuickTransactionDialog {
+  static String _normalizeArabic(String value) {
+    return value
+        .toLowerCase()
+        .replaceAll(RegExp(r'[\\u064B-\\u065F\\u0670\\u0640]'), '')
+        .replaceAll(RegExp(r'[أإآٱ]'), 'ا')
+        .replaceAll('ؤ', 'و')
+        .replaceAll('ئ', 'ي')
+        .replaceAll('ى', 'ي')
+        .replaceAll(RegExp(r'\\s+'), ' ')
+        .trim();
+  }
+
   /// عرض النافذة
   ///
   /// يعيد `true` إذا تم حفظ العملية، `null` أو `false` إذا أُلغيت
@@ -154,6 +166,16 @@ class QuickTransactionDialog {
                         decoration: InputDecoration(
                           hintText: 'ابحث بالاسم...',
                           prefixIcon: const Icon(Icons.search),
+                          suffixIcon: searchCtrl.text.isEmpty
+                              ? null
+                              : IconButton(
+                                  tooltip: 'مسح البحث',
+                                  icon: const Icon(Icons.close),
+                                  onPressed: () {
+                                    searchCtrl.clear();
+                                    setStateDialog(() => filtered = List.from(all));
+                                  },
+                                ),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(8),
                           ),
@@ -162,10 +184,19 @@ class QuickTransactionDialog {
                               horizontal: 12, vertical: 12),
                         ),
                         onChanged: (v) {
+                          final query = _normalizeArabic(v);
                           setStateDialog(() {
-                            filtered = all
-                                .where((c) => c.name.contains(v.trim()))
-                                .toList();
+                            filtered = all.where((c) =>
+                                _normalizeArabic(c.name).contains(query)).toList();
+                            int rank(Customer c) {
+                              final name = _normalizeArabic(c.name);
+                              if (name == query) return 0;
+                              if (name.startsWith(query)) return 1;
+                              return 2;
+                            }
+                            if (query.isNotEmpty) {
+                              filtered.sort((a, b) => rank(a).compareTo(rank(b)));
+                            }
                           });
                         },
                       ),
