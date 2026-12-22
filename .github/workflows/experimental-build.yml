@@ -1,4 +1,5 @@
 name: Build Experimental APK
+# One-time artifact build for the voice transaction direction fix.
 
 on:
   push:
