@@ -702,6 +702,10 @@ class QuickTransactionDialog {
       ),
     );
 
+    amountCtrl.dispose();
+    itemsCtrl.dispose();
+    noteCtrl.dispose();
+    searchCtrl.dispose();
     return result ?? false;
   }
 }
