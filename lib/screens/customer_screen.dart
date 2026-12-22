@@ -613,6 +613,25 @@ class _CustomerScreenState extends State<CustomerScreen> {
 
     if (!mounted) return;
 
+    Widget keepFocusedFieldVisible(Widget child) => Builder(
+          builder: (fieldContext) => Focus(
+            onFocusChange: (focused) {
+              if (!focused) return;
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (fieldContext.mounted) {
+                  Scrollable.ensureVisible(
+                    fieldContext,
+                    duration: const Duration(milliseconds: 220),
+                    curve: Curves.easeOut,
+                    alignment: 0.18,
+                  );
+                }
+              });
+            },
+            child: child,
+          ),
+        );
+
     await showDialog(
       context: context,
       builder: (dialogContext) => Directionality(
@@ -659,14 +678,14 @@ class _CustomerScreenState extends State<CustomerScreen> {
             content: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                TextField(
+keepFocusedFieldVisible(                TextField(
                   controller: amountCtrl,
                   keyboardType: TextInputType.number,
                   enabled: !isSaving,
                   decoration: const InputDecoration(labelText: 'المبلغ'),
-                ),
+                ))
                 const SizedBox(height: 12),
-                TextField(
+keepFocusedFieldVisible(                TextField(
                   controller: itemsCtrl,
                   enabled: !isSaving,
                   onChanged: (value) async {
@@ -682,7 +701,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
                         ? Icons.description_outlined
                         : Icons.inventory_2_outlined),
                   ),
-                ),
+                ))
                 if (cashboxesEnabled && cashboxes.isNotEmpty) ...[
                   const SizedBox(height: 8),
                   const Align(
