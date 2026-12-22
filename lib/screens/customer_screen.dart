@@ -619,6 +619,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
         textDirection: TextDirection.rtl,
         child: StatefulBuilder(
           builder: (ctx, setStateDialog) => AlertDialog(
+            scrollable: true,
             title: Row(
               children: [
                 Expanded(
@@ -1839,19 +1840,27 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
     }
   }
 
+  // لون مبلغ الرصيد يعكس اتجاه الحساب فقط، ولا يتأثر بسقف الدين.
   Color _getBalanceColor(ThemeData theme) {
     final isDark = theme.brightness == Brightness.dark;
-
-    if (_customer.maxBalance == null || _customer.maxBalance! <= 0) {
-      if (_balance > 0) {
-        return isDark ? Colors.red.shade300 : Colors.red.shade700;
-      } else {
-        return isDark ? Colors.green.shade300 : Colors.green.shade700;
-      }
+    if (_balance > 0) {
+      return isDark ? Colors.red.shade300 : Colors.red.shade700;
     }
+    if (_balance < 0) {
+      return isDark ? Colors.green.shade300 : Colors.green.shade700;
+    }
+    return theme.colorScheme.onSurfaceVariant;
+  }
 
+  // تبقى ألوان سقف الدين مرتبطة بنسبة الاستخدام كما كانت سابقاً.
+  Color _getLimitColor(ThemeData theme) {
+    final isDark = theme.brightness == Brightness.dark;
+    if (_customer.maxBalance == null || _customer.maxBalance! <= 0) {
+      return _balance > 0
+          ? (isDark ? Colors.red.shade300 : Colors.red.shade700)
+          : (isDark ? Colors.green.shade300 : Colors.green.shade700);
+    }
     final ratio = _customer.balanceRatio(_balance);
-
     if (ratio < 0.5) {
       return isDark ? Colors.green.shade300 : Colors.green.shade700;
     }
@@ -1895,11 +1904,12 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
     final catColor = Color(CustomerCategory.color(_customer.category));
     final overLimit = _customer.isOverLimit(_balance);
     final balanceColor = _getBalanceColor(theme);
+    final limitColor = _getLimitColor(theme);
     final headerBg = _getHeaderBgColor(theme);
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(color: headerBg),
       child: Column(
         children: [
@@ -2088,15 +2098,14 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
               ),
             ],
           ),
-          const SizedBox(height: 16),
-          const Divider(),
           const SizedBox(height: 8),
+          const Divider(height: 12),
           const Text('الرصيد المتبقي',
               style: TextStyle(fontSize: 13, color: Colors.grey)),
           Text(
             '${_balance.toStringAsFixed(0)} ريال',
             style: TextStyle(
-              fontSize: 32,
+              fontSize: 27,
               fontWeight: FontWeight.bold,
               color: balanceColor,
             ),
@@ -2143,10 +2152,10 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               decoration: BoxDecoration(
-                color: balanceColor.withOpacity(0.15),
+                color: limitColor.withOpacity(0.15),
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(
-                  color: balanceColor.withOpacity(0.5),
+                  color: limitColor.withOpacity(0.5),
                   width: 0.5,
                 ),
               ),
@@ -2191,7 +2200,7 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
                     value: _customer.balanceRatio(_balance).clamp(0.0, 1.0),
                     minHeight: 6,
                     backgroundColor: Colors.grey.withOpacity(0.3),
-                    valueColor: AlwaysStoppedAnimation<Color>(balanceColor),
+                    valueColor: AlwaysStoppedAnimation<Color>(limitColor),
                   ),
                 ),
               ),
