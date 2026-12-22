@@ -230,6 +230,7 @@ class TransactionHandler {
         newBalance: newBalance,
         currency: parsed.currency,
         isOwed: storedType == 'debt',
+        accountType: customer.accountType,
       );
 
       // 10. بناء تفاصيل الإشعار
@@ -247,7 +248,13 @@ class TransactionHandler {
       detail.write(
           '\nالرصيد: ${newBalance.toStringAsFixed(0)} ${parsed.currency}');
 
-      await NotificationService.show('تم تسجيل $label', detail.toString());
+      final accountLabel =
+          customer.accountType == 'supplier' ? 'المورد' : 'العميل';
+      final directionLabel = storedType == 'debt' ? 'على' : 'لـ';
+      await NotificationService.show(
+        'تم تسجيل $label $directionLabel $accountLabel ${customer.name}',
+        detail.toString(),
+      );
 
       // 11. الإشعارات (واتساب، إلخ)
       await NotificationDispatcher.afterTransactionAdded(
