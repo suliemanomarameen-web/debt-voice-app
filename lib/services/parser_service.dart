@@ -318,7 +318,7 @@ class ParserService {
     }
 
     if (expecting == 'intent') {
-      final intent = _detectIntent(t);
+      final intent = _detectExplicitIntentTarget(t) ?? _detectIntent(t);
       final amount = _extractAmountOnly(original);
       return ParsedPartial(intent: intent, amount: amount, rawText: original);
     }
@@ -387,6 +387,17 @@ class ParserService {
   // ═══════════════════════════════════════════════════════════
   // كشف النية
   // ═══════════════════════════════════════════════════════════
+
+  // يعتمد تصحيح النوع على الهدف الأخير، لا على النوع القديم المذكور قبله.
+  static String? _detectExplicitIntentTarget(String text) {
+    final words = _normalizeForCompare(text).split(' ');
+    for (final word in words.reversed) {
+      if (word == 'مرتجع' || word == 'رجع') return 'return';
+      if (word == 'دين' || word == 'دينا') return 'debt';
+      if (word == 'سداد' || word == 'سدد' || word == 'دفع') return 'payment';
+    }
+    return null;
+  }
 
   static String? _detectIntent(String t) {
     // الأوامر الصريحة ذات الأولوية الأعلى من عبارة "كشف حساب".
@@ -929,6 +940,16 @@ class ParserService {
 
     after = after.replaceAll(RegExp(r'^[،,.!؟?:;\s]+'), '');
 
+    if (_containsAny(text, KeywordsService.get(KeywordsService.catReturn))) {
+      final direction = _detectReturnDirection(text);
+      if (direction != null) {
+        after = after.replaceFirst(
+          RegExp(r'^مرتجع(?:\s+|$)', caseSensitive: false),
+          '',
+        ).trim();
+        return direction + (after.isEmpty ? '' : ': $after');
+      }
+    }
     return after.trim();
   }
 
