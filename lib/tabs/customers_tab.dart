@@ -27,8 +27,53 @@ class _CustomersTabState extends State<CustomersTab> {
   List<Customer> _allCustomers = [];
   List<Customer> _filtered = [];
   String _search = '';
+  final TextEditingController _searchController = TextEditingController();
+  String? _selectedLetter;
   String? _filterType;
   CustomerStatusFilter _statusFilter = CustomerStatusFilter.active;
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  String _normalizeArabic(String value) {
+    return value
+        .toLowerCase()
+        .replaceAll(RegExp(r'[\\u064B-\\u065F\\u0670\\u0640]'), '')
+        .replaceAll(RegExp(r'[أإآٱ]'), 'ا')
+        .replaceAll('ؤ', 'و')
+        .replaceAll('ئ', 'ي')
+        .replaceAll('ى', 'ي')
+        .replaceAll(RegExp(r'\\s+'), ' ')
+        .trim();
+  }
+
+  String _initialLetter(String name) {
+    final normalized = _normalizeArabic(name);
+    return normalized.isEmpty ? '' : normalized.characters.first;
+  }
+
+  List<String> get _availableLetters {
+    final letters = _allCustomers
+        .where((c) => _statusFilter == CustomerStatusFilter.all ||
+            (_statusFilter == CustomerStatusFilter.active ? c.isActive : !c.isActive))
+        .where((c) => _filterType == null || c.accountType == _filterType)
+        .map((c) => _initialLetter(c.name))
+        .where((letter) => letter.isNotEmpty)
+        .toSet()
+        .toList();
+    const order = 'ابتثجحخدذرزسشصضطظعغفقكلمنهوي';
+    letters.sort((x, y) {
+      final xi = order.indexOf(x), yi = order.indexOf(y);
+      if (xi < 0 && yi < 0) return x.compareTo(y);
+      if (xi < 0) return 1;
+      if (yi < 0) return -1;
+      return xi.compareTo(yi);
+    });
+    return letters;
+  }
 
   @override
   void initState() {
@@ -47,6 +92,7 @@ class _CustomersTabState extends State<CustomersTab> {
   }
 
   void _applyFilters() {
+    final query = _normalizeArabic(_search);
     _filtered = _allCustomers.where((c) {
       switch (_statusFilter) {
         case CustomerStatusFilter.active:
@@ -58,18 +104,26 @@ class _CustomersTabState extends State<CustomersTab> {
         case CustomerStatusFilter.all:
           break;
       }
-
-      if (_filterType != null && c.accountType != _filterType) {
-        return false;
-      }
-
-      if (_search.isNotEmpty &&
-          !c.name.toLowerCase().contains(_search.toLowerCase())) {
-        return false;
-      }
-
+      if (_filterType != null && c.accountType != _filterType) return false;
+      final normalizedName = _normalizeArabic(c.name);
+      if (query.isNotEmpty && !normalizedName.contains(query)) return false;
+      if (_selectedLetter != null && !normalizedName.startsWith(_selectedLetter!)) return false;
       return true;
     }).toList();
+
+    if (query.isNotEmpty) {
+      _filtered.sort((a, b) {
+        int rank(Customer c) {
+          final name = _normalizeArabic(c.name);
+          if (name == query) return 0;
+          if (name.startsWith(query)) return 1;
+          return 2;
+        }
+        return rank(a).compareTo(rank(b));
+      });
+    } else {
+      _filtered.sort((a, b) => _normalizeArabic(a.name).compareTo(_normalizeArabic(b.name)));
+    }
   }
 
   Future<void> _editCustomer(Customer c) async {
@@ -493,21 +547,38 @@ class _CustomersTabState extends State<CustomersTab> {
             child: Column(
               children: [
                 TextField(
-                  style: const TextStyle(color: Colors.black87),
-                  cursorColor: Colors.black87,
+                  controller: _searchController,
+                  style: TextStyle(color: theme.colorScheme.onSurface),
+                  cursorColor: theme.colorScheme.primary,
                   decoration: InputDecoration(
-                    hintStyle: const TextStyle(color: Colors.black54),
+                    hintStyle: TextStyle(color: theme.colorScheme.onSurfaceVariant),
                     hintText: 'ابحث بالاسم...',
                     prefixIcon: const Icon(Icons.search),
+                    suffixIcon: _search.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: 'مسح البحث',
+                            icon: const Icon(Icons.close),
+                            onPressed: () {
+                              _searchController.clear();
+                              setState(() {
+                                _search = '';
+                                _applyFilters();
+                              });
+                            },
+                          ),
                     border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12)),
                     isDense: true,
                     filled: true,
-                    fillColor: Colors.white,
+                    fillColor: theme.colorScheme.surfaceContainerHighest,
                   ),
                   onChanged: (v) {
-                    _search = v;
-                    setState(() => _applyFilters());
+                    setState(() {
+                      _search = v;
+                      _selectedLetter = null;
+                      _applyFilters();
+                    });
                   },
                 ),
                 const SizedBox(height: 8),
@@ -660,229 +731,141 @@ class _CustomersTabState extends State<CustomersTab> {
           ),
         ],
       ),
-      body: _filtered.isEmpty
-          ? Center(
+      body: Row(
+        children: [
+          Expanded(
+            child: _filtered.isEmpty
+                ? Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          _statusFilter == CustomerStatusFilter.inactive
+                              ? Icons.block
+                              : Icons.people_outline,
+                          size: 64,
+                          color: Colors.grey,
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          _statusFilter == CustomerStatusFilter.inactive
+                              ? 'لا توجد حسابات موقوفة'
+                              : 'لا توجد حسابات',
+                          style: const TextStyle(color: Colors.grey, fontSize: 16),
+                        ),
+                      ],
+                    ),
+                  )
+                : RefreshIndicator(
+                    onRefresh: _refresh,
+                    child: ListView.builder(
+                      padding: const EdgeInsets.all(8),
+                      itemCount: _filtered.length,
+                      itemBuilder: (_, i) {
+                        final c = _filtered[i];
+                        return FutureBuilder<double>(
+                          future: db.customerBalance(c.id!),
+                          builder: (_, snap) {
+                            final bal = snap.data ?? 0;
+                            final overLimit = c.maxBalance != null && c.maxBalance! > 0 && bal >= c.maxBalance!;
+                            Color textColor;
+                            if (bal <= 0) {
+                              textColor = Colors.green.shade700;
+                            } else if (c.maxBalance != null && c.maxBalance! > 0) {
+                              if (overLimit) {
+                                textColor = Colors.red.shade700;
+                              } else {
+                                final ratio = c.balanceRatio(bal);
+                                textColor = ratio < 0.5 ? Colors.green.shade700 : (ratio < 0.8 ? Colors.amber.shade800 : Colors.red.shade700);
+                              }
+                            } else {
+                              textColor = Colors.red.shade700;
+                            }
+                            return Card(
+                              color: !c.isActive
+                                  ? theme.colorScheme.surfaceContainerHighest.withOpacity(0.5)
+                                  : (overLimit ? Colors.red.withOpacity(0.08) : null),
+                              child: ListTile(
+                                leading: Stack(
+                                  children: [
+                                    CircleAvatar(
+                                      backgroundColor: !c.isActive ? Colors.grey : (overLimit ? Colors.red.shade700 : theme.colorScheme.primary),
+                                      child: Text(c.name.characters.first, style: const TextStyle(color: Colors.white)),
+                                    ),
+                                    if (!c.isActive)
+                                      Positioned(
+                                        bottom: 0, right: 0,
+                                        child: Container(
+                                          padding: const EdgeInsets.all(2),
+                                          decoration: BoxDecoration(color: Colors.orange, shape: BoxShape.circle, border: Border.all(color: theme.colorScheme.surface, width: 1.5)),
+                                          child: const Icon(Icons.block, size: 10, color: Colors.white),
+                                        ),
+                                      ),
+                                    if (c.isActive && overLimit)
+                                      Positioned(
+                                        bottom: 0, right: 0,
+                                        child: Container(
+                                          padding: const EdgeInsets.all(2),
+                                          decoration: BoxDecoration(color: Colors.red.shade700, shape: BoxShape.circle, border: Border.all(color: theme.colorScheme.surface, width: 1.5)),
+                                          child: const Icon(Icons.warning_amber, size: 10, color: Colors.white),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                                title: Row(
+                                  children: [
+                                    Expanded(child: Text(c.name, style: TextStyle(fontWeight: FontWeight.bold, color: c.isActive ? null : Colors.grey))),
+                                    if (c.isActive && overLimit)
+                                      Container(padding: const EdgeInsets.all(2), decoration: BoxDecoration(color: Colors.red.withOpacity(0.15), shape: BoxShape.circle), child: const Icon(Icons.warning_amber, color: Colors.red, size: 14)),
+                                    if (!c.isActive)
+                                      Container(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2), decoration: BoxDecoration(color: Colors.orange.withOpacity(0.2), borderRadius: BorderRadius.circular(6), border: Border.all(color: Colors.orange.withOpacity(0.5), width: 0.5)), child: const Text('موقوف', style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: Colors.orange))),
+                                  ],
+                                ),
+                                subtitle: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(AccountType.labelsAr[c.accountType] ?? '', style: TextStyle(color: c.isActive ? null : Colors.grey)),
+                                    if (c.maxBalance != null && c.maxBalance! > 0)
+                                      Padding(padding: const EdgeInsets.only(top: 2), child: Text('الحد: ${c.maxBalance!.toStringAsFixed(0)} ريال', style: TextStyle(fontSize: 10, color: overLimit ? Colors.red.shade700 : Colors.grey, fontWeight: overLimit ? FontWeight.bold : FontWeight.normal))),
+                                  ],
+                                ),
+                                trailing: Text('${bal.toStringAsFixed(0)} ريال', style: TextStyle(fontWeight: FontWeight.bold, color: c.isActive ? textColor : Colors.grey)),
+                                onTap: () async {
+                                  await Navigator.push(context, MaterialPageRoute(builder: (_) => CustomerScreen(customer: c)));
+                                  _refresh();
+                                },
+                                onLongPress: () => _showMenu(c),
+                              ),
+                            );
+                          },
+                        );
+                      },
+                    ),
+                  ),
+          ),
+          if (_search.isEmpty && _availableLetters.isNotEmpty)
+            Container(
+              width: 26,
+              margin: const EdgeInsets.symmetric(vertical: 8),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    _statusFilter == CustomerStatusFilter.inactive
-                        ? Icons.block
-                        : Icons.people_outline,
-                    size: 64,
-                    color: Colors.grey,
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    _statusFilter == CustomerStatusFilter.inactive
-                        ? 'لا توجد حسابات موقوفة'
-                        : 'لا توجد حسابات',
-                    style: const TextStyle(color: Colors.grey, fontSize: 16),
-                  ),
-                ],
-              ),
-            )
-          : RefreshIndicator(
-              onRefresh: _refresh,
-              child: ListView.builder(
-                padding: const EdgeInsets.all(8),
-                itemCount: _filtered.length,
-                itemBuilder: (_, i) {
-                  final c = _filtered[i];
-                  return FutureBuilder<double>(
-                    future: db.customerBalance(c.id!),
-                    builder: (_, snap) {
-                      final bal = snap.data ?? 0;
-                      final overLimit = c.maxBalance != null &&
-                          c.maxBalance! > 0 &&
-                          bal >= c.maxBalance!;
-
-                      Color textColor;
-                      if (bal <= 0) {
-                        textColor = Colors.green.shade700;
-                      } else if (c.maxBalance != null && c.maxBalance! > 0) {
-                        if (overLimit) {
-                          textColor = Colors.red.shade700;
-                        } else {
-                          final ratio = c.balanceRatio(bal);
-                          if (ratio < 0.5) {
-                            textColor = Colors.green.shade700;
-                          } else if (ratio < 0.8) {
-                            textColor = Colors.amber.shade800;
-                          } else {
-                            textColor = Colors.red.shade700;
-                          }
-                        }
-                      } else {
-                        textColor = Colors.red.shade700;
-                      }
-
-                      return Card(
-                        color: !c.isActive
-                            ? theme.colorScheme.surfaceContainerHighest
-                                .withOpacity(0.5)
-                            : (overLimit
-                                ? Colors.red.withOpacity(0.08)
-                                : null),
-                        child: ListTile(
-                          leading: Stack(
-                            children: [
-                              CircleAvatar(
-                                backgroundColor: !c.isActive
-                                    ? Colors.grey
-                                    : (overLimit
-                                        ? Colors.red.shade700
-                                        : theme.colorScheme.primary),
-                                child: Text(
-                                  c.name.characters.first,
-                                  style: TextStyle(
-                                    color: c.isActive
-                                        ? Colors.white
-                                        : Colors.white70,
-                                  ),
-                                ),
-                              ),
-                              if (!c.isActive)
-                                Positioned(
-                                  bottom: 0,
-                                  right: 0,
-                                  child: Container(
-                                    padding: const EdgeInsets.all(2),
-                                    decoration: BoxDecoration(
-                                      color: Colors.orange,
-                                      shape: BoxShape.circle,
-                                      border: Border.all(
-                                          color:
-                                              theme.colorScheme.surface,
-                                          width: 1.5),
-                                    ),
-                                    child: const Icon(
-                                      Icons.block,
-                                      size: 10,
-                                      color: Colors.white,
-                                    ),
-                                  ),
-                                ),
-                              if (c.isActive && overLimit)
-                                Positioned(
-                                  bottom: 0,
-                                  right: 0,
-                                  child: Container(
-                                    padding: const EdgeInsets.all(2),
-                                    decoration: BoxDecoration(
-                                      color: Colors.red.shade700,
-                                      shape: BoxShape.circle,
-                                      border: Border.all(
-                                          color:
-                                              theme.colorScheme.surface,
-                                          width: 1.5),
-                                    ),
-                                    child: const Icon(
-                                      Icons.warning_amber,
-                                      size: 10,
-                                      color: Colors.white,
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                          title: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  c.name,
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    color: c.isActive ? null : Colors.grey,
-                                  ),
-                                ),
-                              ),
-                              if (c.isActive && overLimit)
-                                Container(
-                                  padding: const EdgeInsets.all(2),
-                                  decoration: BoxDecoration(
-                                    color: Colors.red.withOpacity(0.15),
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: const Icon(
-                                    Icons.warning_amber,
-                                    color: Colors.red,
-                                    size: 14,
-                                  ),
-                                ),
-                              if (!c.isActive)
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 6, vertical: 2),
-                                  decoration: BoxDecoration(
-                                    color: Colors.orange.withOpacity(0.2),
-                                    borderRadius: BorderRadius.circular(6),
-                                    border: Border.all(
-                                        color: Colors.orange
-                                            .withOpacity(0.5),
-                                        width: 0.5),
-                                  ),
-                                  child: const Text(
-                                    'موقوف',
-                                    style: TextStyle(
-                                      fontSize: 9,
-                                      fontWeight: FontWeight.bold,
-                                      color: Colors.orange,
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                          subtitle: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                AccountType.labelsAr[c.accountType] ?? '',
-                                style: TextStyle(
-                                  color: c.isActive ? null : Colors.grey,
-                                ),
-                              ),
-                              if (c.maxBalance != null && c.maxBalance! > 0)
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 2),
-                                  child: Text(
-                                    'الحد: ${c.maxBalance!.toStringAsFixed(0)} ريال',
-                                    style: TextStyle(
-                                      fontSize: 10,
-                                      color: overLimit
-                                          ? Colors.red.shade700
-                                          : Colors.grey,
-                                      fontWeight: overLimit
-                                          ? FontWeight.bold
-                                          : FontWeight.normal,
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                          trailing: Text(
-                            '${bal.toStringAsFixed(0)} ريال',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              color: c.isActive ? textColor : Colors.grey,
-                            ),
-                          ),
-                          onTap: () async {
-                            await Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                    builder: (_) =>
-                                        CustomerScreen(customer: c)));
-                            _refresh();
-                          },
-                          onLongPress: () => _showMenu(c),
-                        ),
-                      );
+                children: _availableLetters.map((letter) => Expanded(
+                  child: InkWell(
+                    onTap: () {
+                      setState(() {
+                        _selectedLetter = _selectedLetter == letter ? null : letter;
+                        _applyFilters();
+                      });
                     },
-                  );
-                },
+                    child: Center(
+                      child: Text(letter, style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: _selectedLetter == letter ? theme.colorScheme.primary : theme.colorScheme.onSurfaceVariant)),
+                    ),
+                  ),
+                )).toList(),
               ),
             ),
+        ],
+      ),
     );
   }
 }
