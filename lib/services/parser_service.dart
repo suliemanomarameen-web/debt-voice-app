@@ -631,6 +631,8 @@ class ParserService {
       ...KeywordsService.get(KeywordsService.catDebt),
       ...KeywordsService.get(KeywordsService.catPayment),
       ...KeywordsService.get(KeywordsService.catReturn),
+      ...KeywordsService.get(KeywordsService.catReturnToCustomer),
+      ...KeywordsService.get(KeywordsService.catReturnFromCustomer),
       // 🆕 إضافة كلمات النوايا الجديدة
       ...KeywordsService.get(KeywordsService.catQueryStatement),
       ...KeywordsService.get(KeywordsService.catQueryBalance),
@@ -744,12 +746,14 @@ class ParserService {
 
   static String? _detectReturnDirection(String text) {
     final normalized = _normalizeForCompare(text);
-    if (RegExp(r'^وصل(?:ني)?\s+(?:مرتجع\s+)?ل(?:ه)?(?:\s|$)')
-        .hasMatch(normalized)) {
+    if (_containsAny(text, KeywordsService.get(KeywordsService.catReturnToCustomer)) ||
+        RegExp(r'^وصل(?:ني)?\s+(?:مرتجع\s+)?ل(?:ه)?(?:\s|$)')
+            .hasMatch(normalized)) {
       return 'مرتجع له';
     }
-    if (RegExp(r'^سجل(?:\s+مرتجع)?\s+على(?:ه)?(?:\s|$)')
-        .hasMatch(normalized)) {
+    if (_containsAny(text, KeywordsService.get(KeywordsService.catReturnFromCustomer)) ||
+        RegExp(r'^سجل(?:\s+مرتجع)?\s+على(?:ه)?(?:\s|$)')
+            .hasMatch(normalized)) {
       return 'مرتجع عليه';
     }
     return null;
