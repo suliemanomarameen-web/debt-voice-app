@@ -167,10 +167,33 @@ void main() {
     }
   });
 
-  test('intent correction answers recognize all three operation types', () {
+  test('intent correction answers recognize all three operation types and use the final target', () {
     expect(ParserService.parsePartial('سداد', expecting: 'intent').intent, 'payment');
     expect(ParserService.parsePartial('دين', expecting: 'intent').intent, 'debt');
     expect(ParserService.parsePartial('مرتجع', expecting: 'intent').intent, 'return');
+    expect(
+      ParserService.parsePartial('غير النوع من دين إلى سداد', expecting: 'intent').intent,
+      'payment',
+    );
+    expect(
+      ParserService.parsePartial('غير النوع من سداد إلى دين', expecting: 'intent').intent,
+      'debt',
+    );
+    expect(
+      ParserService.parsePartial('غير النوع من دين إلى مرتجع', expecting: 'intent').intent,
+      'return',
+    );
+  });
+
+  test('custom return direction phrases can be configured independently', () async {
+    await KeywordsService.set(KeywordsService.catReturnToCustomer, ['استرجع للعميل']);
+    await KeywordsService.set(KeywordsService.catReturnFromCustomer, ['استرجع من العميل']);
+    final toCustomer = ParserService.parsePartial('استرجع للعميل خالد 100 مرتجع بضاعة');
+    final fromCustomer = ParserService.parsePartial('استرجع من العميل خالد 100 مرتجع بضاعة');
+    expect(toCustomer.intent, 'return');
+    expect(toCustomer.items, 'مرتجع له: بضاعة');
+    expect(fromCustomer.intent, 'return');
+    expect(fromCustomer.items, 'مرتجع عليه: بضاعة');
   });
 
   test('a statement keyword inside a transaction description does not override recording', () {
