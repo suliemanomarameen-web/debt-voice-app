@@ -218,7 +218,7 @@ class QuickTransactionDialog {
                             }
                           });
                         },
-                      ))
+                      )),
                       const SizedBox(height: 8),
                       Container(
                         constraints: const BoxConstraints(maxHeight: 180),
@@ -422,7 +422,7 @@ class QuickTransactionDialog {
                         contentPadding: const EdgeInsets.symmetric(
                             horizontal: 12, vertical: 12),
                       ),
-                    ))
+                    )),
                     const SizedBox(height: 16),
 
                     // ============ البيان / الأصناف ============
@@ -453,7 +453,7 @@ class QuickTransactionDialog {
                           contentPadding: const EdgeInsets.symmetric(
                               horizontal: 12, vertical: 12),
                         ),
-                      ))
+                      )),
                     ],
                     if (type != 'payment') ...[
                       keepFocusedFieldVisible(TextField(
@@ -473,7 +473,7 @@ class QuickTransactionDialog {
                           contentPadding: const EdgeInsets.symmetric(
                               horizontal: 12, vertical: 12),
                         ),
-                      ))
+                      )),
                     ],
                     if (cashboxesEnabled && cashboxes.isNotEmpty) ...[
                       const SizedBox(height: 8),
