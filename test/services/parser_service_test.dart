@@ -204,4 +204,32 @@ void main() {
     expect(QueryService.isQuery('سجل على خالد 500 رصيد'), isFalse);
   });
 
+  test('custom return direction phrases survive shared configuration export and import', () async {
+    await KeywordsService.set(
+      KeywordsService.catReturnToCustomer,
+      ['استرجع للعميل'],
+    );
+    await KeywordsService.set(
+      KeywordsService.catReturnFromCustomer,
+      ['استرجع من العميل'],
+    );
+
+    final serialized = KeywordsService.exportSerializedConfiguration();
+
+    await KeywordsService.set(
+      KeywordsService.catReturnToCustomer,
+      ['عبارة مؤقتة'],
+    );
+    await KeywordsService.importSerializedConfiguration(serialized);
+
+    expect(
+      KeywordsService.get(KeywordsService.catReturnToCustomer),
+      ['استرجع للعميل'],
+    );
+    expect(
+      KeywordsService.get(KeywordsService.catReturnFromCustomer),
+      ['استرجع من العميل'],
+    );
+  });
+
 }
