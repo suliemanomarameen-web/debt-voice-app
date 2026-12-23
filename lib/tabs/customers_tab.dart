@@ -35,6 +35,9 @@ class _CustomersTabState extends State<CustomersTab> {
   CustomerStatusFilter _statusFilter = CustomerStatusFilter.all;
   String _sortMode = 'name';
   bool _sortDescending = true;
+  String _balanceFilter = 'all';
+  String _limitFilter = 'all';
+  String _inactivityFilter = 'all';
   final Map<int, double> _balancesForSort = {};
   final Map<int, String> _activityForSort = {};
 
@@ -140,6 +143,24 @@ class _CustomersTabState extends State<CustomersTab> {
           break;
       }
       if (_filterType != null && c.accountType != _filterType) return false;
+      final balance = _balancesForSort[c.id] ?? 0;
+      if (_balanceFilter == 'debt' && balance <= 0) return false;
+      if (_balanceFilter == 'credit' && balance >= 0) return false;
+      if (_balanceFilter == 'zero' && balance.abs() >= 0.0001) return false;
+
+      final hasLimit = c.maxBalance != null && c.maxBalance! > 0;
+      final ratio = hasLimit ? balance / c.maxBalance! : 0.0;
+      if (_limitFilter == 'none' && hasLimit) return false;
+      if (_limitFilter == 'exceeded' && (!hasLimit || ratio < 1)) return false;
+      if (_limitFilter == 'near' && (!hasLimit || ratio < 0.8 || ratio >= 1)) return false;
+      if (_limitFilter == 'safe' && (!hasLimit || ratio >= 0.8)) return false;
+
+      if (_inactivityFilter != 'all') {
+        final days = int.tryParse(_inactivityFilter) ?? 0;
+        final lastActivity = DateTime.tryParse(_activityForSort[c.id] ?? '');
+        final cutoff = DateTime.now().subtract(Duration(days: days));
+        if (lastActivity != null && !lastActivity.isBefore(cutoff)) return false;
+      }
       final normalizedName = _normalizeArabic(c.name);
       if (query.isNotEmpty && !normalizedName.contains(query)) return false;
       return true;
@@ -626,6 +647,19 @@ class _CustomersTabState extends State<CustomersTab> {
       ? 'الكل'
       : (AccountType.labelsAr[_filterType] ?? _filterType!);
 
+  String get _followUpFilterLabel {
+    if (_balanceFilter != 'all') {
+      return _balanceFilter == 'debt' ? 'عليه' : _balanceFilter == 'credit' ? 'له' : 'صفر';
+    }
+    if (_limitFilter != 'all') {
+      return _limitFilter == 'exceeded' ? 'متجاوز الحد' : _limitFilter == 'near' ? 'قريب من الحد' : _limitFilter == 'safe' ? 'بعيد عن الحد' : 'بدون حد';
+    }
+    if (_inactivityFilter != 'all') return 'بلا حركة $_inactivityFilter يوم';
+    return 'الكل';
+  }
+
+  bool get _hasExtraFilters => _balanceFilter != 'all' || _limitFilter != 'all' || _inactivityFilter != 'all';
+
   int get _inactiveCount => _allCustomers.where((c) => !c.isActive).length;
 
   @override
@@ -705,6 +739,56 @@ class _CustomersTabState extends State<CustomersTab> {
               ),
               const SizedBox(width: 8),
               PopupMenuButton<String>(
+                tooltip: 'فلاتر المتابعة: $_followUpFilterLabel',
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.filter_alt_outlined, size: 20, color: _hasExtraFilters ? theme.colorScheme.primary : null),
+                    const SizedBox(width: 3),
+                    Text('متابعة', style: TextStyle(fontSize: 11, color: _hasExtraFilters ? theme.colorScheme.primary : null)),
+                  ],
+                ),
+                onSelected: (value) {
+                  setState(() {
+                    if (value == 'reset') {
+                      _balanceFilter = 'all';
+                      _limitFilter = 'all';
+                      _inactivityFilter = 'all';
+                    } else if (value.startsWith('balance:')) {
+                      _balanceFilter = value.substring(8);
+                    } else if (value.startsWith('limit:')) {
+                      _limitFilter = value.substring(6);
+                    } else if (value.startsWith('inactive:')) {
+                      _inactivityFilter = value.substring(9);
+                    }
+                    _selectedLetter = null;
+                    _applyFilters();
+                  });
+                },
+                itemBuilder: (_) => [
+                  const PopupMenuItem<String>(enabled: false, child: Text('حالة الرصيد', style: TextStyle(fontWeight: FontWeight.bold))),
+                  _filterMenuItem('balance:all', 'كل الأرصدة', _balanceFilter == 'all'),
+                  _filterMenuItem('balance:debt', 'عليه مبلغ', _balanceFilter == 'debt'),
+                  _filterMenuItem('balance:credit', 'له مبلغ', _balanceFilter == 'credit'),
+                  _filterMenuItem('balance:zero', 'رصيده صفر', _balanceFilter == 'zero'),
+                  const PopupMenuDivider(),
+                  const PopupMenuItem<String>(enabled: false, child: Text('الحد الائتماني', style: TextStyle(fontWeight: FontWeight.bold))),
+                  _filterMenuItem('limit:all', 'كل الحالات', _limitFilter == 'all'),
+                  _filterMenuItem('limit:exceeded', 'تجاوز الحد', _limitFilter == 'exceeded'),
+                  _filterMenuItem('limit:near', 'اقترب من الحد', _limitFilter == 'near'),
+                  _filterMenuItem('limit:safe', 'لم يقترب من الحد', _limitFilter == 'safe'),
+                  _filterMenuItem('limit:none', 'بدون حد', _limitFilter == 'none'),
+                  const PopupMenuDivider(),
+                  const PopupMenuItem<String>(enabled: false, child: Text('مدة عدم النشاط', style: TextStyle(fontWeight: FontWeight.bold))),
+                  _filterMenuItem('inactive:all', 'كل الفترات', _inactivityFilter == 'all'),
+                  _filterMenuItem('inactive:7', 'لا حركة منذ 7 أيام', _inactivityFilter == '7'),
+                  _filterMenuItem('inactive:30', 'لا حركة منذ 30 يوماً', _inactivityFilter == '30'),
+                  const PopupMenuDivider(),
+                  _filterMenuItem('reset', 'إعادة ضبط فلاتر المتابعة', !_hasExtraFilters),
+                ],
+              ),
+              const SizedBox(width: 8),
+              PopupMenuButton<String>(
                 tooltip: 'الترتيب: ${_sortMode == 'amount' ? 'المبلغ' : _sortMode == 'activity' ? 'النشاط' : 'الاسم'} - ${_sortDescending ? 'تنازلي' : 'تصاعدي'}',
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -741,10 +825,13 @@ class _CustomersTabState extends State<CustomersTab> {
           ),
         ),
         bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(64),
+          preferredSize: const Size.fromHeight(86),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-            child: TextField(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
               controller: _searchController,
               style: TextStyle(
                 color: theme.brightness == Brightness.dark
@@ -784,14 +871,23 @@ class _CustomersTabState extends State<CustomersTab> {
                     ? theme.colorScheme.surfaceContainerHighest
                     : Colors.white,
               ),
-              onChanged: (value) {
-                setState(() {
-                  _search = value;
-                  _selectedLetter = null;
-                  _applyFilters();
-                });
-              },
-            ),
+                onChanged: (value) {
+                  setState(() {
+                    _search = value;
+                    _selectedLetter = null;
+                    _applyFilters();
+                  });
+                },
+              ),
+              const SizedBox(height: 3),
+              Align(
+                alignment: Alignment.centerRight,
+                child: Text(
+                  'عدد الحسابات: ${_filtered.length} من ${_allCustomers.length}',
+                  style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
           ),
         ),
       ),
