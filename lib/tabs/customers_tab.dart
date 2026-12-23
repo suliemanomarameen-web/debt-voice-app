@@ -1236,12 +1236,15 @@ class _CustomersTabState extends State<CustomersTab> {
                                 ),
                                 trailing: SizedBox(
                                   width: 88,
-                                  child: Align(
-                                    alignment: Alignment.centerLeft,
-                                    child: FittedBox(
-                                      fit: BoxFit.scaleDown,
+                                  child: Transform.translate(
+                                    offset: const Offset(0, 3),
+                                    child: Align(
                                       alignment: Alignment.centerLeft,
-                                      child: Text('${bal.toStringAsFixed(0)} ريال', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: c.isActive ? textColor : Colors.grey)),
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        alignment: Alignment.centerLeft,
+                                        child: Text('${bal.toStringAsFixed(0)} ريال', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: c.isActive ? textColor : Colors.grey)),
+                                      ),
                                     ),
                                   ),
                                 ),
