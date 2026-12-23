@@ -676,149 +676,113 @@ class _CustomersTabState extends State<CustomersTab> {
               const Text('الحسابات'),
               const SizedBox(width: 12),
               PopupMenuButton<String>(
-                tooltip: 'الحالة: ${_statusFilter == CustomerStatusFilter.all ? 'الكل' : _statusFilter == CustomerStatusFilter.active ? 'نشطة' : 'موقوفة'}',
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.manage_accounts_outlined,
-                      color: _statusFilter == CustomerStatusFilter.all
-                          ? null
-                          : theme.colorScheme.primary,
-                      size: 20,
-                    ),
-                    const SizedBox(width: 3),
-                    Text('الحالة: $_statusLabel', style: const TextStyle(fontSize: 11)),
-                  ],
+                tooltip: 'فلاتر الحسابات والترتيب',
+                icon: Icon(
+                  Icons.tune,
+                  color: (_statusFilter != CustomerStatusFilter.all ||
+                          _filterType != null ||
+                          _hasExtraFilters ||
+                          _sortMode != 'name')
+                      ? theme.colorScheme.primary
+                      : null,
                 ),
                 onSelected: (value) {
                   setState(() {
-                    _statusFilter = value == 'active'
-                        ? CustomerStatusFilter.active
-                        : value == 'inactive'
-                            ? CustomerStatusFilter.inactive
-                            : CustomerStatusFilter.all;
-                    _selectedLetter = null;
-                    _applyFilters();
-                  });
-                },
-                itemBuilder: (_) => [
-                  _filterMenuItem('all', 'الكل', _statusFilter == CustomerStatusFilter.all),
-                  _filterMenuItem('active', 'نشطة', _statusFilter == CustomerStatusFilter.active),
-                  _filterMenuItem('inactive', 'موقوفة', _statusFilter == CustomerStatusFilter.inactive),
-                ],
-              ),
-              const SizedBox(width: 8),
-              PopupMenuButton<String>(
-                tooltip: 'النوع: ${_filterType == null ? 'الكل' : (AccountType.labelsAr[_filterType] ?? _filterType!)}',
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.category_outlined,
-                      color: _filterType == null ? null : theme.colorScheme.primary,
-                      size: 20,
-                    ),
-                    const SizedBox(width: 3),
-                    Text('النوع: $_typeLabel', style: const TextStyle(fontSize: 11)),
-                  ],
-                ),
-                onSelected: (value) {
-                  setState(() {
-                    _filterType = value == 'all' ? null : value;
-                    _selectedLetter = null;
-                    _applyFilters();
-                  });
-                },
-                itemBuilder: (_) => [
-                  _filterMenuItem('all', 'الكل', _filterType == null),
-                  ...AccountType.all.map((type) => _filterMenuItem(
-                    type, AccountType.labelsAr[type] ?? type, _filterType == type,
-                  )),
-                ],
-              ),
-              const SizedBox(width: 8),
-              PopupMenuButton<String>(
-                tooltip: 'فلاتر المتابعة: $_followUpFilterLabel',
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.filter_alt_outlined, size: 20, color: _hasExtraFilters ? theme.colorScheme.primary : null),
-                    const SizedBox(width: 3),
-                    Text('متابعة', style: TextStyle(fontSize: 11, color: _hasExtraFilters ? theme.colorScheme.primary : null)),
-                  ],
-                ),
-                onSelected: (value) {
-                  setState(() {
-                    if (value == 'reset') {
-                      _balanceFilter = 'all';
-                      _limitFilter = 'all';
-                      _inactivityFilter = 'all';
+                    if (value.startsWith('status:')) {
+                      final selected = value.substring(7);
+                      _statusFilter = selected == 'active'
+                          ? CustomerStatusFilter.active
+                          : selected == 'inactive'
+                              ? CustomerStatusFilter.inactive
+                              : CustomerStatusFilter.all;
+                    } else if (value.startsWith('type:')) {
+                      final selected = value.substring(5);
+                      _filterType = selected == 'all' ? null : selected;
                     } else if (value.startsWith('balance:')) {
                       _balanceFilter = value.substring(8);
                     } else if (value.startsWith('limit:')) {
                       _limitFilter = value.substring(6);
                     } else if (value.startsWith('inactive:')) {
                       _inactivityFilter = value.substring(9);
+                    } else if (value.startsWith('sort:')) {
+                      final selected = value.substring(5);
+                      _sortMode = selected.startsWith('amount')
+                          ? 'amount'
+                          : selected.startsWith('activity')
+                              ? 'activity'
+                              : 'name';
+                      _sortDescending = selected.endsWith('_desc');
+                    } else if (value == 'reset:all') {
+                      _statusFilter = CustomerStatusFilter.all;
+                      _filterType = null;
+                      _balanceFilter = 'all';
+                      _limitFilter = 'all';
+                      _inactivityFilter = 'all';
+                      _sortMode = 'name';
+                      _sortDescending = false;
                     }
                     _selectedLetter = null;
                     _applyFilters();
                   });
                 },
                 itemBuilder: (_) => [
-                  const PopupMenuItem<String>(enabled: false, child: Text('حالة الرصيد', style: TextStyle(fontWeight: FontWeight.bold))),
+                  const PopupMenuItem<String>(
+                    enabled: false,
+                    child: Text('الحالة', style: TextStyle(fontWeight: FontWeight.bold)),
+                  ),
+                  _filterMenuItem('status:all', 'كل الحالات', _statusFilter == CustomerStatusFilter.all),
+                  _filterMenuItem('status:active', 'الحسابات النشطة', _statusFilter == CustomerStatusFilter.active),
+                  _filterMenuItem('status:inactive', 'الحسابات الموقوفة', _statusFilter == CustomerStatusFilter.inactive),
+                  const PopupMenuDivider(),
+                  const PopupMenuItem<String>(
+                    enabled: false,
+                    child: Text('نوع الحساب', style: TextStyle(fontWeight: FontWeight.bold)),
+                  ),
+                  _filterMenuItem('type:all', 'كل الأنواع', _filterType == null),
+                  ...AccountType.all.map((type) => _filterMenuItem(
+                    'type:$type',
+                    AccountType.labelsAr[type] ?? type,
+                    _filterType == type,
+                  )),
+                  const PopupMenuDivider(),
+                  const PopupMenuItem<String>(
+                    enabled: false,
+                    child: Text('حالة الرصيد', style: TextStyle(fontWeight: FontWeight.bold)),
+                  ),
                   _filterMenuItem('balance:all', 'كل الأرصدة', _balanceFilter == 'all'),
                   _filterMenuItem('balance:debt', 'عليه مبلغ', _balanceFilter == 'debt'),
                   _filterMenuItem('balance:credit', 'له مبلغ', _balanceFilter == 'credit'),
                   _filterMenuItem('balance:zero', 'رصيده صفر', _balanceFilter == 'zero'),
                   const PopupMenuDivider(),
-                  const PopupMenuItem<String>(enabled: false, child: Text('الحد الائتماني', style: TextStyle(fontWeight: FontWeight.bold))),
-                  _filterMenuItem('limit:all', 'كل الحالات', _limitFilter == 'all'),
+                  const PopupMenuItem<String>(
+                    enabled: false,
+                    child: Text('الحد الائتماني', style: TextStyle(fontWeight: FontWeight.bold)),
+                  ),
+                  _filterMenuItem('limit:all', 'كل حالات الحد', _limitFilter == 'all'),
                   _filterMenuItem('limit:exceeded', 'تجاوز الحد', _limitFilter == 'exceeded'),
                   _filterMenuItem('limit:near', 'اقترب من الحد', _limitFilter == 'near'),
                   _filterMenuItem('limit:safe', 'لم يقترب من الحد', _limitFilter == 'safe'),
                   _filterMenuItem('limit:none', 'بدون حد', _limitFilter == 'none'),
                   const PopupMenuDivider(),
-                  const PopupMenuItem<String>(enabled: false, child: Text('مدة عدم النشاط', style: TextStyle(fontWeight: FontWeight.bold))),
+                  const PopupMenuItem<String>(
+                    enabled: false,
+                    child: Text('مدة عدم النشاط', style: TextStyle(fontWeight: FontWeight.bold)),
+                  ),
                   _filterMenuItem('inactive:all', 'كل الفترات', _inactivityFilter == 'all'),
                   _filterMenuItem('inactive:7', 'لا حركة منذ 7 أيام', _inactivityFilter == '7'),
                   _filterMenuItem('inactive:30', 'لا حركة منذ 30 يوماً', _inactivityFilter == '30'),
                   const PopupMenuDivider(),
-                  _filterMenuItem('reset', 'إعادة ضبط فلاتر المتابعة', !_hasExtraFilters),
-                ],
-              ),
-              const SizedBox(width: 8),
-              PopupMenuButton<String>(
-                tooltip: 'الترتيب: ${_sortMode == 'amount' ? 'المبلغ' : _sortMode == 'activity' ? 'النشاط' : 'الاسم'} - ${_sortDescending ? 'تنازلي' : 'تصاعدي'}',
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.sort, size: 20, color: _sortMode == 'name' ? null : theme.colorScheme.primary),
-                    const SizedBox(width: 3),
-                    Text(_sortMode == 'amount' ? 'المبلغ' : _sortMode == 'activity' ? 'النشاط' : 'الاسم', style: const TextStyle(fontSize: 11)),
-                    Icon(_sortDescending ? Icons.south : Icons.north, size: 14),
-                  ],
-                ),
-                onSelected: (value) {
-                  setState(() {
-                    if (value == 'amount_desc' || value == 'amount_asc') {
-                      _sortMode = 'amount';
-                    } else if (value == 'activity_desc' || value == 'activity_asc') {
-                      _sortMode = 'activity';
-                    } else {
-                      _sortMode = 'name';
-                    }
-                    _sortDescending = value.endsWith('_desc');
-                    _selectedLetter = null;
-                    _applyFilters();
-                  });
-                },
-                itemBuilder: (_) => [
-                  _filterMenuItem('name_asc', 'الاسم: أبجدي', _sortMode == 'name'),
-                  _filterMenuItem('amount_desc', 'المبلغ: الأعلى أولاً', _sortMode == 'amount' && _sortDescending),
-                  _filterMenuItem('amount_asc', 'المبلغ: الأقل أولاً', _sortMode == 'amount' && !_sortDescending),
-                  _filterMenuItem('activity_desc', 'النشاط: الأحدث أولاً', _sortMode == 'activity' && _sortDescending),
-                  _filterMenuItem('activity_asc', 'النشاط: الأقدم أولاً', _sortMode == 'activity' && !_sortDescending),
+                  const PopupMenuItem<String>(
+                    enabled: false,
+                    child: Text('ترتيب الحسابات', style: TextStyle(fontWeight: FontWeight.bold)),
+                  ),
+                  _filterMenuItem('sort:name_asc', 'الاسم: أبجدي', _sortMode == 'name'),
+                  _filterMenuItem('sort:amount_desc', 'المبلغ: الأعلى أولاً', _sortMode == 'amount' && _sortDescending),
+                  _filterMenuItem('sort:amount_asc', 'المبلغ: الأقل أولاً', _sortMode == 'amount' && !_sortDescending),
+                  _filterMenuItem('sort:activity_desc', 'النشاط: الأحدث أولاً', _sortMode == 'activity' && _sortDescending),
+                  _filterMenuItem('sort:activity_asc', 'النشاط: الأقدم أولاً', _sortMode == 'activity' && !_sortDescending),
+                  const PopupMenuDivider(),
+                  _filterMenuItem('reset:all', 'إعادة ضبط جميع الفلاتر', false),
                 ],
               ),
             ],
