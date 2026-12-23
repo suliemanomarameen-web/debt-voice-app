@@ -1,6 +1,7 @@
 name: Build Experimental APK
 # One-time artifact build for the voice transaction direction fix.
-# Build request: account filters and sorting UI verification.
+# Build request: customizable filter labels and icon headers verification.
+# Filter customization build checkpoint.
 
 on:
   push:
