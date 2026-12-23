@@ -33,6 +33,10 @@ class _CustomersTabState extends State<CustomersTab> {
   String? _selectedLetter;
   String? _filterType;
   CustomerStatusFilter _statusFilter = CustomerStatusFilter.all;
+  String _sortMode = 'name';
+  bool _sortDescending = true;
+  final Map<int, double> _balancesForSort = {};
+  final Map<int, String> _activityForSort = {};
 
   @override
   void dispose() {
@@ -87,9 +91,37 @@ class _CustomersTabState extends State<CustomersTab> {
 
   Future<void> _refresh() async {
     final all = await db.allCustomers();
+    final transactions = await db.allTransactionsRaw();
+    final balances = <int, double>{};
+    final activity = <int, String>{};
+    for (final customer in all) {
+      if (customer.id != null) balances[customer.id!] = 0;
+    }
+    for (final row in transactions) {
+      if ((row['is_deleted'] as int? ?? 0) != 0) continue;
+      final customerId = row['customer_id'] as int?;
+      if (customerId == null || !balances.containsKey(customerId)) continue;
+      final amount = (row['amount'] as num?)?.toDouble() ?? 0;
+      final type = row['type'] as String? ?? '';
+      if (type == 'debt') {
+        balances[customerId] = (balances[customerId] ?? 0) + amount;
+      } else if (type == 'payment') {
+        balances[customerId] = (balances[customerId] ?? 0) - amount;
+      }
+      final createdAt = row['created_at'] as String? ?? '';
+      if (createdAt.compareTo(activity[customerId] ?? '') > 0) {
+        activity[customerId] = createdAt;
+      }
+    }
     if (!mounted) return;
     setState(() {
       _allCustomers = all;
+      _balancesForSort
+        ..clear()
+        ..addAll(balances);
+      _activityForSort
+        ..clear()
+        ..addAll(activity);
       _applyFilters();
     });
   }
@@ -113,7 +145,19 @@ class _CustomersTabState extends State<CustomersTab> {
       return true;
     }).toList();
 
-    if (query.isNotEmpty) {
+    if (_sortMode == 'amount') {
+      _filtered.sort((a, b) {
+        final result = (_balancesForSort[a.id] ?? 0)
+            .compareTo(_balancesForSort[b.id] ?? 0);
+        return _sortDescending ? -result : result;
+      });
+    } else if (_sortMode == 'activity') {
+      _filtered.sort((a, b) {
+        final result = (_activityForSort[a.id] ?? '')
+            .compareTo(_activityForSort[b.id] ?? '');
+        return _sortDescending ? -result : result;
+      });
+    } else if (query.isNotEmpty) {
       _filtered.sort((a, b) {
         int rank(Customer c) {
           final name = _normalizeArabic(c.name);
@@ -596,6 +640,7 @@ class _CustomersTabState extends State<CustomersTab> {
             mainAxisSize: MainAxisSize.min,
             children: [
               const Text('الحسابات'),
+              const SizedBox(width: 12),
               PopupMenuButton<String>(
                 tooltip: 'الحالة: ${_statusFilter == CustomerStatusFilter.all ? 'الكل' : _statusFilter == CustomerStatusFilter.active ? 'نشطة' : 'موقوفة'}',
                 child: Row(
@@ -629,6 +674,7 @@ class _CustomersTabState extends State<CustomersTab> {
                   _filterMenuItem('inactive', 'موقوفة', _statusFilter == CustomerStatusFilter.inactive),
                 ],
               ),
+              const SizedBox(width: 8),
               PopupMenuButton<String>(
                 tooltip: 'النوع: ${_filterType == null ? 'الكل' : (AccountType.labelsAr[_filterType] ?? _filterType!)}',
                 child: Row(
@@ -655,6 +701,40 @@ class _CustomersTabState extends State<CustomersTab> {
                   ...AccountType.all.map((type) => _filterMenuItem(
                     type, AccountType.labelsAr[type] ?? type, _filterType == type,
                   )),
+                ],
+              ),
+              const SizedBox(width: 8),
+              PopupMenuButton<String>(
+                tooltip: 'الترتيب: ${_sortMode == 'amount' ? 'المبلغ' : _sortMode == 'activity' ? 'النشاط' : 'الاسم'} - ${_sortDescending ? 'تنازلي' : 'تصاعدي'}',
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.sort, size: 20, color: _sortMode == 'name' ? null : theme.colorScheme.primary),
+                    const SizedBox(width: 3),
+                    Text(_sortMode == 'amount' ? 'المبلغ' : _sortMode == 'activity' ? 'النشاط' : 'الاسم', style: const TextStyle(fontSize: 11)),
+                    Icon(_sortDescending ? Icons.south : Icons.north, size: 14),
+                  ],
+                ),
+                onSelected: (value) {
+                  setState(() {
+                    if (value == 'amount_desc' || value == 'amount_asc') {
+                      _sortMode = 'amount';
+                    } else if (value == 'activity_desc' || value == 'activity_asc') {
+                      _sortMode = 'activity';
+                    } else {
+                      _sortMode = 'name';
+                    }
+                    _sortDescending = value.endsWith('_desc');
+                    _selectedLetter = null;
+                    _applyFilters();
+                  });
+                },
+                itemBuilder: (_) => [
+                  _filterMenuItem('name_asc', 'الاسم: أبجدي', _sortMode == 'name'),
+                  _filterMenuItem('amount_desc', 'المبلغ: الأعلى أولاً', _sortMode == 'amount' && _sortDescending),
+                  _filterMenuItem('amount_asc', 'المبلغ: الأقل أولاً', _sortMode == 'amount' && !_sortDescending),
+                  _filterMenuItem('activity_desc', 'النشاط: الأحدث أولاً', _sortMode == 'activity' && _sortDescending),
+                  _filterMenuItem('activity_asc', 'النشاط: الأقدم أولاً', _sortMode == 'activity' && !_sortDescending),
                 ],
               ),
             ],
@@ -861,15 +941,50 @@ class _CustomersTabState extends State<CustomersTab> {
                                       Container(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2), decoration: BoxDecoration(color: Colors.orange.withOpacity(0.2), borderRadius: BorderRadius.circular(6), border: Border.all(color: Colors.orange.withOpacity(0.5), width: 0.5)), child: const Text('موقوف', style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: Colors.orange))),
                                   ],
                                 ),
-                                subtitle: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                subtitle: Row(
+                                  mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    Text(AccountType.labelsAr[c.accountType] ?? '', style: TextStyle(color: c.isActive ? null : Colors.grey)),
-                                    if (c.maxBalance != null && c.maxBalance! > 0)
-                                      Padding(padding: const EdgeInsets.only(top: 2), child: Text('الحد: ${c.maxBalance!.toStringAsFixed(0)} ريال', style: TextStyle(fontSize: 10, color: overLimit ? Colors.red.shade700 : Colors.grey, fontWeight: overLimit ? FontWeight.bold : FontWeight.normal))),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                      decoration: BoxDecoration(
+                                        color: theme.colorScheme.primary.withOpacity(0.12),
+                                        borderRadius: BorderRadius.circular(7),
+                                        border: Border.all(color: theme.colorScheme.primary.withOpacity(0.35), width: 0.6),
+                                      ),
+                                      child: Text(
+                                        AccountType.labelsAr[c.accountType] ?? '',
+                                        style: TextStyle(fontSize: 10, color: c.isActive ? theme.colorScheme.primary : Colors.grey, fontWeight: FontWeight.w600),
+                                      ),
+                                    ),
+                                    if (c.maxBalance != null && c.maxBalance! > 0) ...[
+                                      const SizedBox(width: 5),
+                                      Builder(builder: (_) {
+                                        final ratio = bal / c.maxBalance!;
+                                        final limitColor = ratio < 0.5
+                                            ? (theme.brightness == Brightness.dark ? Colors.green.shade300 : Colors.green.shade700)
+                                            : ratio < 0.8
+                                                ? (theme.brightness == Brightness.dark ? Colors.amber.shade300 : Colors.amber.shade800)
+                                                : (theme.brightness == Brightness.dark ? Colors.red.shade300 : Colors.red.shade700);
+                                        return Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                          decoration: BoxDecoration(
+                                            color: limitColor.withOpacity(0.15),
+                                            borderRadius: BorderRadius.circular(7),
+                                            border: Border.all(color: limitColor.withOpacity(0.5), width: 0.6),
+                                          ),
+                                          child: Text(
+                                            'الحد: ${c.maxBalance!.toStringAsFixed(0)} ريال',
+                                            style: TextStyle(fontSize: 10, color: limitColor, fontWeight: FontWeight.bold),
+                                          ),
+                                        );
+                                      }),
+                                    ],
                                   ],
                                 ),
-                                trailing: Text('${bal.toStringAsFixed(0)} ريال', style: TextStyle(fontWeight: FontWeight.bold, color: c.isActive ? textColor : Colors.grey)),
+                                trailing: Transform.translate(
+                                  offset: const Offset(0, -3),
+                                  child: Text('${bal.toStringAsFixed(0)} ريال', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: c.isActive ? textColor : Colors.grey)),
+                                ),
                                 onTap: () async {
                                   await Navigator.push(context, MaterialPageRoute(builder: (_) => CustomerScreen(customer: c)));
                                   _refresh();
