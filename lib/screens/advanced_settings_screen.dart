@@ -940,16 +940,12 @@ class _AdvancedSettingsScreenState extends State<AdvancedSettingsScreen> {
                   AppSettings.showTrackingInfo,
                   AppSettings.showCloudId,
                   AppSettings.compactMode,
-                  AppSettings.customerCardShowLimit,
-                  AppSettings.customerCardShowType,
                 ],
                 children: [
                   _buildBoolTile(AppSettings.showDeletedBin),
                   _buildBoolTile(AppSettings.showTrackingInfo),
                   _buildBoolTile(AppSettings.showCloudId),
                   _buildBoolTile(AppSettings.compactMode),
-                  _buildBoolTile(AppSettings.customerCardShowLimit),
-                  _buildBoolTile(AppSettings.customerCardShowType),
                 ]),
             // 🆕 قسم المطور
             _buildGroup(
