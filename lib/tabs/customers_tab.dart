@@ -1324,3 +1324,5 @@ class _CustomersTabState extends State<CustomersTab> {
 // ONE_TIME_EXPERIMENTAL_APK_ARTIFACT
 
 // ONE_TIME_EXPERIMENTAL_APK_ARTIFACT
+
+// Account card typography: names use the same fixed size and wrap to two lines.
