@@ -383,6 +383,7 @@ class AppSettings {
     blockOnExceed,
     allowDebtOnInactive,
     notifyDebtOnInactive,
+    customerFilterLabels,
   };
 
   static const Set<String> localSettings = {
