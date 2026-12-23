@@ -285,7 +285,7 @@ class _CustomersTabState extends State<CustomersTab> {
     if (index < 0 || !_listScrollController.hasClients) return;
     setState(() => _selectedLetter = letter);
     // Move close to the target first so ListView.builder creates its keyed row.
-    final estimatedOffset = (index * 88.0).clamp(
+    final estimatedOffset = (index * 76.0).clamp(
       0.0,
       _listScrollController.position.maxScrollExtent,
     );
@@ -1126,7 +1126,8 @@ class _CustomersTabState extends State<CustomersTab> {
                     child: ListView.builder(
                       controller: _listScrollController,
                       padding: const EdgeInsets.all(8),
-                                            itemCount: _filtered.length,
+                      itemExtent: 76,
+                      itemCount: _filtered.length,
                       itemBuilder: (_, i) {
                         final c = _filtered[i];
                         return FutureBuilder<double>(
@@ -1147,7 +1148,9 @@ class _CustomersTabState extends State<CustomersTab> {
                                   : (overLimit ? Colors.red.withOpacity(0.08) : null),
                               child: ListTile(
                                 dense: true,
-                                
+                                visualDensity: const VisualDensity(horizontal: -2, vertical: -3),
+                                minVerticalPadding: 0,
+                                contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 0),
                                 leading: Stack(
                                   children: [
                                     CircleAvatar(
@@ -1176,28 +1179,30 @@ class _CustomersTabState extends State<CustomersTab> {
                                 ),
                                 title: Row(
                                   children: [
-                                    Expanded(child: Text(c.name, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.bold, color: c.isActive ? null : Colors.grey))),
+                                    Expanded(child: Text(c.name, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: c.isActive ? null : Colors.grey))),
                                     if (c.isActive && overLimit)
                                       Container(padding: const EdgeInsets.all(2), decoration: BoxDecoration(color: Colors.red.withOpacity(0.15), shape: BoxShape.circle), child: const Icon(Icons.warning_amber, color: Colors.red, size: 14)),
                                     if (!c.isActive)
                                       Container(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2), decoration: BoxDecoration(color: Colors.orange.withOpacity(0.2), borderRadius: BorderRadius.circular(6), border: Border.all(color: Colors.orange.withOpacity(0.5), width: 0.5)), child: const Text('موقوف', style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: Colors.orange))),
                                   ],
                                 ),
-                                subtitle: Wrap(
-                                  spacing: 5,
-                                  runSpacing: 3,
-                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                subtitle: Row(
+                                  mainAxisSize: MainAxisSize.max,
                                   children: [
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                                      decoration: BoxDecoration(
-                                        color: theme.colorScheme.primary.withOpacity(0.12),
-                                        borderRadius: BorderRadius.circular(7),
-                                        border: Border.all(color: theme.colorScheme.primary.withOpacity(0.35), width: 0.6),
-                                      ),
-                                      child: Text(
-                                        AccountType.labelsAr[c.accountType] ?? '',
-                                        style: TextStyle(fontSize: 10, color: c.isActive ? theme.colorScheme.primary : Colors.grey, fontWeight: FontWeight.w600),
+                                    Flexible(
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                                        decoration: BoxDecoration(
+                                          color: theme.colorScheme.primary.withOpacity(0.12),
+                                          borderRadius: BorderRadius.circular(7),
+                                          border: Border.all(color: theme.colorScheme.primary.withOpacity(0.35), width: 0.6),
+                                        ),
+                                        child: Text(
+                                          AccountType.labelsAr[c.accountType] ?? '',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(fontSize: 10, color: c.isActive ? theme.colorScheme.primary : Colors.grey, fontWeight: FontWeight.w600),
+                                        ),
                                       ),
                                     ),
                                     if (c.maxBalance != null && c.maxBalance! > 0) ...[
@@ -1209,16 +1214,20 @@ class _CustomersTabState extends State<CustomersTab> {
                                             : ratio < 0.8
                                                 ? (theme.brightness == Brightness.dark ? Colors.amber.shade300 : Colors.amber.shade800)
                                                 : (theme.brightness == Brightness.dark ? Colors.red.shade300 : Colors.red.shade700);
-                                        return Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                                          decoration: BoxDecoration(
-                                            color: limitColor.withOpacity(0.15),
-                                            borderRadius: BorderRadius.circular(7),
-                                            border: Border.all(color: limitColor.withOpacity(0.5), width: 0.6),
-                                          ),
-                                          child: Text(
-                                            'الحد: ${c.maxBalance!.toStringAsFixed(0)} ريال',
-                                            style: TextStyle(fontSize: 10, color: limitColor, fontWeight: FontWeight.bold),
+                                        return Flexible(
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                                            decoration: BoxDecoration(
+                                              color: limitColor.withOpacity(0.15),
+                                              borderRadius: BorderRadius.circular(7),
+                                              border: Border.all(color: limitColor.withOpacity(0.5), width: 0.6),
+                                            ),
+                                            child: Text(
+                                              'الحد: ${c.maxBalance!.toStringAsFixed(0)} ريال',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(fontSize: 10, color: limitColor, fontWeight: FontWeight.bold),
+                                            ),
                                           ),
                                         );
                                       }),
