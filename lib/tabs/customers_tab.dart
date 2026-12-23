@@ -1126,7 +1126,7 @@ class _CustomersTabState extends State<CustomersTab> {
                     child: ListView.builder(
                       controller: _listScrollController,
                       padding: const EdgeInsets.all(8),
-                      itemExtent: 76,
+                      itemExtent: 68,
                       itemCount: _filtered.length,
                       itemBuilder: (_, i) {
                         final c = _filtered[i];
@@ -1198,7 +1198,7 @@ class _CustomersTabState extends State<CustomersTab> {
                                 trailing: SizedBox(
                                   width: 132,
                                   child: Transform.translate(
-                                    offset: const Offset(0, 3),
+                                    offset: const Offset(-8, 3),
                                     child: Column(
                                       mainAxisAlignment: MainAxisAlignment.center,
                                       crossAxisAlignment: CrossAxisAlignment.end,
