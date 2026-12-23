@@ -371,6 +371,8 @@ class _AdvancedSettingsScreenState extends State<AdvancedSettingsScreen> {
       AppSettings.showTrackingInfo: 'إظهار "من عدّل"',
       AppSettings.showCloudId: 'إظهار Cloud ID',
       AppSettings.compactMode: 'وضع مضغوط',
+      AppSettings.customerCardShowLimit: 'إظهار الحد الائتماني في بطاقة الحساب',
+      AppSettings.customerCardShowType: 'إظهار تصنيف الحساب في بطاقة الحساب',
       AppSettings.developerModeEnabled: 'تفعيل وضع المطور',
       AppSettings.developerModeVerbose: 'سجل مفصّل (Verbose)',
     };
@@ -477,6 +479,8 @@ class _AdvancedSettingsScreenState extends State<AdvancedSettingsScreen> {
       AppSettings.showTrackingInfo: 'عرض "من عدّل" في السجلات',
       AppSettings.showCloudId: 'للمطورين — يظهر UUID',
       AppSettings.compactMode: 'واجهة أصغر وأكثف',
+      AppSettings.customerCardShowLimit: 'إظهار أو إخفاء شارة الحد أسفل الرصيد',
+      AppSettings.customerCardShowType: 'إظهار أو إخفاء شارة تصنيف الحساب بجانب الحد',
       AppSettings.developerModeEnabled:
           'مفعّل: الأخطاء والتحذيرات الحرجة تُسجَّل في سجل الأحداث',
       AppSettings.developerModeVerbose:
@@ -936,12 +940,16 @@ class _AdvancedSettingsScreenState extends State<AdvancedSettingsScreen> {
                   AppSettings.showTrackingInfo,
                   AppSettings.showCloudId,
                   AppSettings.compactMode,
+                  AppSettings.customerCardShowLimit,
+                  AppSettings.customerCardShowType,
                 ],
                 children: [
                   _buildBoolTile(AppSettings.showDeletedBin),
                   _buildBoolTile(AppSettings.showTrackingInfo),
                   _buildBoolTile(AppSettings.showCloudId),
                   _buildBoolTile(AppSettings.compactMode),
+                  _buildBoolTile(AppSettings.customerCardShowLimit),
+                  _buildBoolTile(AppSettings.customerCardShowType),
                 ]),
             // 🆕 قسم المطور
             _buildGroup(
