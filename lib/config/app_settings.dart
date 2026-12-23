@@ -155,6 +155,8 @@ class AppSettings {
   static const String showCloudId = 'show_cloud_id';
   static const String compactMode = 'compact_mode';
   static const String customerFilterLabels = 'customer_filter_labels';
+  static const String customerCardShowLimit = 'customer_card_show_limit';
+  static const String customerCardShowType = 'customer_card_show_type';
 
   // ═══════════════════════════════════════════════════════════
   // رمز المحاسب في العمليات
@@ -298,6 +300,8 @@ class AppSettings {
     showCloudId: false,
     compactMode: false,
     customerFilterLabels: '',
+    customerCardShowLimit: true,
+    customerCardShowType: true,
 
     // رمز المحاسب
     codeIncludeAccountant: false,
@@ -384,6 +388,8 @@ class AppSettings {
     allowDebtOnInactive,
     notifyDebtOnInactive,
     customerFilterLabels,
+    customerCardShowLimit,
+    customerCardShowType,
   };
 
   static const Set<String> localSettings = {
