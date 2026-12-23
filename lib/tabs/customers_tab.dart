@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../db/database_helper.dart';
 import '../models/account_type.dart';
@@ -40,6 +41,90 @@ class _CustomersTabState extends State<CustomersTab> {
   String _inactivityFilter = 'all';
   final Map<int, double> _balancesForSort = {};
   final Map<int, String> _activityForSort = {};
+
+  static const Map<String, String> _defaultFilterTitles = {
+    'status': 'حالة الحساب', 'type': 'تصنيف الحساب',
+    'balance': 'الوضع المالي', 'limit': 'سقف الائتمان',
+    'activity': 'آخر حركة مالية', 'sort': 'فرز الحسابات',
+  };
+  static const Map<String, IconData> _filterIcons = {
+    'status': Icons.person_outline, 'type': Icons.category_outlined,
+    'balance': Icons.account_balance_wallet_outlined,
+    'limit': Icons.speed_outlined, 'activity': Icons.event_available_outlined,
+    'sort': Icons.swap_vert_rounded,
+  };
+  Map<String, String> get _customFilterTitles {
+    final raw = SettingsService.getString(AppSettings.customerFilterLabels);
+    if (raw.isEmpty) return {};
+    try { return (jsonDecode(raw) as Map).map((k, v) => MapEntry(k.toString(), v.toString())); }
+    catch (_) { return {}; }
+  }
+  String _filterTitle(String key) {
+    final custom = _customFilterTitles[key]?.trim();
+    return custom == null || custom.isEmpty ? _defaultFilterTitles[key]! : custom;
+  }
+  Future<void> _customizeFilterTitles() async {
+    final current = _customFilterTitles;
+    final controllers = <String, TextEditingController>{
+      for (final entry in _defaultFilterTitles.entries)
+        entry.key: TextEditingController(text: current[entry.key] ?? entry.value),
+    };
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('تخصيص أسماء الفلاتر'),
+          content: SizedBox(
+            width: 420,
+            child: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, children:
+                _defaultFilterTitles.entries.map((entry) => Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: TextField(
+                    controller: controllers[entry.key],
+                    decoration: InputDecoration(
+                      labelText: entry.value,
+                      prefixIcon: Icon(_filterIcons[entry.key]),
+                      border: const OutlineInputBorder(), isDense: true,
+                    ),
+                  ),
+                )).toList(),
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () {
+              for (final entry in _defaultFilterTitles.entries) {
+                controllers[entry.key]!.text = entry.value;
+              }
+            }, child: const Text('استعادة الافتراضي')),
+            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('إلغاء')),
+            FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('حفظ')),
+          ],
+        ),
+      ),
+    );
+    if (saved == true) {
+      final values = <String, String>{};
+      for (final entry in controllers.entries) {
+        final value = entry.value.text.trim();
+        if (value.isNotEmpty && value != _defaultFilterTitles[entry.key]) values[entry.key] = value;
+      }
+      await SettingsService.setString(AppSettings.customerFilterLabels, jsonEncode(values));
+      if (mounted) setState(() {});
+    }
+    for (final controller in controllers.values) { controller.dispose(); }
+  }
+  PopupMenuItem<String> _filterSection(String key) => PopupMenuItem<String>(
+    enabled: false, height: 42,
+    child: Row(children: [
+      Icon(_filterIcons[key], size: 19, color: Theme.of(context).colorScheme.primary),
+      const SizedBox(width: 9),
+      Text(_filterTitle(key), style: const TextStyle(fontWeight: FontWeight.bold)),
+    ]),
+  );
+
 
   @override
   void dispose() {
@@ -687,6 +772,10 @@ class _CustomersTabState extends State<CustomersTab> {
                       : null,
                 ),
                 onSelected: (value) {
+                  if (value == 'customize:labels') {
+                    _customizeFilterTitles();
+                    return;
+                  }
                   setState(() {
                     if (value.startsWith('status:')) {
                       final selected = value.substring(7);
@@ -726,18 +815,12 @@ class _CustomersTabState extends State<CustomersTab> {
                   });
                 },
                 itemBuilder: (_) => [
-                  const PopupMenuItem<String>(
-                    enabled: false,
-                    child: Text('الحالة', style: TextStyle(fontWeight: FontWeight.bold)),
-                  ),
+                  _filterSection('status'),
                   _filterMenuItem('status:all', 'كل الحالات', _statusFilter == CustomerStatusFilter.all),
                   _filterMenuItem('status:active', 'الحسابات النشطة', _statusFilter == CustomerStatusFilter.active),
                   _filterMenuItem('status:inactive', 'الحسابات الموقوفة', _statusFilter == CustomerStatusFilter.inactive),
                   const PopupMenuDivider(),
-                  const PopupMenuItem<String>(
-                    enabled: false,
-                    child: Text('نوع الحساب', style: TextStyle(fontWeight: FontWeight.bold)),
-                  ),
+                  _filterSection('type'),
                   _filterMenuItem('type:all', 'كل الأنواع', _filterType == null),
                   ...AccountType.all.map((type) => _filterMenuItem(
                     'type:$type',
@@ -745,37 +828,25 @@ class _CustomersTabState extends State<CustomersTab> {
                     _filterType == type,
                   )),
                   const PopupMenuDivider(),
-                  const PopupMenuItem<String>(
-                    enabled: false,
-                    child: Text('حالة الرصيد', style: TextStyle(fontWeight: FontWeight.bold)),
-                  ),
+                  _filterSection('balance'),
                   _filterMenuItem('balance:all', 'كل الأرصدة', _balanceFilter == 'all'),
                   _filterMenuItem('balance:debt', 'عليه مبلغ', _balanceFilter == 'debt'),
                   _filterMenuItem('balance:credit', 'له مبلغ', _balanceFilter == 'credit'),
                   _filterMenuItem('balance:zero', 'رصيده صفر', _balanceFilter == 'zero'),
                   const PopupMenuDivider(),
-                  const PopupMenuItem<String>(
-                    enabled: false,
-                    child: Text('الحد الائتماني', style: TextStyle(fontWeight: FontWeight.bold)),
-                  ),
+                  _filterSection('limit'),
                   _filterMenuItem('limit:all', 'كل حالات الحد', _limitFilter == 'all'),
                   _filterMenuItem('limit:exceeded', 'تجاوز الحد', _limitFilter == 'exceeded'),
                   _filterMenuItem('limit:near', 'اقترب من الحد', _limitFilter == 'near'),
                   _filterMenuItem('limit:safe', 'لم يقترب من الحد', _limitFilter == 'safe'),
                   _filterMenuItem('limit:none', 'بدون حد', _limitFilter == 'none'),
                   const PopupMenuDivider(),
-                  const PopupMenuItem<String>(
-                    enabled: false,
-                    child: Text('مدة عدم النشاط', style: TextStyle(fontWeight: FontWeight.bold)),
-                  ),
+                  _filterSection('activity'),
                   _filterMenuItem('inactive:all', 'كل الفترات', _inactivityFilter == 'all'),
                   _filterMenuItem('inactive:7', 'لا حركة منذ 7 أيام', _inactivityFilter == '7'),
                   _filterMenuItem('inactive:30', 'لا حركة منذ 30 يوماً', _inactivityFilter == '30'),
                   const PopupMenuDivider(),
-                  const PopupMenuItem<String>(
-                    enabled: false,
-                    child: Text('ترتيب الحسابات', style: TextStyle(fontWeight: FontWeight.bold)),
-                  ),
+                  _filterSection('sort'),
                   _filterMenuItem('sort:name_asc', 'الاسم: أبجدي', _sortMode == 'name'),
                   _filterMenuItem('sort:amount_desc', 'المبلغ: الأعلى أولاً', _sortMode == 'amount' && _sortDescending),
                   _filterMenuItem('sort:amount_asc', 'المبلغ: الأقل أولاً', _sortMode == 'amount' && !_sortDescending),
@@ -783,6 +854,8 @@ class _CustomersTabState extends State<CustomersTab> {
                   _filterMenuItem('sort:activity_asc', 'النشاط: الأقدم أولاً', _sortMode == 'activity' && !_sortDescending),
                   const PopupMenuDivider(),
                   _filterMenuItem('reset:all', 'إعادة ضبط جميع الفلاتر', false),
+                  const PopupMenuDivider(),
+                  const PopupMenuItem<String>(value: 'customize:labels', child: Row(children: [Icon(Icons.edit_outlined, size: 18), SizedBox(width: 9), Text('تخصيص أسماء الفلاتر')])),
                 ],
               ),
             ],
