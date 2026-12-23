@@ -410,3 +410,5 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 # ONE_TIME_EXPERIMENTAL_APK_ARTIFACT
+
+# Trigger one-time APK build for compact customer card layout controls.
