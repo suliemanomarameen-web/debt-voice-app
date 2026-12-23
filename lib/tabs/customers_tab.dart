@@ -285,7 +285,7 @@ class _CustomersTabState extends State<CustomersTab> {
     if (index < 0 || !_listScrollController.hasClients) return;
     setState(() => _selectedLetter = letter);
     // Move close to the target first so ListView.builder creates its keyed row.
-    final estimatedOffset = (index * 76.0).clamp(
+    final estimatedOffset = (index * 88.0).clamp(
       0.0,
       _listScrollController.position.maxScrollExtent,
     );
@@ -1126,8 +1126,7 @@ class _CustomersTabState extends State<CustomersTab> {
                     child: ListView.builder(
                       controller: _listScrollController,
                       padding: const EdgeInsets.all(8),
-                      itemExtent: 76,
-                      itemCount: _filtered.length,
+                                            itemCount: _filtered.length,
                       itemBuilder: (_, i) {
                         final c = _filtered[i];
                         return FutureBuilder<double>(
@@ -1177,15 +1176,17 @@ class _CustomersTabState extends State<CustomersTab> {
                                 ),
                                 title: Row(
                                   children: [
-                                    Expanded(child: Text(c.name, style: TextStyle(fontWeight: FontWeight.bold, color: c.isActive ? null : Colors.grey))),
+                                    Expanded(child: Text(c.name, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.bold, color: c.isActive ? null : Colors.grey))),
                                     if (c.isActive && overLimit)
                                       Container(padding: const EdgeInsets.all(2), decoration: BoxDecoration(color: Colors.red.withOpacity(0.15), shape: BoxShape.circle), child: const Icon(Icons.warning_amber, color: Colors.red, size: 14)),
                                     if (!c.isActive)
                                       Container(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2), decoration: BoxDecoration(color: Colors.orange.withOpacity(0.2), borderRadius: BorderRadius.circular(6), border: Border.all(color: Colors.orange.withOpacity(0.5), width: 0.5)), child: const Text('موقوف', style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: Colors.orange))),
                                   ],
                                 ),
-                                subtitle: Row(
-                                  mainAxisSize: MainAxisSize.min,
+                                subtitle: Wrap(
+                                  spacing: 5,
+                                  runSpacing: 3,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
                                   children: [
                                     Container(
                                       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
@@ -1224,9 +1225,16 @@ class _CustomersTabState extends State<CustomersTab> {
                                     ],
                                   ],
                                 ),
-                                trailing: Transform.translate(
-                                  offset: const Offset(0, -3),
-                                  child: Text('${bal.toStringAsFixed(0)} ريال', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: c.isActive ? textColor : Colors.grey)),
+                                trailing: SizedBox(
+                                  width: 88,
+                                  child: Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      alignment: Alignment.centerLeft,
+                                      child: Text('${bal.toStringAsFixed(0)} ريال', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: c.isActive ? textColor : Colors.grey)),
+                                    ),
+                                  ),
                                 ),
                                 onTap: () async {
                                   await Navigator.push(context, MaterialPageRoute(builder: (_) => CustomerScreen(customer: c)));
