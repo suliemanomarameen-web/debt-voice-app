@@ -1180,15 +1180,13 @@ class _CustomersTabState extends State<CustomersTab> {
                                 title: Row(
                                   children: [
                                     Expanded(
-                                      child: FittedBox(
-                                        fit: BoxFit.scaleDown,
-                                        alignment: Alignment.centerRight,
-                                        child: Text(
-                                          c.name,
-                                          maxLines: 1,
-                                          softWrap: false,
-                                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: c.isActive ? null : Colors.grey),
-                                        ),
+                                      child: Text(
+                                        c.name,
+                                        maxLines: 2,
+                                        softWrap: true,
+                                        overflow: TextOverflow.clip,
+                                        textAlign: TextAlign.right,
+                                        style: TextStyle(fontSize: 14, height: 1.15, fontWeight: FontWeight.bold, color: c.isActive ? null : Colors.grey),
                                       ),
                                     ),
                                     if (c.isActive && overLimit)
@@ -1214,8 +1212,7 @@ class _CustomersTabState extends State<CustomersTab> {
                                             child: Text('${bal.toStringAsFixed(0)} ريال', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: c.isActive ? textColor : Colors.grey)),
                                           ),
                                         ),
-                                        if ((SettingsService.getBool(AppSettings.customerCardShowLimit, defaultValue: true) && c.maxBalance != null && c.maxBalance! > 0) ||
-                                            SettingsService.getBool(AppSettings.customerCardShowType, defaultValue: true))
+                                        if (c.maxBalance != null && c.maxBalance! > 0 || true)
                                           Padding(
                                             padding: const EdgeInsets.only(top: 3),
                                             child: Wrap(
@@ -1223,7 +1220,7 @@ class _CustomersTabState extends State<CustomersTab> {
                                               spacing: 4,
                                               runSpacing: 2,
                                               children: [
-                                                if (SettingsService.getBool(AppSettings.customerCardShowLimit, defaultValue: true) && c.maxBalance != null && c.maxBalance! > 0)
+                                                if (c.maxBalance != null && c.maxBalance! > 0)
                                                   Builder(builder: (_) {
                                                     final ratio = bal / c.maxBalance!;
                                                     final limitColor = ratio < 0.5
@@ -1237,7 +1234,7 @@ class _CustomersTabState extends State<CustomersTab> {
                                                       child: Text('الحد: ${c.maxBalance!.toStringAsFixed(0)}', maxLines: 1, style: TextStyle(fontSize: 9, color: limitColor, fontWeight: FontWeight.bold)),
                                                     );
                                                   }),
-                                                if (SettingsService.getBool(AppSettings.customerCardShowType, defaultValue: true))
+                                                if (true)
                                                   Container(
                                                     padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
                                                     decoration: BoxDecoration(color: theme.colorScheme.primary.withOpacity(0.12), borderRadius: BorderRadius.circular(7), border: Border.all(color: theme.colorScheme.primary.withOpacity(0.35), width: 0.6)),
