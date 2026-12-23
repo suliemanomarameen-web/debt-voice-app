@@ -747,6 +747,200 @@ class _CustomersTabState extends State<CustomersTab> {
 
   int get _inactiveCount => _allCustomers.where((c) => !c.isActive).length;
 
+  Future<void> _showFiltersSheet() async {
+    var status = _statusFilter;
+    var type = _filterType;
+    var balance = _balanceFilter;
+    var limit = _limitFilter;
+    var inactivity = _inactivityFilter;
+    var sortMode = _sortMode;
+    var descending = _sortDescending;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setSheetState) {
+          final theme = Theme.of(sheetContext);
+          Widget choice(String label, bool selected, VoidCallback onTap) {
+            return ChoiceChip(
+              label: Text(label),
+              selected: selected,
+              onSelected: (_) => setSheetState(onTap),
+              showCheckmark: true,
+            );
+          }
+
+          Widget section(String key, List<Widget> choices) {
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(children: [
+                    Icon(_filterIcons[key], size: 20,
+                        color: theme.colorScheme.primary),
+                    const SizedBox(width: 8),
+                    Text(_filterTitle(key),
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        )),
+                  ]),
+                  const SizedBox(height: 9),
+                  Wrap(spacing: 8, runSpacing: 2, children: choices),
+                ],
+              ),
+            );
+          }
+
+          return FractionallySizedBox(
+            heightFactor: 0.9,
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 12, 12, 8),
+                  child: Row(children: [
+                    Container(
+                      width: 38, height: 4,
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.onSurfaceVariant.withOpacity(.35),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                    const Spacer(),
+                    Text('تصفية الحسابات',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        )),
+                    const Spacer(),
+                    IconButton(
+                      tooltip: 'إغلاق',
+                      onPressed: () => Navigator.pop(sheetContext),
+                      icon: const Icon(Icons.close),
+                    ),
+                  ]),
+                ),
+                Divider(height: 1, color: theme.dividerColor),
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(18, 18, 18, 12),
+                    children: [
+                      section('status', [
+                        choice('كل الحالات', status == CustomerStatusFilter.all,
+                            () => status = CustomerStatusFilter.all),
+                        choice('الحسابات النشطة', status == CustomerStatusFilter.active,
+                            () => status = CustomerStatusFilter.active),
+                        choice('الحسابات الموقوفة', status == CustomerStatusFilter.inactive,
+                            () => status = CustomerStatusFilter.inactive),
+                      ]),
+                      section('type', [
+                        choice('كل التصنيفات', type == null, () => type = null),
+                        ...AccountType.all.map((item) => choice(
+                          AccountType.labelsAr[item] ?? item,
+                          type == item,
+                          () => type = item,
+                        )),
+                      ]),
+                      section('balance', [
+                        choice('كل الأرصدة', balance == 'all', () => balance = 'all'),
+                        choice('عليه مبلغ', balance == 'debt', () => balance = 'debt'),
+                        choice('له رصيد', balance == 'credit', () => balance = 'credit'),
+                        choice('رصيد متعادل', balance == 'zero', () => balance = 'zero'),
+                      ]),
+                      section('limit', [
+                        choice('كل الحالات', limit == 'all', () => limit = 'all'),
+                        choice('تجاوز السقف', limit == 'exceeded', () => limit = 'exceeded'),
+                        choice('اقترب من السقف', limit == 'near', () => limit = 'near'),
+                        choice('ضمن السقف', limit == 'safe', () => limit = 'safe'),
+                        choice('دون سقف ائتماني', limit == 'none', () => limit = 'none'),
+                      ]),
+                      section('activity', [
+                        choice('كل الفترات', inactivity == 'all', () => inactivity = 'all'),
+                        choice('لم يسجل حركة منذ 7 أيام', inactivity == '7', () => inactivity = '7'),
+                        choice('لم يسجل حركة منذ 30 يوماً', inactivity == '30', () => inactivity = '30'),
+                      ]),
+                      section('sort', [
+                        choice('الاسم: أ إلى ي', sortMode == 'name' && !descending,
+                            () { sortMode = 'name'; descending = false; }),
+                        choice('الاسم: ي إلى أ', sortMode == 'name' && descending,
+                            () { sortMode = 'name'; descending = true; }),
+                        choice('المبلغ: الأعلى أولاً', sortMode == 'amount' && descending,
+                            () { sortMode = 'amount'; descending = true; }),
+                        choice('المبلغ: الأقل أولاً', sortMode == 'amount' && !descending,
+                            () { sortMode = 'amount'; descending = false; }),
+                        choice('النشاط: الأحدث أولاً', sortMode == 'activity' && descending,
+                            () { sortMode = 'activity'; descending = true; }),
+                        choice('النشاط: الأقدم أولاً', sortMode == 'activity' && !descending,
+                            () { sortMode = 'activity'; descending = false; }),
+                      ]),
+                      OutlinedButton.icon(
+                        onPressed: () {
+                          Navigator.pop(sheetContext);
+                          _customizeFilterTitles();
+                        },
+                        icon: const Icon(Icons.edit_outlined),
+                        label: const Text('تخصيص أسماء مجموعات الفلاتر'),
+                      ),
+                    ],
+                  ),
+                ),
+                Divider(height: 1, color: theme.dividerColor),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+                  child: Row(children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () {
+                          setSheetState(() {
+                            status = CustomerStatusFilter.all;
+                            type = null;
+                            balance = 'all';
+                            limit = 'all';
+                            inactivity = 'all';
+                            sortMode = 'name';
+                            descending = false;
+                          });
+                        },
+                        child: const Text('إعادة ضبط'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      flex: 2,
+                      child: FilledButton.icon(
+                        onPressed: () {
+                          setState(() {
+                            _statusFilter = status;
+                            _filterType = type;
+                            _balanceFilter = balance;
+                            _limitFilter = limit;
+                            _inactivityFilter = inactivity;
+                            _sortMode = sortMode;
+                            _sortDescending = descending;
+                            _selectedLetter = null;
+                            _applyFilters();
+                          });
+                          Navigator.pop(sheetContext);
+                        },
+                        icon: const Icon(Icons.check),
+                        label: const Text('تطبيق الفلاتر'),
+                      ),
+                    ),
+                  ]),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -760,10 +954,10 @@ class _CustomersTabState extends State<CustomersTab> {
             children: [
               const Text('الحسابات'),
               const SizedBox(width: 12),
-              PopupMenuButton<String>(
+              IconButton(
                 tooltip: 'فلاتر الحسابات والترتيب',
                 icon: Icon(
-                  Icons.tune,
+                  Icons.tune_rounded,
                   color: (_statusFilter != CustomerStatusFilter.all ||
                           _filterType != null ||
                           _hasExtraFilters ||
@@ -771,92 +965,7 @@ class _CustomersTabState extends State<CustomersTab> {
                       ? theme.colorScheme.primary
                       : null,
                 ),
-                onSelected: (value) {
-                  if (value == 'customize:labels') {
-                    _customizeFilterTitles();
-                    return;
-                  }
-                  setState(() {
-                    if (value.startsWith('status:')) {
-                      final selected = value.substring(7);
-                      _statusFilter = selected == 'active'
-                          ? CustomerStatusFilter.active
-                          : selected == 'inactive'
-                              ? CustomerStatusFilter.inactive
-                              : CustomerStatusFilter.all;
-                    } else if (value.startsWith('type:')) {
-                      final selected = value.substring(5);
-                      _filterType = selected == 'all' ? null : selected;
-                    } else if (value.startsWith('balance:')) {
-                      _balanceFilter = value.substring(8);
-                    } else if (value.startsWith('limit:')) {
-                      _limitFilter = value.substring(6);
-                    } else if (value.startsWith('inactive:')) {
-                      _inactivityFilter = value.substring(9);
-                    } else if (value.startsWith('sort:')) {
-                      final selected = value.substring(5);
-                      _sortMode = selected.startsWith('amount')
-                          ? 'amount'
-                          : selected.startsWith('activity')
-                              ? 'activity'
-                              : 'name';
-                      _sortDescending = selected.endsWith('_desc');
-                    } else if (value == 'reset:all') {
-                      _statusFilter = CustomerStatusFilter.all;
-                      _filterType = null;
-                      _balanceFilter = 'all';
-                      _limitFilter = 'all';
-                      _inactivityFilter = 'all';
-                      _sortMode = 'name';
-                      _sortDescending = false;
-                    }
-                    _selectedLetter = null;
-                    _applyFilters();
-                  });
-                },
-                itemBuilder: (_) => [
-                  _filterSection('status'),
-                  _filterMenuItem('status:all', 'كل الحالات', _statusFilter == CustomerStatusFilter.all),
-                  _filterMenuItem('status:active', 'الحسابات النشطة', _statusFilter == CustomerStatusFilter.active),
-                  _filterMenuItem('status:inactive', 'الحسابات الموقوفة', _statusFilter == CustomerStatusFilter.inactive),
-                  const PopupMenuDivider(),
-                  _filterSection('type'),
-                  _filterMenuItem('type:all', 'كل الأنواع', _filterType == null),
-                  ...AccountType.all.map((type) => _filterMenuItem(
-                    'type:$type',
-                    AccountType.labelsAr[type] ?? type,
-                    _filterType == type,
-                  )),
-                  const PopupMenuDivider(),
-                  _filterSection('balance'),
-                  _filterMenuItem('balance:all', 'كل الأرصدة', _balanceFilter == 'all'),
-                  _filterMenuItem('balance:debt', 'عليه مبلغ', _balanceFilter == 'debt'),
-                  _filterMenuItem('balance:credit', 'له مبلغ', _balanceFilter == 'credit'),
-                  _filterMenuItem('balance:zero', 'رصيده صفر', _balanceFilter == 'zero'),
-                  const PopupMenuDivider(),
-                  _filterSection('limit'),
-                  _filterMenuItem('limit:all', 'كل حالات الحد', _limitFilter == 'all'),
-                  _filterMenuItem('limit:exceeded', 'تجاوز الحد', _limitFilter == 'exceeded'),
-                  _filterMenuItem('limit:near', 'اقترب من الحد', _limitFilter == 'near'),
-                  _filterMenuItem('limit:safe', 'لم يقترب من الحد', _limitFilter == 'safe'),
-                  _filterMenuItem('limit:none', 'بدون حد', _limitFilter == 'none'),
-                  const PopupMenuDivider(),
-                  _filterSection('activity'),
-                  _filterMenuItem('inactive:all', 'كل الفترات', _inactivityFilter == 'all'),
-                  _filterMenuItem('inactive:7', 'لا حركة منذ 7 أيام', _inactivityFilter == '7'),
-                  _filterMenuItem('inactive:30', 'لا حركة منذ 30 يوماً', _inactivityFilter == '30'),
-                  const PopupMenuDivider(),
-                  _filterSection('sort'),
-                  _filterMenuItem('sort:name_asc', 'الاسم: أبجدي', _sortMode == 'name'),
-                  _filterMenuItem('sort:amount_desc', 'المبلغ: الأعلى أولاً', _sortMode == 'amount' && _sortDescending),
-                  _filterMenuItem('sort:amount_asc', 'المبلغ: الأقل أولاً', _sortMode == 'amount' && !_sortDescending),
-                  _filterMenuItem('sort:activity_desc', 'النشاط: الأحدث أولاً', _sortMode == 'activity' && _sortDescending),
-                  _filterMenuItem('sort:activity_asc', 'النشاط: الأقدم أولاً', _sortMode == 'activity' && !_sortDescending),
-                  const PopupMenuDivider(),
-                  _filterMenuItem('reset:all', 'إعادة ضبط جميع الفلاتر', false),
-                  const PopupMenuDivider(),
-                  const PopupMenuItem<String>(value: 'customize:labels', child: Row(children: [Icon(Icons.edit_outlined, size: 18), SizedBox(width: 9), Text('تخصيص أسماء الفلاتر')])),
-                ],
+                onPressed: _showFiltersSheet,
               ),
             ],
           ),
