@@ -1212,8 +1212,7 @@ class _CustomersTabState extends State<CustomersTab> {
                                             child: Text('${bal.toStringAsFixed(0)} ريال', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: c.isActive ? textColor : Colors.grey)),
                                           ),
                                         ),
-                                        if (c.maxBalance != null && c.maxBalance! > 0 || true)
-                                          Padding(
+                                        Padding(
                                             padding: const EdgeInsets.only(top: 3),
                                             child: Wrap(
                                               alignment: WrapAlignment.end,
@@ -1234,8 +1233,7 @@ class _CustomersTabState extends State<CustomersTab> {
                                                       child: Text('الحد: ${c.maxBalance!.toStringAsFixed(0)}', maxLines: 1, style: TextStyle(fontSize: 9, color: limitColor, fontWeight: FontWeight.bold)),
                                                     );
                                                   }),
-                                                if (true)
-                                                  Container(
+                                                Container(
                                                     padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
                                                     decoration: BoxDecoration(color: theme.colorScheme.primary.withOpacity(0.12), borderRadius: BorderRadius.circular(7), border: Border.all(color: theme.colorScheme.primary.withOpacity(0.35), width: 0.6)),
                                                     child: Text(AccountType.labelsAr[c.accountType] ?? 'عميل', maxLines: 1, style: TextStyle(fontSize: 9, color: c.isActive ? theme.colorScheme.primary : Colors.grey, fontWeight: FontWeight.w600)),
