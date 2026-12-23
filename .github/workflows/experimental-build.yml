@@ -1,5 +1,5 @@
 name: Build Experimental APK
-# One-time artifact build for the voice transaction direction fix.
+# One-time artifact build for the modern customer filter panel.
 # Build request: customizable filter labels and icon headers verification.
 # Filter customization build checkpoint including shared preference sync.
 
