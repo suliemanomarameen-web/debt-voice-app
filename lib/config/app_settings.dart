@@ -154,6 +154,7 @@ class AppSettings {
   static const String showTrackingInfo = 'show_tracking_info';
   static const String showCloudId = 'show_cloud_id';
   static const String compactMode = 'compact_mode';
+  static const String customerFilterLabels = 'customer_filter_labels';
 
   // ═══════════════════════════════════════════════════════════
   // رمز المحاسب في العمليات
@@ -296,6 +297,7 @@ class AppSettings {
     showTrackingInfo: true,
     showCloudId: false,
     compactMode: false,
+    customerFilterLabels: '',
 
     // رمز المحاسب
     codeIncludeAccountant: false,
@@ -412,6 +414,7 @@ class AppSettings {
     showTrackingInfo,
     showCloudId,
     compactMode,
+    customerFilterLabels,
     codeIncludeAccountant,
     codeAccountantPosition,
     codeAccountantSeparator,
