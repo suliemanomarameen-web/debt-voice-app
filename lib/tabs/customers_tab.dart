@@ -855,6 +855,7 @@ class _CustomersTabState extends State<CustomersTab> {
           ),
         ),
       ),
+      ),
       floatingActionButton: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.end,
