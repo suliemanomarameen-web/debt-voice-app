@@ -1297,3 +1297,5 @@ class _CustomersTabState extends State<CustomersTab> {
 // - add_transactions    → زر "عملية" و"تسجيل صوتي"
 // - إخفاء عناصر القائمة الجانبية حسب الصلاحية
 // - استدعاء PermissionCache.refresh() في initState
+
+// Customer filters use a grouped bottom sheet.
