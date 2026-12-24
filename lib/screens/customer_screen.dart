@@ -3392,6 +3392,8 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
               ),
       ),
     );
+      },
+    );
   }
 
   Future<void> _showDeleteCustomer() async {
@@ -3626,3 +3628,5 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
 // ONE_TIME_EXPERIMENTAL_APK_ARTIFACT - compact customer screen layout
 
 // ONE_TIME_EXPERIMENTAL_APK_ARTIFACT - include original customer design option and live refresh
+
+// ONE_TIME_EXPERIMENTAL_APK_ARTIFACT - fix customer screen builder closure
