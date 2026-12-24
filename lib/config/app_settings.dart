@@ -466,3 +466,5 @@ class AppSettings {
 // الإعدادات v7: إضافة overlayAutoStart + 6 إعدادات لأزرار الإشعار الدائم
 
 // الإعدادات v8: إضافة developerModeEnabled + developerModeVerbose (وضع المطور)
+
+// Experimental build trigger: original customer screen style and live refresh.
