@@ -49,40 +49,47 @@ class _CustomerScreenState extends State<CustomerScreen> {
 
   Future<void> _load() async {
     if (mounted) setState(() => _isLoading = true);
-    final bal = await db.customerBalance(_customer.id!);
-    final allTx = await db.customerTransactions(_customer.id!);
-    final cashboxBalances =
-        await CashboxService.getCustomerBalances(_customer.id!);
+    try {
+      final bal = await db.customerBalance(_customer.id!);
+      final allTx = await db.customerTransactions(_customer.id!);
+      final cashboxBalances =
+          await CashboxService.getCustomerBalances(_customer.id!);
+      final updated = await db.getCustomer(_customer.id!);
+      if (updated != null) _customer = updated;
 
-    final updated = await db.getCustomer(_customer.id!);
-    if (updated != null) {
-      _customer = updated;
-    }
-
-    if (!mounted) return;
-    setState(() {
-      _balance = bal;
-      _allTx = allTx;
-      _cashboxBalances = cashboxBalances;
-      _applyFilter();
-      _isLoading = false;
-    });
-
-    if (!_alertShown &&
-        _customer.isOverLimit(bal) &&
-        _customer.maxBalance != null) {
-      _alertShown = true;
-
-      await LoggerService.logCustomerLimitExceeded(
-        name: _customer.name,
-        balance: bal,
-        maxBalance: _customer.maxBalance!,
-      );
-
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        _showLimitWarning();
+      if (!mounted) return;
+      setState(() {
+        _balance = bal;
+        _allTx = allTx;
+        _cashboxBalances = cashboxBalances;
+        _applyFilter();
+        _isLoading = false;
       });
+
+      if (!_alertShown &&
+          _customer.isOverLimit(bal) &&
+          _customer.maxBalance != null) {
+        _alertShown = true;
+        await LoggerService.logCustomerLimitExceeded(
+          name: _customer.name,
+          balance: bal,
+          maxBalance: _customer.maxBalance!,
+        );
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          _showLimitWarning();
+        });
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('تعذر تحديث بيانات العميل: $e'),
+          backgroundColor: Colors.red,
+          action: SnackBarAction(label: 'إعادة المحاولة', onPressed: _load),
+        ),
+      );
     }
   }
 
@@ -483,6 +490,35 @@ class _CustomerScreenState extends State<CustomerScreen> {
                     : null,
                 onTap: () => Navigator.pop(
                     context, DateFilter(type: DateFilterType.month)),
+              ),
+              ListTile(
+                leading: const Icon(Icons.edit_calendar_outlined),
+                title: const Text('فترة مخصصة'),
+                subtitle: const Text('تحديد تاريخ البداية والنهاية'),
+                trailing: _dateFilter.type == DateFilterType.custom
+                    ? const Icon(Icons.check, color: Colors.green)
+                    : null,
+                onTap: () async {
+                  final now = DateTime.now();
+                  final from = await showDatePicker(
+                    context: context,
+                    initialDate: _dateFilter.from ?? now,
+                    firstDate: DateTime(2000),
+                    lastDate: DateTime(2100),
+                    helpText: 'اختر تاريخ البداية',
+                  );
+                  if (from == null || !context.mounted) return;
+                  final to = await showDatePicker(
+                    context: context,
+                    initialDate: _dateFilter.to ?? from,
+                    firstDate: from,
+                    lastDate: DateTime(2100),
+                    helpText: 'اختر تاريخ النهاية',
+                  );
+                  if (to == null || !context.mounted) return;
+                  Navigator.pop(context,
+                    DateFilter(type: DateFilterType.custom, from: from, to: to));
+                },
               ),
             ],
           ),
@@ -2013,7 +2049,7 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
                       style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant))),
                   ])),
                 ],
-                if (_customer.maxBalance != null) ...[
+                if (_customer.maxBalance != null && _customer.maxBalance! > 0) ...[
                   const SizedBox(height: 12),
                   Row(children: [
                     Icon(overLimit ? Icons.warning_amber_rounded : Icons.shield_outlined, size: 18, color: limitColor),
@@ -2024,8 +2060,7 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
                       Text('${(_customer.balanceRatio(_balance) * 100).toStringAsFixed(0)}%',
                         style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: limitColor)),
                   ]),
-                  if (_customer.maxBalance! > 0)
-                    Padding(
+                  Padding(
                       padding: const EdgeInsets.only(top: 7),
                       child: ClipRRect(borderRadius: BorderRadius.circular(8),
                         child: LinearProgressIndicator(
@@ -2406,13 +2441,25 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
                     Icon(Icons.filter_alt,
                         size: 18, color: theme.colorScheme.primary),
                     const SizedBox(width: 6),
-                    Text('فلتر: ${_dateFilter.label}',
+                    Expanded(
+                      child: Text(_dateFilter.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                            color: theme.colorScheme.primary,
-                            fontWeight: FontWeight.bold)),
-                    const Spacer(),
-                    Text('${_tx.length} عملية',
-                        style: const TextStyle(fontSize: 12)),
+                          color: theme.colorScheme.primary,
+                          fontWeight: FontWeight.bold)),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.primary.withOpacity(0.12),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text('${_tx.length} عملية',
+                        style: TextStyle(fontSize: 11,
+                          color: theme.colorScheme.primary,
+                          fontWeight: FontWeight.w700)),
+                    ),
                     IconButton(
                       icon: const Icon(Icons.close, size: 18),
                       onPressed: () {
