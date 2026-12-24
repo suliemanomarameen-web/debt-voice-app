@@ -2140,7 +2140,7 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
                               fit: BoxFit.scaleDown,
                               alignment: Alignment.centerRight,
                               child: Text(
-                                '\${_balance.abs().toStringAsFixed(0)} ريال',
+                                '${_balance.abs().toStringAsFixed(0)} ريال',
                                 style: TextStyle(
                                   fontSize: 21,
                                   fontWeight: FontWeight.bold,
@@ -2185,7 +2185,7 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text(
-                          'الحد الأقصى: \${_customer.maxBalance!.toStringAsFixed(0)} ريال',
+                          'الحد الأقصى: ${_customer.maxBalance!.toStringAsFixed(0)} ريال',
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.bold,
@@ -2194,7 +2194,7 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
                         ),
                       ),
                       Text(
-                        '\${(_customer.balanceRatio(_balance) * 100).toStringAsFixed(0)}%',
+                        '${(_customer.balanceRatio(_balance) * 100).toStringAsFixed(0)}%',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
@@ -2234,7 +2234,7 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
                 ),
                 const Spacer(),
                 Text(
-                  '\${_cashboxBalances.length} صناديق',
+                  '${_cashboxBalances.length} صناديق',
                   style: TextStyle(
                     fontSize: 11,
                     color: theme.colorScheme.onSurfaceVariant,
@@ -2300,7 +2300,7 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
                               ),
                               const SizedBox(height: 3),
                               Text(
-                                '\${value.abs().toStringAsFixed(0)} ريال',
+                                '${value.abs().toStringAsFixed(0)} ريال',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
@@ -2509,7 +2509,7 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Text(
-                          'رمز \${t.code}',
+                          'رمز ${t.code}',
                           style: TextStyle(
                             fontSize: 10,
                             color: theme.colorScheme.primary,
@@ -2591,7 +2591,7 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
                         FittedBox(
                           fit: BoxFit.scaleDown,
                           child: Text(
-                            '\${t.amount.toStringAsFixed(0)} \${t.currency}',
+                            '${t.amount.toStringAsFixed(0)} ${t.currency}',
                             maxLines: 1,
                             style: TextStyle(
                               fontSize: 15,
@@ -2633,7 +2633,7 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
                     if (t.source != null && t.source!.isNotEmpty)
                       _transactionMetaChip(
                         null,
-                        '\${sourceInfo.emoji} \${sourceInfo.label}',
+                        '${sourceInfo.emoji} ${sourceInfo.label}',
                         sourceColor,
                       ),
                     if (t.wasModified &&
