@@ -468,3 +468,5 @@ class AppSettings {
 // الإعدادات v8: إضافة developerModeEnabled + developerModeVerbose (وضع المطور)
 
 // Experimental build trigger: original customer screen style and live refresh.
+
+// ONE_TIME_EXPERIMENTAL_APK_ARTIFACT - validate corrected customer screen syntax
