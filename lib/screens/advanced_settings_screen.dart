@@ -959,11 +959,12 @@ class _AdvancedSettingsScreenState extends State<AdvancedSettingsScreen> {
                     subtitle: Text(_descriptionFor(AppSettings.customerScreenDesign),
                         style: const TextStyle(fontSize: 11, color: Colors.grey)),
                     trailing: DropdownButton<String>(
-                      value: ['compact', 'modern', 'classic'].contains(
+                      value: ['original', 'compact', 'modern', 'classic'].contains(
                               SettingsService.getString(AppSettings.customerScreenDesign))
                           ? SettingsService.getString(AppSettings.customerScreenDesign)
-                          : 'modern',
+                          : 'original',
                       items: const [
+                        DropdownMenuItem(value: 'original', child: Text('أصلي (قبل التحسينات)')),
                         DropdownMenuItem(value: 'compact', child: Text('مدمج')),
                         DropdownMenuItem(value: 'modern', child: Text('حديث')),
                         DropdownMenuItem(value: 'classic', child: Text('تقليدي')),
