@@ -1201,6 +1201,7 @@ class SyncService {
 
     _isImportingSettings = true;
     try {
+      final cloudDesignSync = settingsMap[AppSettings.syncCustomerScreenDesign] == true;
       for (final entry in settingsMap.entries) {
         if (entry.key == KeywordsService.syncKey &&
             entry.value is String) {
@@ -1222,6 +1223,9 @@ class SyncService {
           } catch (e) {
             debugPrint('⚠️ Import WhatsApp templates: $e');
           }
+          continue;
+        }
+        if (entry.key == AppSettings.customerScreenDesign && !cloudDesignSync) {
           continue;
         }
         if (AppSettings.sharedSettings.contains(entry.key)) {
@@ -1970,6 +1974,10 @@ class SyncService {
 
       final Map<String, dynamic> sharedSettingsMap = {};
       for (final key in AppSettings.sharedSettings) {
+        if (key == AppSettings.customerScreenDesign &&
+            !SettingsService.getBool(AppSettings.syncCustomerScreenDesign)) {
+          continue;
+        }
         final def = AppSettings.defaults[key];
         if (def is bool) {
           sharedSettingsMap[key] = SettingsService.getBool(key);
