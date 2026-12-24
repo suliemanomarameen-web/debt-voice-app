@@ -373,6 +373,8 @@ class _AdvancedSettingsScreenState extends State<AdvancedSettingsScreen> {
       AppSettings.compactMode: 'وضع مضغوط',
       AppSettings.customerCardShowLimit: 'إظهار الحد الائتماني في بطاقة الحساب',
       AppSettings.customerCardShowType: 'إظهار تصنيف الحساب في بطاقة الحساب',
+      AppSettings.customerScreenDesign: 'نمط عرض شاشة العميل',
+      AppSettings.syncCustomerScreenDesign: 'مزامنة تصميم شاشة العميل مع الأجهزة',
       AppSettings.developerModeEnabled: 'تفعيل وضع المطور',
       AppSettings.developerModeVerbose: 'سجل مفصّل (Verbose)',
     };
@@ -481,6 +483,8 @@ class _AdvancedSettingsScreenState extends State<AdvancedSettingsScreen> {
       AppSettings.compactMode: 'واجهة أصغر وأكثف',
       AppSettings.customerCardShowLimit: 'إظهار أو إخفاء شارة الحد أسفل الرصيد',
       AppSettings.customerCardShowType: 'إظهار أو إخفاء شارة تصنيف الحساب بجانب الحد',
+      AppSettings.customerScreenDesign: 'اختر المظهر الذي يناسبك لشاشة العميل.',
+      AppSettings.syncCustomerScreenDesign: 'عند التفعيل يُطبّق التصميم المختار على الأجهزة الثانوية المرتبطة. عند الإيقاف يحتفظ كل جهاز بتصميمه.',
       AppSettings.developerModeEnabled:
           'مفعّل: الأخطاء والتحذيرات الحرجة تُسجَّل في سجل الأحداث',
       AppSettings.developerModeVerbose:
@@ -940,12 +944,36 @@ class _AdvancedSettingsScreenState extends State<AdvancedSettingsScreen> {
                   AppSettings.showTrackingInfo,
                   AppSettings.showCloudId,
                   AppSettings.compactMode,
+                  AppSettings.customerScreenDesign,
+                  AppSettings.syncCustomerScreenDesign,
                 ],
                 children: [
                   _buildBoolTile(AppSettings.showDeletedBin),
                   _buildBoolTile(AppSettings.showTrackingInfo),
                   _buildBoolTile(AppSettings.showCloudId),
                   _buildBoolTile(AppSettings.compactMode),
+                  ListTile(
+                    dense: true,
+                    title: Text(_labelFor(AppSettings.customerScreenDesign),
+                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                    subtitle: Text(_descriptionFor(AppSettings.customerScreenDesign),
+                        style: const TextStyle(fontSize: 11, color: Colors.grey)),
+                    trailing: DropdownButton<String>(
+                      value: ['compact', 'modern', 'classic'].contains(
+                              SettingsService.getString(AppSettings.customerScreenDesign))
+                          ? SettingsService.getString(AppSettings.customerScreenDesign)
+                          : 'modern',
+                      items: const [
+                        DropdownMenuItem(value: 'compact', child: Text('مدمج')),
+                        DropdownMenuItem(value: 'modern', child: Text('حديث')),
+                        DropdownMenuItem(value: 'classic', child: Text('تقليدي')),
+                      ],
+                      onChanged: (value) {
+                        if (value != null) _changeString(AppSettings.customerScreenDesign, value);
+                      },
+                    ),
+                  ),
+                  _buildBoolTile(AppSettings.syncCustomerScreenDesign),
                 ]),
             // 🆕 قسم المطور
             _buildGroup(
