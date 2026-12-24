@@ -320,3 +320,5 @@ class SettingsService {
 }
 
 // الإعدادات v2.1: إضافة onChanged callback لربط تغييرات الإعدادات المشتركة بالمزامنة
+
+// ONE_TIME_EXPERIMENTAL_APK_ARTIFACT - original customer design and live refresh
