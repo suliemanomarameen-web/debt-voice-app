@@ -1198,7 +1198,7 @@ class _CustomersTabState extends State<CustomersTab> {
                                 trailing: SizedBox(
                                   width: 132,
                                   child: Transform.translate(
-                                    offset: const Offset(-8, -7),
+                                    offset: const Offset(-8, 0),
                                     child: Column(
                                       mainAxisAlignment: MainAxisAlignment.center,
                                       crossAxisAlignment: CrossAxisAlignment.end,
