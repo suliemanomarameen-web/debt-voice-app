@@ -1205,10 +1205,10 @@ class _CustomersTabState extends State<CustomersTab> {
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
                                         Align(
-                                          alignment: Alignment.centerRight,
+                                          alignment: Alignment.centerLeft,
                                           child: FittedBox(
                                             fit: BoxFit.scaleDown,
-                                            alignment: Alignment.centerRight,
+                                            alignment: Alignment.centerLeft,
                                             child: Text('${bal.toStringAsFixed(0)} ريال', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: c.isActive ? textColor : Colors.grey)),
                                           ),
                                         ),
