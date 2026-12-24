@@ -1213,7 +1213,7 @@ class _CustomersTabState extends State<CustomersTab> {
                                           ),
                                         ),
                                         Padding(
-                                            padding: const EdgeInsets.only(top: 3),
+                                            padding: const EdgeInsets.only(top: 10),
                                             child: Wrap(
                                               alignment: WrapAlignment.end,
                                               spacing: 4,
