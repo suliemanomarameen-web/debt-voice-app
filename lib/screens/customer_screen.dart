@@ -1963,8 +1963,16 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
     final overLimit = _customer.isOverLimit(_balance);
     final balanceColor = _getBalanceColor(theme);
     final limitColor = _getLimitColor(theme);
-    final cardColor = theme.colorScheme.surfaceContainerHighest
-        .withOpacity(isDark ? 0.48 : 0.72);
+    final design = SettingsService.getString(
+      AppSettings.customerScreenDesign,
+      defaultValue: 'modern',
+    );
+    final isCompact = design == 'compact';
+    final isClassic = design == 'classic';
+    final cardColor = isClassic
+        ? theme.cardColor
+        : theme.colorScheme.surfaceContainerHighest
+            .withOpacity(isDark ? 0.48 : 0.72);
 
     Widget pill({required Widget child, Color? color}) => Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -1979,16 +1987,16 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
         );
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+      padding: EdgeInsets.fromLTRB(12, isCompact ? 5 : 8, 12, isCompact ? 6 : 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Container(
-            padding: const EdgeInsets.all(14),
+            padding: EdgeInsets.all(isCompact ? 9 : isClassic ? 12 : 14),
             decoration: BoxDecoration(
               color: cardColor,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: theme.dividerColor.withOpacity(0.45)),
+              borderRadius: BorderRadius.circular(isClassic ? 9 : isCompact ? 13 : 18),
+              border: Border.all(color: theme.dividerColor.withOpacity(isClassic ? 0.75 : 0.45)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2107,11 +2115,11 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
                 ],
                 const SizedBox(height: 12),
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  padding: EdgeInsets.symmetric(
+                      horizontal: isCompact ? 9 : 12, vertical: isCompact ? 7 : 10),
                   decoration: BoxDecoration(
                     color: balanceColor.withOpacity(isDark ? 0.13 : 0.08),
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(isClassic ? 7 : 14),
                     border: Border.all(color: balanceColor.withOpacity(0.25)),
                   ),
                   child: Row(
