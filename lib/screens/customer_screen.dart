@@ -2182,8 +2182,8 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
     final typeLabel = isReturn ? 'مرتجع' : isDebt ? 'دين' : 'سداد';
     final sourceInfo = Transaction.sourceInfo(t.source);
     final sourceColor = Color(sourceInfo.color);
-    final cashboxName = t.cashboxId == null ? null : _cashboxBalances.cast<Map<String, dynamic>?>().firstWhere(
-      (b) => b?['cashbox_id'] == t.cashboxId, orElse: () => null)?['name']?.toString();
+    final matchingCashboxes = _cashboxBalances.where((b) => b['cashbox_id'] == t.cashboxId).toList();
+    final cashboxName = matchingCashboxes.isEmpty ? null : matchingCashboxes.first['name']?.toString();
 
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
@@ -2214,7 +2214,7 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(typeLabel, style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: typeColor)),
                 if (t.items.trim().isNotEmpty)
-                  Text(t.items.replaceFirst(RegExp(r'^مرتجع:？?\\s*'), ''),
+                  Text(t.items.replaceFirst(RegExp(r'^مرتجع:?\\s*'), ''),
                     maxLines: 2, overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant)),
               ])),
