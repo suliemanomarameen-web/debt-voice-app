@@ -18,6 +18,9 @@ class SettingsService {
   /// 🆕 يُستدعى عند تغيير أي إعداد مشترك (للمزامنة)
   static void Function()? onChanged;
 
+  /// Notifies an open customer screen when its selected design changes.
+  static final ValueNotifier<int> customerScreenDesignRevision = ValueNotifier<int>(0);
+
   // ═══════════════════════════════════════════════════════════
   // التحميل
   // ═══════════════════════════════════════════════════════════
@@ -182,6 +185,9 @@ class SettingsService {
       final sp = await SharedPreferences.getInstance();
       await sp.setString(key, value);
       _cache[key] = value;
+      if (key == AppSettings.customerScreenDesign) {
+        customerScreenDesignRevision.value++;
+      }
       debugPrint('✅ [Settings] $key = $value');
       _notifyIfShared(key);
       return true;
