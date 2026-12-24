@@ -36,6 +36,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
   List<Map<String, dynamic>> _cashboxBalances = [];
   DateFilter _dateFilter = DateFilter();
   bool _alertShown = false;
+  bool _isLoading = true;
   late Customer _customer;
 
   @override
@@ -47,6 +48,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
   }
 
   Future<void> _load() async {
+    if (mounted) setState(() => _isLoading = true);
     final bal = await db.customerBalance(_customer.id!);
     final allTx = await db.customerTransactions(_customer.id!);
     final cashboxBalances =
@@ -63,6 +65,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
       _allTx = allTx;
       _cashboxBalances = cashboxBalances;
       _applyFilter();
+      _isLoading = false;
     });
 
     if (!_alertShown &&
@@ -1924,344 +1927,163 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
     final overLimit = _customer.isOverLimit(_balance);
     final balanceColor = _getBalanceColor(theme);
     final limitColor = _getLimitColor(theme);
-    final headerBg = _getHeaderBgColor(theme);
+    final cardColor = theme.colorScheme.surfaceContainerHighest.withOpacity(isDark ? 0.48 : 0.72);
 
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(color: headerBg),
+    Widget pill({required Widget child, Color? color}) => Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: (color ?? theme.colorScheme.primary).withOpacity(0.12),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: (color ?? theme.colorScheme.primary).withOpacity(0.32)),
+      ),
+      child: child,
+    );
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Stack(
-                children: [
-                  Container(
-                    width: 56,
-                    height: 56,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: theme.colorScheme.primary.withOpacity(0.2),
-                      border: Border.all(
-                        color: !_customer.isActive
-                            ? Colors.grey
-                            : (overLimit ? Colors.red : catColor),
-                        width: 3,
-                      ),
-                      image: _customer.photoPath != null &&
-                              File(_customer.photoPath!).existsSync()
-                          ? DecorationImage(
-                              image: FileImage(File(_customer.photoPath!)),
-                              fit: BoxFit.cover,
-                            )
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: cardColor,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: theme.dividerColor.withOpacity(0.45)),
+            ),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 25,
+                      backgroundColor: catColor.withOpacity(0.16),
+                      backgroundImage: _customer.photoPath != null && File(_customer.photoPath!).existsSync()
+                          ? FileImage(File(_customer.photoPath!)) : null,
+                      child: _customer.photoPath == null || !File(_customer.photoPath!).existsSync()
+                          ? Text(_customer.name.isEmpty ? '؟' : _customer.name.characters.first,
+                              style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold, color: catColor))
                           : null,
                     ),
-                    child: _customer.photoPath == null ||
-                            !File(_customer.photoPath!).existsSync()
-                        ? Center(
-                            child: Text(
-                              _customer.name.characters.first,
-                              style: TextStyle(
-                                fontSize: 24,
-                                fontWeight: FontWeight.bold,
-                                color: theme.colorScheme.primary,
-                              ),
-                            ),
-                          )
-                        : null,
-                  ),
-                  if (!_customer.isActive)
-                    Positioned(
-                      bottom: 0,
-                      right: 0,
-                      child: Container(
-                        padding: const EdgeInsets.all(4),
-                        decoration: BoxDecoration(
-                          color: Colors.grey.shade700,
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                              color: theme.colorScheme.surface, width: 2),
-                        ),
-                        child: const Icon(
-                          Icons.block,
-                          size: 14,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            _customer.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 22,
-                              fontWeight: FontWeight.bold,
-                              color: !_customer.isActive ? Colors.grey : null,
-                            ),
-                          ),
-                        ),
-                        if (overLimit && _customer.isActive)
-                          Container(
-                            padding: const EdgeInsets.all(4),
-                            decoration: BoxDecoration(
-                              color: Colors.red.withOpacity(0.15),
-                              shape: BoxShape.circle,
-                            ),
-                            child: const Icon(
-                              Icons.warning_amber,
-                              color: Colors.red,
-                              size: 20,
-                            ),
-                          ),
-                        if (!_customer.isActive)
-                          Container(
-                            margin: const EdgeInsets.only(right: 4),
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 8, vertical: 3),
-                            decoration: BoxDecoration(
-                              color: Colors.grey.shade700,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: const Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(Icons.block,
-                                    size: 12, color: Colors.white),
-                                SizedBox(width: 3),
-                                Text(
-                                  'موقوف',
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.bold,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: catColor.withOpacity(0.2),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: catColor),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(Icons.star, size: 14, color: catColor),
-                              const SizedBox(width: 4),
-                              Text(
-                                CustomerCategory.label(_customer.category),
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.bold,
-                                  color: catColor,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: theme.colorScheme.primary.withOpacity(0.15),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Text(
-                            _accountTypeLabel(_customer.accountType),
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: theme.colorScheme.primary,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    if (_customer.phone != null) ...[
-                      const SizedBox(height: 6),
-                      Row(
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(Icons.phone,
-                              size: 14,
-                              color: theme.colorScheme.onSurfaceVariant),
-                          const SizedBox(width: 4),
-                          Text(
-                            _customer.phone!,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: theme.colorScheme.onSurfaceVariant,
-                            ),
-                          ),
+                          Text(_customer.name,
+                            maxLines: 2, softWrap: true, overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 18, height: 1.2, fontWeight: FontWeight.bold,
+                              color: !_customer.isActive ? theme.disabledColor : theme.colorScheme.onSurface)),
+                          const SizedBox(height: 7),
+                          Wrap(spacing: 6, runSpacing: 5, children: [
+                            pill(color: catColor, child: Text(CustomerCategory.label(_customer.category),
+                              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: catColor))),
+                            pill(child: Text(_accountTypeLabel(_customer.accountType),
+                              style: TextStyle(fontSize: 11, color: theme.colorScheme.primary))),
+                            if (!_customer.isActive)
+                              pill(color: Colors.grey, child: const Text('موقوف',
+                                style: TextStyle(fontSize: 11, color: Colors.grey, fontWeight: FontWeight.bold))),
+                          ]),
                         ],
                       ),
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              SizedBox(
-                width: 104,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    const Text(
-                      'الرصيد المتبقي',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 10, color: Colors.grey),
                     ),
-                    const SizedBox(height: 3),
-                    Text(
-                      '${_balance.toStringAsFixed(0)} ريال',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: balanceColor,
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text('الرصيد الحالي', style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant)),
+                          const SizedBox(height: 3),
+                          FittedBox(fit: BoxFit.scaleDown, child: Text(
+                            '${_balance.abs().toStringAsFixed(0)} ريال',
+                            style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold, color: balanceColor))),
+                          Text(_balance > 0 ? 'عليه' : _balance < 0 ? 'له' : 'متوازن',
+                            style: TextStyle(fontSize: 11, color: balanceColor, fontWeight: FontWeight.w600)),
+                        ],
                       ),
                     ),
                   ],
                 ),
-              ),
-            ],
+                if (_customer.phone != null && _customer.phone!.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Align(alignment: Alignment.centerRight, child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(Icons.phone_outlined, size: 14, color: theme.colorScheme.onSurfaceVariant),
+                    const SizedBox(width: 5),
+                    Flexible(child: Text(_customer.phone!, maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant))),
+                  ])),
+                ],
+                if (_customer.maxBalance != null) ...[
+                  const SizedBox(height: 12),
+                  Row(children: [
+                    Icon(overLimit ? Icons.warning_amber_rounded : Icons.shield_outlined, size: 18, color: limitColor),
+                    const SizedBox(width: 6),
+                    Expanded(child: Text('الحد الأقصى: ${_customer.maxBalance!.toStringAsFixed(0)} ريال',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: limitColor))),
+                    if (_customer.maxBalance! > 0 && _balance > 0)
+                      Text('${(_customer.balanceRatio(_balance) * 100).toStringAsFixed(0)}%',
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: limitColor)),
+                  ]),
+                  if (_customer.maxBalance! > 0)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 7),
+                      child: ClipRRect(borderRadius: BorderRadius.circular(8),
+                        child: LinearProgressIndicator(
+                          value: _customer.balanceRatio(_balance).clamp(0.0, 1.0),
+                          minHeight: 6, backgroundColor: theme.dividerColor,
+                          valueColor: AlwaysStoppedAnimation<Color>(limitColor))),
+                    ),
+                ],
+              ],
+            ),
           ),
           if (_cashboxBalances.isNotEmpty) ...[
             const SizedBox(height: 10),
-            Wrap(
-              alignment: WrapAlignment.center,
-              spacing: 6,
-              runSpacing: 6,
-              children: _cashboxBalances.map((box) {
-                final value = (box['balance'] as num).toDouble();
-                final label = value > 0
-                    ? 'عليه'
-                    : value < 0
-                        ? 'له'
-                        : 'متوازن';
-                return Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 9,
-                    vertical: 5,
-                  ),
+            Row(children: [
+              Icon(Icons.account_balance_wallet_outlined, size: 18, color: theme.colorScheme.primary),
+              const SizedBox(width: 6),
+              const Text('أرصدة الصناديق', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+            ]),
+            const SizedBox(height: 7),
+            Wrap(spacing: 8, runSpacing: 8, children: _cashboxBalances.map((box) {
+              final value = (box['balance'] as num).toDouble();
+              final boxColor = Color(box['color'] as int);
+              final label = value > 0 ? 'عليه' : value < 0 ? 'له' : 'متوازن';
+              return ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 145, maxWidth: 230),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                   decoration: BoxDecoration(
-                    color: Color(box['color'] as int).withOpacity(0.12),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                      color: Color(box['color'] as int).withOpacity(0.4),
-                    ),
+                    color: boxColor.withOpacity(0.10),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: boxColor.withOpacity(0.45)),
                   ),
-                  child: Text(
-                    '${box['name']}: ${value.abs().toStringAsFixed(0)} ($label)',
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: Color(box['color'] as int),
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                );
-              }).toList(),
-            ),
-          ],
-          if (_customer.maxBalance != null) ...[
-            const SizedBox(height: 6),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: limitColor.withOpacity(0.15),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: limitColor.withOpacity(0.5),
-                  width: 0.5,
+                  child: Row(children: [
+                    Icon(Icons.account_balance_wallet_outlined, color: boxColor, size: 20),
+                    const SizedBox(width: 8),
+                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(box['name']?.toString() ?? 'الصندوق', maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: boxColor)),
+                      const SizedBox(height: 2),
+                      Text('${value.abs().toStringAsFixed(0)} ريال · $label',
+                        maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: theme.colorScheme.onSurface)),
+                    ])),
+                  ]),
                 ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    overLimit ? Icons.warning_amber : Icons.shield_outlined,
-                    size: 14,
-                    color: limitColor,
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    'الحد الأقصى: ${_customer.maxBalance!.toStringAsFixed(0)} ريال',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                      color: limitColor,
-                    ),
-                  ),
-                  if (_balance > 0) ...[
-                    const SizedBox(width: 6),
-                    Text(
-                      '(${(_customer.balanceRatio(_balance) * 100).toStringAsFixed(0)}%)',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        color: limitColor,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            if (_balance > 0) ...[
-              const SizedBox(height: 8),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 40),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(4),
-                  child: LinearProgressIndicator(
-                    value: _customer.balanceRatio(_balance).clamp(0.0, 1.0),
-                    minHeight: 6,
-                    backgroundColor: Colors.grey.withOpacity(0.3),
-                    valueColor: AlwaysStoppedAnimation<Color>(limitColor),
-                  ),
-                ),
-              ),
-            ],
+              );
+            }).toList()),
           ],
           if (_customer.note != null && _customer.note!.isNotEmpty) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: 9),
             Container(
               padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.note, size: 16),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      _customer.note!,
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                  ),
-                ],
-              ),
+              decoration: BoxDecoration(color: cardColor, borderRadius: BorderRadius.circular(12)),
+              child: Row(children: [
+                Icon(Icons.sticky_note_2_outlined, size: 17, color: theme.colorScheme.onSurfaceVariant),
+                const SizedBox(width: 7),
+                Expanded(child: Text(_customer.note!, style: const TextStyle(fontSize: 12))),
+              ]),
             ),
           ],
         ],
@@ -2352,234 +2174,87 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
     );
   }
 
-  Widget _buildTransactionCard(
-      Transaction t, ThemeData theme, bool isDark) {
+  Widget _buildTransactionCard(Transaction t, ThemeData theme, bool isDark) {
     final isDebt = t.type == 'debt';
-    final isReturn = t.items.startsWith('مرتجع');
-
-    Color typeColor;
-    IconData typeIcon;
-    if (isReturn) {
-      typeColor = Colors.orange;
-      typeIcon = Icons.keyboard_return;
-    } else if (isDebt) {
-      typeColor = theme.colorScheme.error;
-      typeIcon = Icons.arrow_upward;
-    } else {
-      typeColor = theme.colorScheme.primary;
-      typeIcon = Icons.arrow_downward;
-    }
-
+    final isReturn = t.isReturn;
+    final typeColor = isReturn ? Colors.orange : isDebt ? theme.colorScheme.error : Colors.green;
+    final typeIcon = isReturn ? Icons.keyboard_return_rounded : isDebt ? Icons.arrow_downward_rounded : Icons.arrow_upward_rounded;
+    final typeLabel = isReturn ? 'مرتجع' : isDebt ? 'دين' : 'سداد';
     final sourceInfo = Transaction.sourceInfo(t.source);
     final sourceColor = Color(sourceInfo.color);
+    final cashboxName = t.cashboxId == null ? null : _cashboxBalances.cast<Map<String, dynamic>?>().firstWhere(
+      (b) => b?['cashbox_id'] == t.cashboxId, orElse: () => null)?['name']?.toString();
 
     return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => _showTransactionMenu(t),
         onLongPress: () => _showTransactionMenu(t),
-        borderRadius: BorderRadius.circular(12),
         child: Padding(
           padding: const EdgeInsets.all(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Text(
-                    _formatDateTime(t.createdAt),
-                    style: TextStyle(
-                      fontSize: 10,
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const Spacer(),
-                  if (t.source != null && t.source!.isNotEmpty)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 5, vertical: 2),
-                      margin: const EdgeInsets.only(left: 4),
-                      decoration: BoxDecoration(
-                        color: sourceColor.withOpacity(0.15),
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(
-                          color: sourceColor.withOpacity(0.4),
-                          width: 0.5,
-                        ),
-                      ),
-                      child: Text(
-                        sourceInfo.emoji,
-                        style: const TextStyle(fontSize: 11),
-                      ),
-                    ),
-                  if (t.accountant != null && t.accountant!.isNotEmpty)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 6, vertical: 2),
-                      margin: const EdgeInsets.only(left: 4),
-                      decoration: BoxDecoration(
-                        color: Colors.teal.withOpacity(0.15),
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(
-                          color: Colors.teal.withOpacity(0.4),
-                          width: 0.5,
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.person,
-                              size: 10, color: Colors.teal),
-                          const SizedBox(width: 3),
-                          Text(
-                            t.accountant!,
-                            style: const TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.teal,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  if (t.wasModified &&
-                      SettingsService.getBool(
-                        AppSettings.showTrackingInfo,
-                        defaultValue: true,
-                      ))
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 6, vertical: 2),
-                      margin: const EdgeInsets.only(left: 4),
-                      decoration: BoxDecoration(
-                        color: Colors.orange.withOpacity(0.15),
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(
-                          color: Colors.orange.withOpacity(0.4),
-                          width: 0.5,
-                        ),
-                      ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.edit, size: 9, color: Colors.orange),
-                          SizedBox(width: 2),
-                          Text(
-                            'مُعدّلة',
-                            style: TextStyle(
-                              fontSize: 9,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.orange,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  if (t.code != null && t.code!.isNotEmpty)
-                    InkWell(
-                      onTap: () => _copyCode(t.code!),
-                      borderRadius: BorderRadius.circular(6),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: Colors.blue.withOpacity(0.15),
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(
-                            color: Colors.blue.withOpacity(0.4),
-                            width: 0.5,
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              t.code!,
-                              style: const TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.blue,
-                              ),
-                            ),
-                            const SizedBox(width: 3),
-                            Icon(
-                              Icons.copy,
-                              size: 9,
-                              color: Colors.blue.withOpacity(0.7),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                ],
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(children: [
+              Icon(Icons.schedule, size: 14, color: theme.colorScheme.onSurfaceVariant),
+              const SizedBox(width: 5),
+              Expanded(child: Text(_formatDateTime(t.createdAt), maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant))),
+              if (t.code != null && t.code!.isNotEmpty)
+                InkWell(onTap: () => _copyCode(t.code!), child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                  decoration: BoxDecoration(color: theme.colorScheme.primary.withOpacity(0.10), borderRadius: BorderRadius.circular(8)),
+                  child: Text('رمز ${t.code}', style: TextStyle(fontSize: 10, color: theme.colorScheme.primary, fontWeight: FontWeight.bold)))),
+            ]),
+            const SizedBox(height: 10),
+            Row(children: [
+              Container(width: 38, height: 38,
+                decoration: BoxDecoration(color: typeColor.withOpacity(0.13), borderRadius: BorderRadius.circular(12)),
+                child: Icon(typeIcon, color: typeColor, size: 21)),
+              const SizedBox(width: 9),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(typeLabel, style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: typeColor)),
+                if (t.items.trim().isNotEmpty)
+                  Text(t.items.replaceFirst(RegExp(r'^مرتجع:？?\\s*'), ''),
+                    maxLines: 2, overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant)),
+              ])),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+                decoration: BoxDecoration(color: typeColor.withOpacity(0.12), borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: typeColor.withOpacity(0.4))),
+                child: Text('${t.amount.toStringAsFixed(0)} ${t.currency}',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: typeColor)),
               ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      color: typeColor.withOpacity(0.15),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(typeIcon, color: typeColor, size: 18),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      isReturn
-                          ? 'مرتجع'
-                          : (isDebt ? 'دين' : 'سداد'),
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 14,
-                      ),
-                    ),
-                  ),
-                  Text(
-                    '${t.amount.toStringAsFixed(0)} ${t.currency}',
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 15,
-                      color: typeColor,
-                    ),
-                  ),
-                ],
-              ),
-              if (t.items.isNotEmpty) ...[
-                const SizedBox(height: 6),
-                Padding(
-                  padding: const EdgeInsets.only(right: 34),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.inventory_2_outlined,
-                        size: 12,
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: Text(
-                          t.items.replaceFirst(
-                              RegExp(r'^مرتجع:?\s*'), ''),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+            ]),
+            if ((t.accountant != null && t.accountant!.isNotEmpty) ||
+                (t.source != null && t.source!.isNotEmpty) || cashboxName != null || t.wasModified) ...[
+              const SizedBox(height: 9),
+              Wrap(spacing: 6, runSpacing: 5, children: [
+                if (cashboxName != null)
+                  _transactionMetaChip(Icons.account_balance_wallet_outlined, cashboxName, theme.colorScheme.primary),
+                if (t.accountant != null && t.accountant!.isNotEmpty)
+                  _transactionMetaChip(Icons.person_outline, t.accountant!, Colors.teal),
+                if (t.source != null && t.source!.isNotEmpty)
+                  _transactionMetaChip(null, '${sourceInfo.emoji} ${sourceInfo.label}', sourceColor),
+                if (t.wasModified && SettingsService.getBool(AppSettings.showTrackingInfo, defaultValue: true))
+                  _transactionMetaChip(Icons.edit_outlined, 'مُعدّلة', Colors.orange),
+              ]),
             ],
-          ),
+          ]),
         ),
       ),
     );
   }
+
+  Widget _transactionMetaChip(IconData? icon, String label, Color color) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+    decoration: BoxDecoration(color: color.withOpacity(0.10), borderRadius: BorderRadius.circular(8)),
+    child: Row(mainAxisSize: MainAxisSize.min, children: [
+      if (icon != null) ...[Icon(icon, size: 11, color: color), const SizedBox(width: 4)],
+      Text(label, style: TextStyle(fontSize: 10, color: color, fontWeight: FontWeight.w600)),
+    ]),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -2751,21 +2426,35 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
                 ),
               ),
             Expanded(
-              child: _tx.isEmpty
-                  ? Center(
-                      child: Text(
-                        'لا توجد عمليات في هذا النطاق',
-                        style: TextStyle(
-                            color: isDark
-                                ? Colors.grey.shade400
-                                : Colors.grey.shade600),
-                      ),
-                    )
-                  : ListView.builder(
-                      itemCount: _tx.length,
-                      itemBuilder: (_, i) =>
-                          _buildTransactionCard(_tx[i], theme, isDark),
-                    ),
+              child: RefreshIndicator(
+                onRefresh: _load,
+                child: _isLoading
+                    ? ListView(children: const [
+                        SizedBox(height: 90),
+                        Center(child: CircularProgressIndicator()),
+                        SizedBox(height: 12),
+                        Center(child: Text('جارٍ تحديث بيانات العميل...')),
+                      ])
+                    : _tx.isEmpty
+                        ? ListView(children: [
+                            const SizedBox(height: 70),
+                            Center(child: Icon(Icons.receipt_long_outlined, size: 42, color: theme.colorScheme.onSurfaceVariant.withOpacity(0.55))),
+                            const SizedBox(height: 10),
+                            Center(child: Text(_dateFilter.type == DateFilterType.all
+                                ? 'لا توجد عمليات مسجلة لهذا العميل'
+                                : 'لا توجد عمليات ضمن الفترة المحددة',
+                              style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontWeight: FontWeight.w600))),
+                            if (_dateFilter.type != DateFilterType.all)
+                              Center(child: TextButton.icon(
+                                onPressed: () => setState(() { _dateFilter = DateFilter(); _applyFilter(); }),
+                                icon: const Icon(Icons.filter_alt_off), label: const Text('عرض كل العمليات'))),
+                          ])
+                        : ListView.builder(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            itemCount: _tx.length,
+                            itemBuilder: (_, i) => _buildTransactionCard(_tx[i], theme, isDark),
+                          ),
+              ),
             ),
           ],
         ),
