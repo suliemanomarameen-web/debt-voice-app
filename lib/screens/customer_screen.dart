@@ -3624,3 +3624,5 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
 // ONE_TIME_EXPERIMENTAL_APK_ARTIFACT
 
 // ONE_TIME_EXPERIMENTAL_APK_ARTIFACT - compact customer screen layout
+
+// ONE_TIME_EXPERIMENTAL_APK_ARTIFACT - include original customer design option and live refresh
