@@ -1027,7 +1027,7 @@ class _CustomersTabState extends State<CustomersTab> {
               ),
               const SizedBox(height: 3),
               Align(
-                alignment: Alignment.centerRight,
+                alignment: Alignment.centerLeft,
                 child: Text(
                   'عدد الحسابات: ${_filtered.length} من ${_allCustomers.length}',
                   style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant, fontWeight: FontWeight.w600),
@@ -1040,7 +1040,7 @@ class _CustomersTabState extends State<CustomersTab> {
       ),
       floatingActionButton: Column(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.end,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             mainAxisSize: MainAxisSize.min,
@@ -1215,7 +1215,7 @@ class _CustomersTabState extends State<CustomersTab> {
                                         Padding(
                                             padding: const EdgeInsets.only(top: 10),
                                             child: Wrap(
-                                              alignment: WrapAlignment.end,
+                                              alignment: WrapAlignment.start,
                                               spacing: 4,
                                               runSpacing: 2,
                                               children: [
