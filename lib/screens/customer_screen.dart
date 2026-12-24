@@ -3139,3 +3139,4 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
 // شاشة العميل v2: ربط صلاحيات المحاسب
 // شاشة العميل v3: ربط إعدادات الدين على حساب موقوف
 // شاشة العميل v4: ربط requirePasswordForDelete وrequireEditReason
+// ONE_TIME_EXPERIMENTAL_APK_ARTIFACT
