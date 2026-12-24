@@ -50,10 +50,10 @@ class _CustomerScreenState extends State<CustomerScreen> {
   Future<void> _load() async {
     if (mounted) setState(() => _isLoading = true);
     try {
+      // Load the customer data and transaction history independently of
+      // optional cashbox summaries, so a cashbox error cannot hide transactions.
       final bal = await db.customerBalance(_customer.id!);
       final allTx = await db.customerTransactions(_customer.id!);
-      final cashboxBalances =
-          await CashboxService.getCustomerBalances(_customer.id!);
       final updated = await db.getCustomer(_customer.id!);
       if (updated != null) _customer = updated;
 
@@ -61,10 +61,21 @@ class _CustomerScreenState extends State<CustomerScreen> {
       setState(() {
         _balance = bal;
         _allTx = allTx;
-        _cashboxBalances = cashboxBalances;
         _applyFilter();
         _isLoading = false;
       });
+
+      // Cashbox summaries are supplementary; their failure must not block
+      // the customer's balance or transaction list.
+      try {
+        final cashboxBalances =
+            await CashboxService.getCustomerBalances(_customer.id!);
+        if (mounted) {
+          setState(() => _cashboxBalances = cashboxBalances);
+        }
+      } catch (e) {
+        debugPrint('Customer cashbox summary load failed: $e');
+      }
 
       if (!_alertShown &&
           _customer.isOverLimit(bal) &&
