@@ -1969,6 +1969,367 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
   }
 
   Widget _buildHeader(ThemeData theme) {
+    final design = SettingsService.getString(
+      AppSettings.customerScreenDesign,
+      defaultValue: 'original',
+    );
+    if (design == 'original') return _buildOriginalHeader(theme);
+    return _buildDesignedHeader(theme);
+  }
+
+  Widget _buildOriginalHeader(ThemeData theme) {
+    final isDark = theme.brightness == Brightness.dark;
+    final catColor = Color(CustomerCategory.color(_customer.category));
+    final overLimit = _customer.isOverLimit(_balance);
+    final balanceColor = _getBalanceColor(theme);
+    final limitColor = _getLimitColor(theme);
+    final headerBg = _getHeaderBgColor(theme);
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(color: headerBg),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Stack(
+                children: [
+                  Container(
+                    width: 56,
+                    height: 56,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: theme.colorScheme.primary.withOpacity(0.2),
+                      border: Border.all(
+                        color: !_customer.isActive
+                            ? Colors.grey
+                            : (overLimit ? Colors.red : catColor),
+                        width: 3,
+                      ),
+                      image: _customer.photoPath != null &&
+                              File(_customer.photoPath!).existsSync()
+                          ? DecorationImage(
+                              image: FileImage(File(_customer.photoPath!)),
+                              fit: BoxFit.cover,
+                            )
+                          : null,
+                    ),
+                    child: _customer.photoPath == null ||
+                            !File(_customer.photoPath!).existsSync()
+                        ? Center(
+                            child: Text(
+                              _customer.name.characters.first,
+                              style: TextStyle(
+                                fontSize: 24,
+                                fontWeight: FontWeight.bold,
+                                color: theme.colorScheme.primary,
+                              ),
+                            ),
+                          )
+                        : null,
+                  ),
+                  if (!_customer.isActive)
+                    Positioned(
+                      bottom: 0,
+                      right: 0,
+                      child: Container(
+                        padding: const EdgeInsets.all(4),
+                        decoration: BoxDecoration(
+                          color: Colors.grey.shade700,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                              color: theme.colorScheme.surface, width: 2),
+                        ),
+                        child: const Icon(
+                          Icons.block,
+                          size: 14,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _customer.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 22,
+                              fontWeight: FontWeight.bold,
+                              color: !_customer.isActive ? Colors.grey : null,
+                            ),
+                          ),
+                        ),
+                        if (overLimit && _customer.isActive)
+                          Container(
+                            padding: const EdgeInsets.all(4),
+                            decoration: BoxDecoration(
+                              color: Colors.red.withOpacity(0.15),
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.warning_amber,
+                              color: Colors.red,
+                              size: 20,
+                            ),
+                          ),
+                        if (!_customer.isActive)
+                          Container(
+                            margin: const EdgeInsets.only(right: 4),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: Colors.grey.shade700,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.block,
+                                    size: 12, color: Colors.white),
+                                SizedBox(width: 3),
+                                Text(
+                                  'موقوف',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: catColor.withOpacity(0.2),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: catColor),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.star, size: 14, color: catColor),
+                              const SizedBox(width: 4),
+                              Text(
+                                CustomerCategory.label(_customer.category),
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                  color: catColor,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.primary.withOpacity(0.15),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            _accountTypeLabel(_customer.accountType),
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: theme.colorScheme.primary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (_customer.phone != null) ...[
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          Icon(Icons.phone,
+                              size: 14,
+                              color: theme.colorScheme.onSurfaceVariant),
+                          const SizedBox(width: 4),
+                          Text(
+                            _customer.phone!,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              SizedBox(
+                width: 104,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    const Text(
+                      'الرصيد المتبقي',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 10, color: Colors.grey),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      '${_balance.toStringAsFixed(0)} ريال',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                        color: balanceColor,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (_cashboxBalances.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 6,
+              runSpacing: 6,
+              children: _cashboxBalances.map((box) {
+                final value = (box['balance'] as num).toDouble();
+                final label = value > 0
+                    ? 'عليه'
+                    : value < 0
+                        ? 'له'
+                        : 'متوازن';
+                return Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Color(box['color'] as int).withOpacity(0.12),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: Color(box['color'] as int).withOpacity(0.4),
+                    ),
+                  ),
+                  child: Text(
+                    '${box['name']}: ${value.abs().toStringAsFixed(0)} ($label)',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: Color(box['color'] as int),
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+          ],
+          if (_customer.maxBalance != null) ...[
+            const SizedBox(height: 6),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: limitColor.withOpacity(0.15),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: limitColor.withOpacity(0.5),
+                  width: 0.5,
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    overLimit ? Icons.warning_amber : Icons.shield_outlined,
+                    size: 14,
+                    color: limitColor,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    'الحد الأقصى: ${_customer.maxBalance!.toStringAsFixed(0)} ريال',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      color: limitColor,
+                    ),
+                  ),
+                  if (_balance > 0) ...[
+                    const SizedBox(width: 6),
+                    Text(
+                      '(${(_customer.balanceRatio(_balance) * 100).toStringAsFixed(0)}%)',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        color: limitColor,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (_balance > 0) ...[
+              const SizedBox(height: 8),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 40),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: LinearProgressIndicator(
+                    value: _customer.balanceRatio(_balance).clamp(0.0, 1.0),
+                    minHeight: 6,
+                    backgroundColor: Colors.grey.withOpacity(0.3),
+                    valueColor: AlwaysStoppedAnimation<Color>(limitColor),
+                  ),
+                ),
+              ),
+            ],
+          ],
+          if (_customer.note != null && _customer.note!.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.note, size: 16),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      _customer.note!,
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+
+  Widget _buildDesignedHeader(ThemeData theme) {
     final isDark = theme.brightness == Brightness.dark;
     final categoryColor = Color(CustomerCategory.color(_customer.category));
     final balanceColor = _getBalanceColor(theme);
@@ -2348,6 +2709,245 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
   }
 
   Widget _buildTransactionCard(Transaction t, ThemeData theme, bool isDark) {
+    final design = SettingsService.getString(
+      AppSettings.customerScreenDesign,
+      defaultValue: 'original',
+    );
+    if (design == 'original') return _buildOriginalTransactionCard(t, theme, isDark);
+    return _buildDesignedTransactionCard(t, theme, isDark);
+  }
+
+  Widget _buildOriginalTransactionCard(
+      Transaction t, ThemeData theme, bool isDark) {
+    final isDebt = t.type == 'debt';
+    final isReturn = t.items.startsWith('مرتجع');
+
+    Color typeColor;
+    IconData typeIcon;
+    if (isReturn) {
+      typeColor = Colors.orange;
+      typeIcon = Icons.keyboard_return;
+    } else if (isDebt) {
+      typeColor = theme.colorScheme.error;
+      typeIcon = Icons.arrow_upward;
+    } else {
+      typeColor = theme.colorScheme.primary;
+      typeIcon = Icons.arrow_downward;
+    }
+
+    final sourceInfo = Transaction.sourceInfo(t.source);
+    final sourceColor = Color(sourceInfo.color);
+
+    return Card(
+      margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      child: InkWell(
+        onTap: () => _showTransactionMenu(t),
+        onLongPress: () => _showTransactionMenu(t),
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Text(
+                    _formatDateTime(t.createdAt),
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const Spacer(),
+                  if (t.source != null && t.source!.isNotEmpty)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 5, vertical: 2),
+                      margin: const EdgeInsets.only(left: 4),
+                      decoration: BoxDecoration(
+                        color: sourceColor.withOpacity(0.15),
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(
+                          color: sourceColor.withOpacity(0.4),
+                          width: 0.5,
+                        ),
+                      ),
+                      child: Text(
+                        sourceInfo.emoji,
+                        style: const TextStyle(fontSize: 11),
+                      ),
+                    ),
+                  if (t.accountant != null && t.accountant!.isNotEmpty)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 6, vertical: 2),
+                      margin: const EdgeInsets.only(left: 4),
+                      decoration: BoxDecoration(
+                        color: Colors.teal.withOpacity(0.15),
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(
+                          color: Colors.teal.withOpacity(0.4),
+                          width: 0.5,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.person,
+                              size: 10, color: Colors.teal),
+                          const SizedBox(width: 3),
+                          Text(
+                            t.accountant!,
+                            style: const TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.teal,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  if (t.wasModified &&
+                      SettingsService.getBool(
+                        AppSettings.showTrackingInfo,
+                        defaultValue: true,
+                      ))
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 6, vertical: 2),
+                      margin: const EdgeInsets.only(left: 4),
+                      decoration: BoxDecoration(
+                        color: Colors.orange.withOpacity(0.15),
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(
+                          color: Colors.orange.withOpacity(0.4),
+                          width: 0.5,
+                        ),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.edit, size: 9, color: Colors.orange),
+                          SizedBox(width: 2),
+                          Text(
+                            'مُعدّلة',
+                            style: TextStyle(
+                              fontSize: 9,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.orange,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  if (t.code != null && t.code!.isNotEmpty)
+                    InkWell(
+                      onTap: () => _copyCode(t.code!),
+                      borderRadius: BorderRadius.circular(6),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: Colors.blue.withOpacity(0.15),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(
+                            color: Colors.blue.withOpacity(0.4),
+                            width: 0.5,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              t.code!,
+                              style: const TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.blue,
+                              ),
+                            ),
+                            const SizedBox(width: 3),
+                            Icon(
+                              Icons.copy,
+                              size: 9,
+                              color: Colors.blue.withOpacity(0.7),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: typeColor.withOpacity(0.15),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(typeIcon, color: typeColor, size: 18),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      isReturn
+                          ? 'مرتجع'
+                          : (isDebt ? 'دين' : 'سداد'),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    '${t.amount.toStringAsFixed(0)} ${t.currency}',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 15,
+                      color: typeColor,
+                    ),
+                  ),
+                ],
+              ),
+              if (t.items.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Padding(
+                  padding: const EdgeInsets.only(right: 34),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.inventory_2_outlined,
+                        size: 12,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(
+                          t.items.replaceFirst(
+                              RegExp(r'^مرتجع:?\s*'), ''),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+
+  Widget _buildDesignedTransactionCard(Transaction t, ThemeData theme, bool isDark) {
     final isDebt = t.type == 'debt';
     final isReturn = t.isReturn;
     final typeColor = isReturn
@@ -2543,6 +3143,9 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
     final canExport = PermissionCache.has('export_data');
     final canAddTx = PermissionCache.has('add_transactions');
 
+    return ValueListenableBuilder<int>(
+      valueListenable: SettingsService.customerScreenDesignRevision,
+      builder: (context, revision, child) {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
@@ -3007,6 +3610,8 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
             : 'تم الحذف النهائي'),
         backgroundColor: Colors.red,
       ),
+    );
+      },
     );
   }
 }
