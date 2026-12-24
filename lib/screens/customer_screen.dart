@@ -3613,8 +3613,6 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
         backgroundColor: Colors.red,
       ),
     );
-      },
-    );
   }
 }
 
@@ -3630,3 +3628,5 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
 // ONE_TIME_EXPERIMENTAL_APK_ARTIFACT - include original customer design option and live refresh
 
 // ONE_TIME_EXPERIMENTAL_APK_ARTIFACT - fix customer screen builder closure
+
+// ONE_TIME_EXPERIMENTAL_APK_ARTIFACT - remove stray closure after delete dialog
