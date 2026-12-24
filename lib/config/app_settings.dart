@@ -157,6 +157,8 @@ class AppSettings {
   static const String customerFilterLabels = 'customer_filter_labels';
   static const String customerCardShowLimit = 'customer_card_show_limit';
   static const String customerCardShowType = 'customer_card_show_type';
+  static const String customerScreenDesign = 'customer_screen_design';
+  static const String syncCustomerScreenDesign = 'sync_customer_screen_design';
 
   // ═══════════════════════════════════════════════════════════
   // رمز المحاسب في العمليات
@@ -302,6 +304,8 @@ class AppSettings {
     customerFilterLabels: '',
     customerCardShowLimit: true,
     customerCardShowType: true,
+    customerScreenDesign: 'modern',
+    syncCustomerScreenDesign: false,
 
     // رمز المحاسب
     codeIncludeAccountant: false,
@@ -390,6 +394,8 @@ class AppSettings {
     customerFilterLabels,
     customerCardShowLimit,
     customerCardShowType,
+    customerScreenDesign,
+    syncCustomerScreenDesign,
   };
 
   static const Set<String> localSettings = {
