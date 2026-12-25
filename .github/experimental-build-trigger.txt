@@ -3,3 +3,4 @@ ONE_TIME_EXPERIMENTAL_APK_ARTIFACT
 UI search, keyboard visibility, and customer screen refinements.
 Customer balances, account filters and letter navigation refinements.
 Manual cashbox settlement workflow and atomic paired transactions.
+Manual settlement paired restore/delete safeguards verified.
