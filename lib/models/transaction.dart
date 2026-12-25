@@ -165,6 +165,8 @@ class Transaction {
         );
       case 'customer_screen':
         return (label: 'شاشة العميل', emoji: '👤', color: 0xFF4CAF50);
+      case 'cashbox_settlement':
+        return (label: 'تسوية بين الصناديق', emoji: '⇄', color: 0xFF00897B);
       case 'manual':
       default:
         return (label: 'إضافة يدوية', emoji: '➕', color: 0xFF607D8B);
