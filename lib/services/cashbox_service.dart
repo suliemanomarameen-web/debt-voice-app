@@ -37,7 +37,12 @@ class CashboxService {
     }
 
     final debtCode = await CodeService.generateCode('debt');
-    final paymentCode = await CodeService.generateCode('payment');
+    var paymentCode = await CodeService.generateCode('payment');
+    // قد تتطابق البادئتان إذا خصص المستخدم نفس بادئة الدين والسداد.
+    // لا تسمح بتوليد رمز واحد لطرفي التسوية.
+    if (paymentCode != null && paymentCode == debtCode) {
+      paymentCode = await CodeService.generateCode('payment');
+    }
     final database = await DatabaseHelper.instance.database;
     final customerRows = await database.query(
       'customers',
