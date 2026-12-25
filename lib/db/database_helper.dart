@@ -2055,38 +2055,88 @@ class DatabaseHelper {
     try {
       final db = await database;
       final now = _now();
-      final rows = await db.query(
-        'transactions',
-        columns: ['cloud_id', 'deleted_at'],
-        where: 'id = ?',
-        whereArgs: [id],
-        limit: 1,
-      );
-      final cloudId = rows.isEmpty ? null : rows.first['cloud_id'] as String?;
-      final deletedAt =
-          rows.isEmpty ? null : rows.first['deleted_at'] as String?;
-      final r = await db.update(
-        'transactions',
-        {
-          'is_deleted': 0,
-          'deleted_at': null,
-          'deleted_by': null,
-          'updated_at': now,
-          if (by != null && by.isNotEmpty) 'updated_by': by,
-        },
-        where: 'id = ?',
-        whereArgs: [id],
-      );
-      if (cloudId != null && deletedAt != null) {
-        // استعد فقط التوزيعات التي حُذفت مع هذه العملية تحديداً.
-        // تبقى التوزيعات القديمة الملغاة بسبب إعادة التوزيع محذوفة.
-        await db.update(
-          'payment_allocations',
-          {'is_deleted': 0, 'updated_at': now},
-          where: 'payment_cloud_id = ? AND is_deleted = 1 AND updated_at = ?',
-          whereArgs: [cloudId, deletedAt],
+      final r = await db.transaction((txn) async {
+        final rows = await txn.query(
+          'transactions',
+          where: 'id = ?',
+          whereArgs: [id],
+          limit: 1,
         );
-      }
+        if (rows.isEmpty) return 0;
+        final selected = rows.first;
+        if (selected['source'] == 'cashbox_settlement') {
+          final selectedCloudId = selected['cloud_id'] as String?;
+          final debtCloudId = selected['type'] == 'debt'
+              ? selectedCloudId
+              : selected['original_transaction_cloud_id'] as String?;
+          if (debtCloudId == null || debtCloudId.isEmpty) {
+            throw StateError('تعذر تحديد طرفي التسوية للاستعادة');
+          }
+          final debtRows = await txn.query(
+            'transactions',
+            where: "cloud_id = ? AND source = 'cashbox_settlement' AND type = 'debt'",
+            whereArgs: [debtCloudId],
+            limit: 1,
+          );
+          final paymentRows = await txn.query(
+            'transactions',
+            where: "original_transaction_cloud_id = ? AND source = 'cashbox_settlement' AND type = 'payment'",
+            whereArgs: [debtCloudId],
+            limit: 1,
+          );
+          if (debtRows.isEmpty || paymentRows.isEmpty) {
+            throw StateError('بيانات التسوية غير مكتملة؛ لم تتم الاستعادة');
+          }
+          final paymentCloudId = paymentRows.first['cloud_id'] as String?;
+          final paymentDeletedAt = paymentRows.first['deleted_at'] as String?;
+          final restored = await txn.update(
+            'transactions',
+            {
+              'is_deleted': 0,
+              'deleted_at': null,
+              'deleted_by': null,
+              'updated_at': now,
+              if (by != null && by.isNotEmpty) 'updated_by': by,
+            },
+            where: 'cloud_id IN (?, ?)',
+            whereArgs: [debtCloudId, paymentCloudId],
+          );
+          if (paymentCloudId != null && paymentDeletedAt != null) {
+            await txn.update(
+              'payment_allocations',
+              {'is_deleted': 0, 'updated_at': now},
+              where: 'payment_cloud_id = ? AND is_deleted = 1 AND updated_at = ?',
+              whereArgs: [paymentCloudId, paymentDeletedAt],
+            );
+          }
+          return restored;
+        }
+
+        final cloudId = selected['cloud_id'] as String?;
+        final deletedAt = selected['deleted_at'] as String?;
+        final restored = await txn.update(
+          'transactions',
+          {
+            'is_deleted': 0,
+            'deleted_at': null,
+            'deleted_by': null,
+            'updated_at': now,
+            if (by != null && by.isNotEmpty) 'updated_by': by,
+          },
+          where: 'id = ?',
+          whereArgs: [id],
+        );
+        if (cloudId != null && deletedAt != null) {
+          // استعد فقط التوزيعات التي حُذفت مع هذه العملية تحديداً.
+          await txn.update(
+            'payment_allocations',
+            {'is_deleted': 0, 'updated_at': now},
+            where: 'payment_cloud_id = ? AND is_deleted = 1 AND updated_at = ?',
+            whereArgs: [cloudId, deletedAt],
+          );
+        }
+        return restored;
+      });
       _notifyChanged();
       return r;
     } catch (e) {
@@ -2173,44 +2223,76 @@ class DatabaseHelper {
       final db = await database;
       final rows = await db.query(
         'transactions',
-        columns: ['cloud_id'],
         where: 'id = ?',
         whereArgs: [id],
         limit: 1,
       );
-
       if (rows.isEmpty) return 0;
-
-      final cloudId = rows.first['cloud_id'] as String?;
+      final selected = rows.first;
       final now = _now();
 
-      // الحذف النهائي يجب أن يزيل العملية فعليًا من قاعدة البيانات،
-      // مع حفظ شاهد القبر في المعاملة نفسها حتى لا تعود من جهاز آخر.
+      // التسوية وحدة واحدة: الحذف النهائي يزيل طرفيها وتوزيعها معاً.
       final deleted = await db.transaction((txn) async {
-        if (cloudId != null && cloudId.isNotEmpty) {
-          await txn.insert(
-            'deleted_tombstones',
-            {
-              'cloud_id': cloudId,
-              'type': 'transaction',
-              'deleted_at': now,
-            },
-            conflictAlgorithm: ConflictAlgorithm.replace,
+        if (selected['source'] == 'cashbox_settlement') {
+          final selectedCloudId = selected['cloud_id'] as String?;
+          final debtCloudId = selected['type'] == 'debt'
+              ? selectedCloudId
+              : selected['original_transaction_cloud_id'] as String?;
+          if (debtCloudId == null || debtCloudId.isEmpty) {
+            throw StateError('تعذر تحديد طرفي التسوية للحذف النهائي');
+          }
+          final debtRows = await txn.query(
+            'transactions',
+            columns: ['cloud_id'],
+            where: "cloud_id = ? AND source = 'cashbox_settlement' AND type = 'debt'",
+            whereArgs: [debtCloudId],
+            limit: 1,
+          );
+          final paymentRows = await txn.query(
+            'transactions',
+            columns: ['cloud_id'],
+            where: "original_transaction_cloud_id = ? AND source = 'cashbox_settlement' AND type = 'payment'",
+            whereArgs: [debtCloudId],
+            limit: 1,
+          );
+          if (debtRows.isEmpty || paymentRows.isEmpty) {
+            throw StateError('بيانات التسوية غير مكتملة؛ لم يتم الحذف');
+          }
+          final paymentCloudId = paymentRows.first['cloud_id'] as String?;
+          final cloudIds = [debtCloudId, paymentCloudId!];
+          for (final cloudId in cloudIds) {
+            await txn.insert(
+              'deleted_tombstones',
+              {'cloud_id': cloudId, 'type': 'transaction', 'deleted_at': now},
+              conflictAlgorithm: ConflictAlgorithm.replace,
+            );
+          }
+          await txn.delete(
+            'payment_allocations',
+            where: 'payment_cloud_id = ?',
+            whereArgs: [paymentCloudId],
+          );
+          return txn.delete(
+            'transactions',
+            where: 'cloud_id IN (?, ?)',
+            whereArgs: cloudIds,
           );
         }
 
+        final cloudId = selected['cloud_id'] as String?;
         if (cloudId != null && cloudId.isNotEmpty) {
+          await txn.insert(
+            'deleted_tombstones',
+            {'cloud_id': cloudId, 'type': 'transaction', 'deleted_at': now},
+            conflictAlgorithm: ConflictAlgorithm.replace,
+          );
           await txn.delete(
             'payment_allocations',
             where: 'payment_cloud_id = ?',
             whereArgs: [cloudId],
           );
         }
-        return txn.delete(
-          'transactions',
-          where: 'id = ?',
-          whereArgs: [id],
-        );
+        return txn.delete('transactions', where: 'id = ?', whereArgs: [id]);
       });
 
       if (deleted > 0) _notifyChanged();
