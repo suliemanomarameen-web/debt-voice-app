@@ -108,6 +108,243 @@ class _CustomerScreenState extends State<CustomerScreen> {
     _tx = _allTx.where((t) => _dateFilter.matches(t.createdAt)).toList();
   }
 
+  Future<void> _showCashboxSettlementDialog() async {
+    if (!await PermissionGate.require(
+      context,
+      'add_transactions',
+      message: 'ليس لديك صلاحية إجراء التسويات',
+    )) return;
+
+    final sources = _cashboxBalances.where((box) =>
+        (box['balance'] as num).toDouble() < -0.000001).toList();
+    final targets = _cashboxBalances.where((box) =>
+        (box['balance'] as num).toDouble() > 0.000001).toList();
+    if (sources.isEmpty || targets.isEmpty) return;
+
+    String sourceId = sources.first['cashbox_id'] as String;
+    String targetId = targets.first['cashbox_id'] as String;
+    final amountController = TextEditingController();
+    bool saving = false;
+
+    double availableAmount() {
+      final source = sources.firstWhere((b) => b['cashbox_id'] == sourceId);
+      final target = targets.firstWhere((b) => b['cashbox_id'] == targetId);
+      final credit = -(source['balance'] as num).toDouble();
+      final debt = (target['balance'] as num).toDouble();
+      return credit < debt ? credit : debt;
+    }
+
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (ctx, setDialogState) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: AlertDialog(
+            title: const Row(
+              children: [
+                Icon(Icons.swap_horiz, color: Colors.teal),
+                SizedBox(width: 8),
+                Expanded(child: Text('تسوية بين الصناديق')),
+              ],
+            ),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text(
+                    'انقل جزءاً من رصيد العميل الدائن في صندوق إلى مديونيته في صندوق آخر. لا يتغير الرصيد الإجمالي.',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                  const SizedBox(height: 14),
+                  DropdownButtonFormField<String>(
+                    value: sourceId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'الصندوق الذي له فيه رصيد',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: sources.map((box) => DropdownMenuItem<String>(
+                      value: box['cashbox_id'] as String,
+                      child: Text(
+                        '${box['name']} — له ${(-(box['balance'] as num).toDouble()).toStringAsFixed(0)} ريال',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    )).toList(),
+                    onChanged: saving ? null : (value) {
+                      if (value == null) return;
+                      setDialogState(() {
+                        sourceId = value;
+                        amountController.clear();
+                      });
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<String>(
+                    value: targetId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'الصندوق الذي عليه فيه دين',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: targets.map((box) => DropdownMenuItem<String>(
+                      value: box['cashbox_id'] as String,
+                      child: Text(
+                        '${box['name']} — عليه ${(box['balance'] as num).toDouble().toStringAsFixed(0)} ريال',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    )).toList(),
+                    onChanged: saving ? null : (value) {
+                      if (value == null) return;
+                      setDialogState(() {
+                        targetId = value;
+                        amountController.clear();
+                      });
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: amountController,
+                    enabled: !saving,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: InputDecoration(
+                      labelText: 'مبلغ التسوية',
+                      suffixText: 'ريال',
+                      helperText: 'الحد الأقصى: ${availableAmount().toStringAsFixed(2)} ريال',
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: saving ? null : () => Navigator.pop(dialogContext, false),
+                child: const Text('إلغاء'),
+              ),
+              FilledButton.icon(
+                onPressed: saving ? null : () async {
+                  final amount = double.tryParse(
+                    amountController.text.trim().replaceAll(',', '.'),
+                  );
+                  if (amount == null || !amount.isFinite || amount <= 0) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('أدخل مبلغاً صحيحاً')),
+                    );
+                    return;
+                  }
+                  if (amount - availableAmount() > 0.000001) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('المبلغ أكبر من الرصيد المتاح للتسوية')),
+                    );
+                    return;
+                  }
+                  setDialogState(() => saving = true);
+                  try {
+                    final accountant = await AccountantService.getAccountantName();
+                    await CashboxService.createSettlement(
+                      customerId: _customer.id!,
+                      sourceCashboxId: sourceId,
+                      targetCashboxId: targetId,
+                      amount: amount,
+                      accountant: accountant ?? 'غير معروف',
+                    );
+                    if (dialogContext.mounted) {
+                      Navigator.pop(dialogContext, true);
+                    }
+                  } catch (e) {
+                    if (dialogContext.mounted) {
+                      setDialogState(() => saving = false);
+                    }
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('تعذرت التسوية: $e')),
+                      );
+                    }
+                  }
+                },
+                icon: saving
+                    ? const SizedBox(
+                        width: 16, height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.check),
+                label: const Text('تأكيد التسوية'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    amountController.dispose();
+    if (saved == true && mounted) {
+      await _load();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('تم تسجيل التسوية بين الصندوقين مع حفظ طرفيها'),
+          backgroundColor: Colors.green,
+        ),
+      );
+    }
+  }
+
+  Future<void> _cancelCashboxSettlement(Transaction transaction) async {
+    if (!await PermissionGate.require(
+      context,
+      'delete_transactions',
+      message: 'ليس لديك صلاحية إلغاء التسويات',
+    )) return;
+    if (transaction.cloudId == null || transaction.cloudId!.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تعذر تحديد طرفي التسوية')),
+      );
+      return;
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('إلغاء التسوية'),
+          content: const Text(
+            'سيتم إلغاء طرفي التسوية معاً وإعادة الأرصدة إلى ما كانت عليه. هل تريد المتابعة؟',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('رجوع'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: Colors.red),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('إلغاء التسوية'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      final accountant = await AccountantService.getAccountantName();
+      await CashboxService.cancelSettlement(
+        transactionCloudId: transaction.cloudId!,
+        accountant: accountant ?? 'غير معروف',
+      );
+      await _load();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تم إلغاء التسوية وإعادة الأرصدة')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تعذر إلغاء التسوية: $e')),
+        );
+      }
+    }
+  }
+
   String _formatDateTime(String iso) {
     try {
       final dt = DateTime.parse(iso);
@@ -1425,6 +1662,7 @@ keepFocusedFieldVisible(                TextField(
     final canEdit = PermissionCache.has('edit_transactions');
     final canDelete = PermissionCache.has('delete_transactions');
     final canExport = PermissionCache.has('export_data');
+    final isSettlement = t.source == 'cashbox_settlement';
 
     showModalBottomSheet(
       context: context,
@@ -1629,7 +1867,7 @@ keepFocusedFieldVisible(                TextField(
                 ),
                 const Divider(height: 1),
 
-                if (canExport)
+                if (!isSettlement && canExport)
                   ListTile(
                     leading: const Icon(Icons.message, color: Colors.green),
                     title: const Text('إرسال عبر واتساب'),
@@ -1667,7 +1905,7 @@ keepFocusedFieldVisible(                TextField(
                     },
                   ),
 
-                if (canExport)
+                if (!isSettlement && canExport)
                   ListTile(
                     leading: const Icon(Icons.share, color: Colors.blue),
                     title: const Text('مشاركة'),
@@ -1694,7 +1932,7 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
                     },
                   ),
 
-                if (canExport)
+                if (!isSettlement && canExport)
                   ListTile(
                     leading: const Icon(Icons.print, color: Colors.orange),
                     title: const Text('طباعة / حفظ PDF للعملية'),
@@ -1719,7 +1957,18 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
 
                 if (canEdit || canDelete) const Divider(height: 1),
 
-                if (canEdit)
+                if (isSettlement && canDelete)
+                  ListTile(
+                    leading: const Icon(Icons.cancel_outlined, color: Colors.red),
+                    title: const Text('إلغاء التسوية كاملة',
+                        style: TextStyle(color: Colors.red)),
+                    onTap: () {
+                      Navigator.pop(context);
+                      _cancelCashboxSettlement(t);
+                    },
+                  ),
+
+                if (!isSettlement && canEdit)
                   ListTile(
                     leading: const Icon(Icons.edit),
                     title: const Text('تعديل'),
@@ -1729,7 +1978,7 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
                     },
                   ),
 
-                if (canDelete)
+                if (!isSettlement && canDelete)
                   ListTile(
                     leading: const Icon(Icons.delete, color: Colors.red),
                     title: const Text('حذف',
@@ -2625,6 +2874,24 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
                   );
                 }).toList(),
               ),
+              if (_cashboxBalances.any((box) =>
+                      (box['balance'] as num).toDouble() < -0.000001) &&
+                  _cashboxBalances.any((box) =>
+                      (box['balance'] as num).toDouble() > 0.000001)) ...[
+                const SizedBox(height: 8),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: OutlinedButton.icon(
+                    onPressed: _showCashboxSettlementDialog,
+                    icon: const Icon(Icons.swap_horiz, size: 18),
+                    label: const Text('تسوية بين الصناديق'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.teal,
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ),
+                ),
+              ],
             ],
             if (_customer.note != null && _customer.note!.trim().isNotEmpty) ...[
               SizedBox(height: spacing),
