@@ -470,3 +470,5 @@ class AppSettings {
 // Experimental build trigger: original customer screen style and live refresh.
 
 // ONE_TIME_EXPERIMENTAL_APK_ARTIFACT - validate corrected customer screen syntax
+
+// ONE_TIME_EXPERIMENTAL_APK_ARTIFACT - distinct customer screen styles
