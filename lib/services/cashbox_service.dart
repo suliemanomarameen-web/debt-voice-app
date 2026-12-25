@@ -4,6 +4,8 @@ import 'package:sqflite/sqflite.dart';
 import 'package:uuid/uuid.dart';
 
 import '../db/database_helper.dart';
+import '../services/code_service.dart';
+import '../services/device_service.dart';
 
 /// إدارة الصناديق وتوزيع السداد. لا تغيّر هذه الخدمة الرصيد الإجمالي القديم؛
 /// بل تحفظ دفتر الصناديق بشكل مستقل عند تفعيل الميزة.
@@ -13,6 +15,230 @@ class CashboxService {
   static const String enabledKey = 'cashboxes_enabled';
   static const String defaultCashboxId = 'cashbox_1';
   static const Uuid _uuid = Uuid();
+
+  /// تسوية يدوية بين صندوق له فيه العميل رصيد دائن وصندوق عليه فيه مديونية.
+  /// تُنشئ حركتين متساويتين ومتعاكستين، وتربط دفعة التسوية بالصندوق المستهدف
+  /// دون تغيير الرصيد الإجمالي للعميل.
+  static Future<String> createSettlement({
+    required int customerId,
+    required String sourceCashboxId,
+    required String targetCashboxId,
+    required double amount,
+    required String accountant,
+  }) async {
+    if (!await isEnabled()) {
+      throw StateError('يجب تفعيل نظام الصناديق أولاً');
+    }
+    if (!amount.isFinite || amount <= 0) {
+      throw ArgumentError('أدخل مبلغ تسوية صحيحاً');
+    }
+    if (sourceCashboxId == targetCashboxId) {
+      throw ArgumentError('اختر صندوقين مختلفين');
+    }
+
+    final debtCode = await CodeService.generateCode('debt');
+    final paymentCode = await CodeService.generateCode('payment');
+    final database = await DatabaseHelper.instance.database;
+    final customerRows = await database.query(
+      'customers',
+      columns: ['cloud_id'],
+      where: 'id = ?',
+      whereArgs: [customerId],
+      limit: 1,
+    );
+    if (customerRows.isEmpty) throw StateError('العميل غير موجود');
+    final customerCloudId = customerRows.first['cloud_id'] as String?;
+    final boxes = await database.query(
+      'cashboxes',
+      where: 'cashbox_id IN (?, ?)',
+      whereArgs: [sourceCashboxId, targetCashboxId],
+    );
+    if (boxes.length != 2) throw StateError('أحد الصندوقين غير موجود');
+    final sourceBox = boxes.firstWhere(
+      (b) => b['cashbox_id'] == sourceCashboxId,
+    );
+    final targetBox = boxes.firstWhere(
+      (b) => b['cashbox_id'] == targetCashboxId,
+    );
+
+    final settlementId = _uuid.v4();
+    final debtCloudId = _uuid.v4();
+    final paymentCloudId = _uuid.v4();
+    final now = DateTime.now().toUtc().toIso8601String();
+    final deviceId = await DeviceService.getDeviceId();
+
+    await database.transaction((txn) async {
+      final debtRows = await txn.rawQuery("""
+        SELECT cashbox_id, COALESCE(SUM(amount), 0) AS total
+        FROM transactions
+        WHERE customer_id = ? AND type = 'debt'
+          AND (is_deleted = 0 OR is_deleted IS NULL)
+        GROUP BY cashbox_id
+      """, [customerId]);
+      final allocatedRows = await txn.rawQuery("""
+        SELECT cashbox_id, COALESCE(SUM(amount), 0) AS total
+        FROM payment_allocations
+        WHERE is_deleted = 0
+          AND (
+            customer_cloud_id = ?
+            OR payment_cloud_id IN (
+              SELECT cloud_id FROM transactions WHERE customer_id = ?
+            )
+          )
+        GROUP BY cashbox_id
+      """, [customerCloudId, customerId]);
+
+      final debts = <String, double>{
+        for (final row in debtRows)
+          (row['cashbox_id'] as String? ?? defaultCashboxId):
+              (row['total'] as num).toDouble(),
+      };
+      final allocated = <String, double>{
+        for (final row in allocatedRows)
+          row['cashbox_id'] as String: (row['total'] as num).toDouble(),
+      };
+      final availableCredit =
+          (allocated[sourceCashboxId] ?? 0) - (debts[sourceCashboxId] ?? 0);
+      final outstandingDebt =
+          (debts[targetCashboxId] ?? 0) - (allocated[targetCashboxId] ?? 0);
+      const epsilon = 0.000001;
+      if (availableCredit <= epsilon || outstandingDebt <= epsilon) {
+        throw StateError('لم يعد هناك رصيد متاح للتسوية بين الصندوقين');
+      }
+      if (amount - availableCredit > epsilon ||
+          amount - outstandingDebt > epsilon) {
+        throw StateError(
+          'مبلغ التسوية يتجاوز المتاح. المتاح: '
+          '${(availableCredit < outstandingDebt ? availableCredit : outstandingDebt).toStringAsFixed(2)} ريال',
+        );
+      }
+
+      await txn.insert('transactions', {
+        'cloud_id': debtCloudId,
+        'customer_id': customerId,
+        'code': debtCode,
+        'accountant': accountant,
+        'created_from_device': deviceId,
+        'source': 'cashbox_settlement',
+        'cashbox_id': sourceCashboxId,
+        'amount': amount,
+        'currency': 'YER',
+        'type': 'debt',
+        'items': 'تسوية إلى ${targetBox['name']} • $settlementId',
+        'updated_by': accountant,
+        'updated_at': now,
+        'last_modified_by': accountant,
+        'last_modified_from': deviceId,
+        'is_deleted': 0,
+        'created_at': now,
+      });
+      await txn.insert('transactions', {
+        'cloud_id': paymentCloudId,
+        'customer_id': customerId,
+        'code': paymentCode,
+        'accountant': accountant,
+        'created_from_device': deviceId,
+        'source': 'cashbox_settlement',
+        'cashbox_id': targetCashboxId,
+        'original_transaction_cloud_id': debtCloudId,
+        'amount': amount,
+        'currency': 'YER',
+        'type': 'payment',
+        'items': 'تسوية من ${sourceBox['name']} • $settlementId',
+        'updated_by': accountant,
+        'updated_at': now,
+        'last_modified_by': accountant,
+        'last_modified_from': deviceId,
+        'is_deleted': 0,
+        'created_at': now,
+      });
+      if (debtCode != null && debtCode.isNotEmpty) {
+        await txn.insert('used_codes', {
+          'code': debtCode, 'type': 'debt', 'created_at': now,
+        }, conflictAlgorithm: ConflictAlgorithm.ignore);
+      }
+      if (paymentCode != null && paymentCode.isNotEmpty) {
+        await txn.insert('used_codes', {
+          'code': paymentCode, 'type': 'payment', 'created_at': now,
+        }, conflictAlgorithm: ConflictAlgorithm.ignore);
+      }
+      await txn.insert('payment_allocations', {
+        'allocation_id': _uuid.v4(),
+        'payment_cloud_id': paymentCloudId,
+        'customer_cloud_id': customerCloudId,
+        'cashbox_id': targetCashboxId,
+        'amount': amount,
+        'currency': 'YER',
+        'created_at': now,
+        'updated_at': now,
+        'is_deleted': 0,
+        'allocation_group_id': settlementId,
+        'group_updated_at': now,
+      });
+    });
+
+    DatabaseHelper.onDataChanged?.call();
+    return settlementId;
+  }
+
+  /// يلغي طرفي التسوية وتوزيع السداد معاً حتى لا ينفصل القيدان.
+  static Future<void> cancelSettlement({
+    required String transactionCloudId,
+    required String accountant,
+  }) async {
+    final database = await DatabaseHelper.instance.database;
+    final now = DateTime.now().toUtc().toIso8601String();
+    await database.transaction((txn) async {
+      final selectedRows = await txn.query(
+        'transactions',
+        where: "cloud_id = ? AND source = 'cashbox_settlement'",
+        whereArgs: [transactionCloudId],
+        limit: 1,
+      );
+      if (selectedRows.isEmpty) throw StateError('عملية التسوية غير موجودة');
+      final selected = selectedRows.first;
+      final selectedType = selected['type'] as String;
+      final selectedCloudId = selected['cloud_id'] as String;
+      final debtCloudId = selectedType == 'debt'
+          ? selectedCloudId
+          : selected['original_transaction_cloud_id'] as String?;
+      if (debtCloudId == null || debtCloudId.isEmpty) {
+        throw StateError('تعذر العثور على طرف التسوية المقابل');
+      }
+      final debtRows = await txn.query(
+        'transactions',
+        where: "cloud_id = ? AND source = 'cashbox_settlement' AND type = 'debt'",
+        whereArgs: [debtCloudId],
+        limit: 1,
+      );
+      final paymentRows = await txn.query(
+        'transactions',
+        where: "original_transaction_cloud_id = ? AND source = 'cashbox_settlement' AND type = 'payment'",
+        whereArgs: [debtCloudId],
+        limit: 1,
+      );
+      if (debtRows.isEmpty || paymentRows.isEmpty) {
+        throw StateError('بيانات التسوية غير مكتملة؛ لم يتم إجراء أي تغيير');
+      }
+      final paymentCloudId = paymentRows.first['cloud_id'] as String;
+      await txn.update(
+        'transactions',
+        {
+          'is_deleted': 1, 'deleted_at': now, 'deleted_by': accountant,
+          'updated_by': accountant, 'updated_at': now,
+        },
+        where: 'cloud_id IN (?, ?)',
+        whereArgs: [debtCloudId, paymentCloudId],
+      );
+      await txn.update(
+        'payment_allocations',
+        {'is_deleted': 1, 'updated_at': now},
+        where: 'payment_cloud_id = ? AND is_deleted = 0',
+        whereArgs: [paymentCloudId],
+      );
+    });
+    DatabaseHelper.onDataChanged?.call();
+  }
 
   static Future<bool> isEnabled() async {
     final value = await DatabaseHelper.instance.getSetting(enabledKey);
