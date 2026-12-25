@@ -2340,11 +2340,14 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
     );
     final isCompact = design == 'compact';
     final isClassic = design == 'classic';
-    final spacing = isCompact ? 4.0 : 6.0;
+    final isModern = design == 'modern';
+    final spacing = isCompact ? 3.0 : isClassic ? 8.0 : 6.0;
     final cardColor = isClassic
         ? theme.cardColor
-        : theme.colorScheme.surfaceContainerHighest
-            .withOpacity(isDark ? 0.38 : 0.62);
+        : isCompact
+            ? theme.colorScheme.surface
+            : theme.colorScheme.surfaceContainerHighest
+                .withOpacity(isDark ? 0.38 : 0.62);
 
     Color directionColor(double value, Color neutral) =>
         value > 0 ? Colors.red.shade400 : value < 0 ? Colors.green.shade400 : neutral;
@@ -2374,13 +2377,29 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
       padding: EdgeInsets.fromLTRB(10, isCompact ? 3 : 5, 10, 4),
       child: Container(
         padding: EdgeInsets.symmetric(
-          horizontal: isCompact ? 8 : 10,
-          vertical: isCompact ? 6 : 8,
+          horizontal: isCompact ? 7 : 10,
+          vertical: isCompact ? 5 : isClassic ? 10 : 8,
         ),
         decoration: BoxDecoration(
           color: cardColor,
-          borderRadius: BorderRadius.circular(isClassic ? 8 : isCompact ? 11 : 15),
-          border: Border.all(color: theme.dividerColor.withOpacity(0.45)),
+          borderRadius: BorderRadius.circular(
+            isClassic ? 3 : isCompact ? 8 : 18,
+          ),
+          border: Border.all(
+            color: isClassic
+                ? theme.dividerColor
+                : theme.dividerColor.withOpacity(isModern ? 0.28 : 0.55),
+            width: isClassic ? 1.2 : 0.8,
+          ),
+          boxShadow: isModern
+              ? [
+                  BoxShadow(
+                    color: theme.shadowColor.withOpacity(isDark ? 0.12 : 0.07),
+                    blurRadius: 12,
+                    offset: const Offset(0, 3),
+                  ),
+                ]
+              : const [],
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2968,10 +2987,13 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
     final cashboxName = matchingCashboxes.isEmpty
         ? null
         : matchingCashboxes.first['name']?.toString();
-    final compact = SettingsService.getString(
-          AppSettings.customerScreenDesign,
-          defaultValue: 'classic',
-        ) == 'compact';
+    final design = SettingsService.getString(
+      AppSettings.customerScreenDesign,
+      defaultValue: 'modern',
+    );
+    final compact = design == 'compact';
+    final classic = design == 'classic';
+    final modern = design == 'modern';
 
     Widget miniTag(String text, Color color, {IconData? icon}) => Container(
           padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
@@ -3001,16 +3023,30 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
         );
 
     return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+      margin: EdgeInsets.symmetric(
+        horizontal: compact ? 7 : classic ? 8 : 10,
+        vertical: compact ? 1 : classic ? 3 : 4,
+      ),
       clipBehavior: Clip.antiAlias,
-      elevation: isDark ? 0 : 1,
+      elevation: modern && !isDark ? 2 : 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(
+          compact ? 5 : classic ? 2 : 13,
+        ),
+        side: BorderSide(
+          color: classic
+              ? theme.dividerColor
+              : theme.dividerColor.withOpacity(modern ? 0.22 : 0.35),
+          width: classic ? 1 : 0.6,
+        ),
+      ),
       child: InkWell(
         onTap: () => _showTransactionMenu(t),
         onLongPress: () => _showTransactionMenu(t),
         child: Padding(
           padding: EdgeInsets.symmetric(
-            horizontal: 9,
-            vertical: compact ? 5 : 6,
+            horizontal: compact ? 7 : classic ? 10 : 9,
+            vertical: compact ? 3 : classic ? 8 : 6,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -3039,12 +3075,12 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
                   ),
                 ],
               ),
-              const SizedBox(height: 3),
+              SizedBox(height: compact ? 2 : classic ? 6 : 4),
               Row(
                 children: [
                   Container(
-                    width: 25,
-                    height: 25,
+                    width: compact ? 22 : classic ? 28 : 25,
+                    height: compact ? 22 : classic ? 28 : 25,
                     decoration: BoxDecoration(
                       color: typeColor.withOpacity(0.12),
                       borderRadius: BorderRadius.circular(7),
