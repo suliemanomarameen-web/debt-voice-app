@@ -231,7 +231,7 @@ class _DeletedBinScreenState extends State<DeletedBinScreen>
     final accountant = await _getAccountantName();
     final deleted = await db.hardDeleteTransaction(t.id!);
 
-    if (deleted != 1) {
+    if (deleted < 1) {
       if (!mounted) return;
       _showSnack('تعذر حذف العملية نهائيًا، لم يتم تأكيد حذفها', Colors.red);
       await _load();
