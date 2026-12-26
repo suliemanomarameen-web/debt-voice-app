@@ -277,7 +277,7 @@ class _VoiceScreenState extends State<VoiceScreen> {
     if (text.isEmpty) return;
 
     // أوامر التحويل لها مسار مستقل ورمز T؛ لا تمر عبر محلل الدين والسداد والمرتجع.
-    if (RegExp(r'^(حول|حوّل|تحويل)\\b').hasMatch(text.trim())) {
+    if (RegExp(r'^(حول|حوّل|تحويل)(?:\\s|$)').hasMatch(text.trim())) {
       setState(() { _isProcessing = true; _errorMessage = null; });
       try {
         final handled = await _tryProcessAccountTransfer(text);
