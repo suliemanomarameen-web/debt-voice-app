@@ -2,7 +2,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// عدادات التسلسل المستقلة
 ///
-/// - كل نوع (debt/payment/return) له عدّاد مستقل.
+/// - لكل نوع عدّاد مستقل (debt/payment/return/settlement/transfer).
 /// - لا يتأثر بالوضع العشوائي.
 /// - مخزّن في SharedPreferences (وليس used_codes).
 class CodeCounterService {
@@ -22,6 +22,8 @@ class CodeCounterService {
       'debt': await get('debt'),
       'payment': await get('payment'),
       'return': await get('return'),
+      'settlement': await get('settlement'),
+      'transfer': await get('transfer'),
     };
   }
 
@@ -44,7 +46,7 @@ class CodeCounterService {
   }
 
   static Future<void> resetAll() async {
-    for (final t in ['debt', 'payment', 'return']) {
+    for (final t in ['debt', 'payment', 'return', 'settlement', 'transfer']) {
       await reset(t);
     }
   }
