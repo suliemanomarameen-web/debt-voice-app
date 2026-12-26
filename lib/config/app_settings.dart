@@ -487,3 +487,5 @@ class AppSettings {
 // ONE_TIME_EXPERIMENTAL_APK_ARTIFACT - final keyboard visibility adjustment for manual dialog
 
 // ONE_TIME_EXPERIMENTAL_APK_ARTIFACT - exchange glyph, account icons, yellow return state, and cashbox balance guidance
+
+// Build marker: exchange and cashbox UI refinements
