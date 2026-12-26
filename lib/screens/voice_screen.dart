@@ -212,7 +212,7 @@ class _VoiceScreenState extends State<VoiceScreen> {
 
   String _normalizeTransferName(String value) {
     return value
-        .replaceAll(RegExp(r'[٠-٩]'), (m) => '٠١٢٣٤٥٦٧٨٩'.indexOf(m[0]!).toString())
+        .replaceAllMapped(RegExp(r'[٠-٩]'), (m) => '٠١٢٣٤٥٦٧٨٩'.indexOf(m[0]!).toString())
         .replaceAll(RegExp(r'[أإآٱ]'), 'ا')
         .replaceAll('ى', 'ي')
         .replaceAll(RegExp(r'[\u064B-\u065F\u0670\u0640]'), '')
