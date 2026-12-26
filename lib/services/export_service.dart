@@ -96,7 +96,7 @@ class ExportService {
     for (final t in tx) {
       sheet.appendRow([
         TextCellValue(t.createdAt.substring(0, 10)),
-        TextCellValue(t.type == 'debt' ? 'دين' : 'سداد'),
+        TextCellValue(t.displayLabel),
         DoubleCellValue(t.amount),
         TextCellValue(t.items),
       ]);
