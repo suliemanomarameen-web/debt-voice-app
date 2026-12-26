@@ -703,6 +703,36 @@ class SyncService {
       await db.addTombstone(cloudId: cloudId, type: type);
       applied++;
 
+      // A single tombstone for either side of a transfer tombstones its pair too.
+      if (type == 'transaction') {
+        final dbi = await db.database;
+        final transferRows = await dbi.query(
+          'transactions',
+          where: "cloud_id = ? AND source = 'account_transfer'",
+          whereArgs: [cloudId],
+          limit: 1,
+        );
+        if (transferRows.isNotEmpty) {
+          final originalId =
+              transferRows.first['original_transaction_cloud_id'] as String?;
+          final currentId = transferRows.first['cloud_id'] as String?;
+          if (originalId != null && originalId.isNotEmpty) {
+            final partnerRows = await dbi.query(
+              'transactions',
+              where: "source = 'account_transfer' AND (cloud_id = ? OR original_transaction_cloud_id = ?)",
+              whereArgs: [originalId, currentId],
+            );
+            for (final partner in partnerRows) {
+              final partnerId = partner['cloud_id'] as String?;
+              if (partnerId != null && partnerId.isNotEmpty && partnerId != cloudId) {
+                await db.addTombstone(cloudId: partnerId, type: 'transaction');
+                applied++;
+              }
+            }
+          }
+        }
+      }
+
       if (mode != 'permanent_delete') {
         debugPrint(
             '⏸️ [Sync] Deferring tombstone deletion for $cloudId (mode=$mode)');
@@ -744,27 +774,45 @@ class SyncService {
           final rows = await dbi.query('transactions',
               where: 'cloud_id = ?', whereArgs: [cloudId], limit: 1);
           if (rows.isNotEmpty) {
-            final localId = rows.first['id'] as int;
-            final paymentRows = await dbi.query(
-              'transactions',
-              columns: ['cloud_id'],
-              where: 'id = ?',
-              whereArgs: [localId],
-              limit: 1,
-            );
-            final paymentCloudId = paymentRows.isEmpty
-                ? null
-                : paymentRows.first['cloud_id'] as String?;
-            if (paymentCloudId != null) {
-              await dbi.delete(
-                'payment_allocations',
-                where: 'payment_cloud_id = ?',
-                whereArgs: [paymentCloudId],
-              );
+            final selected = rows.first;
+            final localIds = <int>{selected['id'] as int};
+            if (selected['source'] == 'account_transfer') {
+              final originalId = selected['original_transaction_cloud_id'] as String?;
+              final selectedCloudId = selected['cloud_id'] as String?;
+              if (originalId != null && originalId.isNotEmpty) {
+                final partnerRows = await dbi.query(
+                  'transactions',
+                  where: "source = 'account_transfer' AND (cloud_id = ? OR original_transaction_cloud_id = ?)",
+                  whereArgs: [originalId, selectedCloudId],
+                );
+                for (final partner in partnerRows) {
+                  final partnerId = partner['id'] as int?;
+                  if (partnerId != null) localIds.add(partnerId);
+                }
+              }
             }
-            await dbi.delete('transactions',
-                where: 'id = ?', whereArgs: [localId]);
-            deletedLocal++;
+            for (final localId in localIds) {
+              final paymentRows = await dbi.query(
+                'transactions',
+                columns: ['cloud_id'],
+                where: 'id = ?',
+                whereArgs: [localId],
+                limit: 1,
+              );
+              final paymentCloudId = paymentRows.isEmpty
+                  ? null
+                  : paymentRows.first['cloud_id'] as String?;
+              if (paymentCloudId != null) {
+                await dbi.delete(
+                  'payment_allocations',
+                  where: 'payment_cloud_id = ?',
+                  whereArgs: [paymentCloudId],
+                );
+              }
+              await dbi.delete('transactions',
+                  where: 'id = ?', whereArgs: [localId]);
+              deletedLocal++;
+            }
           }
         }
       } catch (e) {
