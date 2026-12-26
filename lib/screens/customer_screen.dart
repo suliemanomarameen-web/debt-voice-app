@@ -2849,69 +2849,71 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
               Wrap(
                 spacing: 5,
                 runSpacing: 4,
-                children: _cashboxBalances.map((box) {
-                  final value = (box['balance'] as num).toDouble();
-                  final configuredColor = Color(box['color'] as int);
-                  // لون الملخص يتبع اتجاه الرصيد فقط؛ ألوان الصناديق المعرفة
-                  // وإعدادات اختيار الصندوق في نماذج الإضافة لا تتغير.
-                  final boxColor = directionColor(value, configuredColor);
-                  final label = value > 0 ? 'عليه' : value < 0 ? 'له' : 'متوازن';
-                  return Container(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: isCompact ? 7 : 8,
-                      vertical: isCompact ? 4 : 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: boxColor.withOpacity(0.10),
-                      borderRadius: BorderRadius.circular(isClassic ? 5 : 9),
-                      border: Border.all(color: boxColor.withOpacity(0.35)),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          box['name']?.toString() ?? 'الصندوق',
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w700,
-                            color: boxColor,
+                children: [
+                  ..._cashboxBalances.map((box) {
+                    final value = (box['balance'] as num).toDouble();
+                    final configuredColor = Color(box['color'] as int);
+                    // لون الملخص يتبع اتجاه الرصيد فقط؛ ألوان الصناديق المعرفة
+                    // وإعدادات اختيار الصندوق في نماذج الإضافة لا تتغير.
+                    final boxColor = directionColor(value, configuredColor);
+                    final label = value > 0 ? 'عليه' : value < 0 ? 'له' : 'متوازن';
+                    return Container(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: isCompact ? 7 : 8,
+                        vertical: isCompact ? 4 : 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: boxColor.withOpacity(0.10),
+                        borderRadius: BorderRadius.circular(isClassic ? 5 : 9),
+                        border: Border.all(color: boxColor.withOpacity(0.35)),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            box['name']?.toString() ?? 'الصندوق',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              color: boxColor,
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 5),
-                        Text(
-                          '${value.abs().toStringAsFixed(0)} ريال',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                            color: boxColor,
+                          const SizedBox(width: 5),
+                          Text(
+                            '${value.abs().toStringAsFixed(0)} ريال',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              color: boxColor,
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 3),
-                        Text(
-                          label,
-                          style: TextStyle(fontSize: 9, color: boxColor),
-                        ),
-                      ],
+                          const SizedBox(width: 3),
+                          Text(
+                            label,
+                            style: TextStyle(fontSize: 9, color: boxColor),
+                          ),
+                        ],
+                      ),
+                    );
+                  }),
+                  if (_cashboxBalances.any((box) =>
+                          (box['balance'] as num).toDouble() < -0.000001) &&
+                      _cashboxBalances.any((box) =>
+                          (box['balance'] as num).toDouble() > 0.000001))
+                    IconButton(
+                      tooltip: 'تسوية بين الصناديق',
+                      onPressed: _showCashboxSettlementDialog,
+                      icon: const Icon(Icons.swap_horiz_rounded),
+                      color: Colors.teal,
+                      iconSize: 20,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(
+                        minWidth: 34,
+                        minHeight: 34,
+                      ),
+                      visualDensity: VisualDensity.compact,
                     ),
-                  );
-                }).toList(),
-                if (_cashboxBalances.any((box) =>
-                        (box['balance'] as num).toDouble() < -0.000001) &&
-                    _cashboxBalances.any((box) =>
-                        (box['balance'] as num).toDouble() > 0.000001))
-                  IconButton(
-                    tooltip: 'تسوية بين الصناديق',
-                    onPressed: _showCashboxSettlementDialog,
-                    icon: const Icon(Icons.swap_horiz_rounded),
-                    color: Colors.teal,
-                    iconSize: 20,
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(
-                      minWidth: 34,
-                      minHeight: 34,
-                    ),
-                    visualDensity: VisualDensity.compact,
-                  ),
+                ],
               ),
             ],
             if (_customer.note != null && _customer.note!.trim().isNotEmpty) ...[
