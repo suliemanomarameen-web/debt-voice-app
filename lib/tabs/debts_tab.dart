@@ -10,7 +10,8 @@ import '../screens/add_account_screen.dart';
 import '../screens/customer_screen.dart';
 import '../screens/voice_screen.dart';
 import '../widgets/quick_transaction_dialog.dart';
-import '../widgets/account_transfer_dialog.dart'; // 🆕
+import '../widgets/account_transfer_dialog.dart';
+import '../widgets/account_transfer_icon.dart'; // 🆕
 
 enum DebtorFilter {
   all,
@@ -978,7 +979,7 @@ class _DebtsTabState extends State<DebtsTab> {
                 backgroundColor: Colors.deepPurple,
                 foregroundColor: Colors.white,
                 tooltip: 'تحويل',
-                child: const Icon(Icons.currency_exchange),
+                child: const AccountTransferIcon(size: 30),
               ),
               const SizedBox(width: 10),
               FloatingActionButton.extended(
