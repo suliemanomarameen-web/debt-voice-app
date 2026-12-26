@@ -11,6 +11,8 @@ class CodeService {
   static const String _keyDebtPrefix = 'code_debt_prefix';
   static const String _keyPaymentPrefix = 'code_payment_prefix';
   static const String _keyReturnPrefix = 'code_return_prefix';
+  static const String _keySettlementPrefix = 'code_settlement_prefix';
+  static const String _keyTransferPrefix = 'code_transfer_prefix';
   static const String _keyDigits = 'code_digits';
   static const String _keyMode = 'code_mode';
   static const String _keyEnabled = 'code_enabled';
@@ -20,6 +22,8 @@ class CodeService {
   static const String _defaultDebtPrefix = 'D';
   static const String _defaultPaymentPrefix = 'P';
   static const String _defaultReturnPrefix = 'R';
+  static const String _defaultSettlementPrefix = 'S';
+  static const String _defaultTransferPrefix = 'T';
   static const int _defaultDigits = 4;
   static const String _defaultMode = 'sequential';
 
@@ -40,6 +44,16 @@ class CodeService {
   static Future<String> getReturnPrefix() async {
     final sp = await SharedPreferences.getInstance();
     return sp.getString(_keyReturnPrefix) ?? _defaultReturnPrefix;
+  }
+
+  static Future<String> getSettlementPrefix() async {
+    final sp = await SharedPreferences.getInstance();
+    return sp.getString(_keySettlementPrefix) ?? _defaultSettlementPrefix;
+  }
+
+  static Future<String> getTransferPrefix() async {
+    final sp = await SharedPreferences.getInstance();
+    return sp.getString(_keyTransferPrefix) ?? _defaultTransferPrefix;
   }
 
   static Future<int> getDigits() async {
@@ -72,6 +86,16 @@ class CodeService {
     await sp.setString(_keyReturnPrefix, v.trim().toUpperCase());
   }
 
+  static Future<void> setSettlementPrefix(String v) async {
+    final sp = await SharedPreferences.getInstance();
+    await sp.setString(_keySettlementPrefix, v.trim().toUpperCase());
+  }
+
+  static Future<void> setTransferPrefix(String v) async {
+    final sp = await SharedPreferences.getInstance();
+    await sp.setString(_keyTransferPrefix, v.trim().toUpperCase());
+  }
+
   static Future<void> setDigits(int v) async {
     final sp = await SharedPreferences.getInstance();
     await sp.setInt(_keyDigits, v);
@@ -93,6 +117,8 @@ class CodeService {
 
   static String normalizeType(String type) {
     final t = type.toLowerCase().trim();
+    if (t == 'settlement' || t == 's' || t.contains('تسوية')) return 'settlement';
+    if (t == 'transfer' || t == 't' || t.contains('تحويل')) return 'transfer';
     if (t == 'return' || t.contains('مرتجع')) return 'return';
     if (t == 'payment' || t.contains('سداد') || t.contains('pay')) {
       return 'payment';
@@ -104,6 +130,8 @@ class CodeService {
     final n = normalizeType(type);
     if (n == 'payment') return getPaymentPrefix();
     if (n == 'return') return getReturnPrefix();
+    if (n == 'settlement') return getSettlementPrefix();
+    if (n == 'transfer') return getTransferPrefix();
     return getDebtPrefix();
   }
 
@@ -168,7 +196,7 @@ class CodeService {
       final maxAttempts = pow(10, digits).toInt();
       final db = DatabaseHelper.instance;
 
-      for (final type in ['debt', 'payment', 'return']) {
+      for (final type in ['debt', 'payment', 'return', 'settlement', 'transfer']) {
         final prefix = await _getPrefixForType(type);
         final maxSeq = await db.getMaxCodeSequence(prefix);
 
@@ -288,6 +316,8 @@ class CodeService {
       'debt': await getCounterInfo('debt'),
       'payment': await getCounterInfo('payment'),
       'return': await getCounterInfo('return'),
+      'settlement': await getCounterInfo('settlement'),
+      'transfer': await getCounterInfo('transfer'),
     };
   }
 
