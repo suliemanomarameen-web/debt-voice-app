@@ -6,6 +6,7 @@ import '../services/accountant_service.dart';
 import '../services/code_service.dart';
 import '../services/logger_service.dart';
 import '../services/cashbox_service.dart';
+import 'account_transfer_dialog.dart';
 import '../services/notification_dispatcher.dart';
 
 /// نافذة "عملية جديدة" — مشتركة بين customers_tab و debts_tab
@@ -103,6 +104,17 @@ class QuickTransactionDialog {
                 const Icon(Icons.add_card, color: Colors.teal),
                 const SizedBox(width: 8),
                 const Expanded(child: Text('عملية جديدة')),
+                IconButton(
+                  tooltip: 'تحويل',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: isSaving ? null : () async {
+                    final transferred = await AccountTransferDialog.show(ctx);
+                    if (transferred == true && dialogContext.mounted) {
+                      Navigator.pop(dialogContext, true);
+                    }
+                  },
+                  icon: const Icon(Icons.swap_horiz, color: Colors.deepPurple),
+                ),
                 if (accountant != null && accountant.isNotEmpty)
                   Container(
                     padding: const EdgeInsets.symmetric(
