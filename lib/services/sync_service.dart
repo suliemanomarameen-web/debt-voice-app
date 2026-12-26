@@ -713,14 +713,13 @@ class SyncService {
           limit: 1,
         );
         if (transferRows.isNotEmpty) {
-          final originalId =
-              transferRows.first['original_transaction_cloud_id'] as String?;
-          final currentId = transferRows.first['cloud_id'] as String?;
-          if (originalId != null && originalId.isNotEmpty) {
+          final operationGroupId =
+              transferRows.first['operation_group_id'] as String?;
+          if (operationGroupId != null && operationGroupId.isNotEmpty) {
             final partnerRows = await dbi.query(
               'transactions',
-              where: "source = 'account_transfer' AND (cloud_id = ? OR original_transaction_cloud_id = ?)",
-              whereArgs: [originalId, currentId],
+              where: "source = 'account_transfer' AND operation_group_id = ?",
+              whereArgs: [operationGroupId],
             );
             for (final partner in partnerRows) {
               final partnerId = partner['cloud_id'] as String?;
@@ -777,13 +776,12 @@ class SyncService {
             final selected = rows.first;
             final localIds = <int>{selected['id'] as int};
             if (selected['source'] == 'account_transfer') {
-              final originalId = selected['original_transaction_cloud_id'] as String?;
-              final selectedCloudId = selected['cloud_id'] as String?;
-              if (originalId != null && originalId.isNotEmpty) {
+              final operationGroupId = selected['operation_group_id'] as String?;
+              if (operationGroupId != null && operationGroupId.isNotEmpty) {
                 final partnerRows = await dbi.query(
                   'transactions',
-                  where: "source = 'account_transfer' AND (cloud_id = ? OR original_transaction_cloud_id = ?)",
-                  whereArgs: [originalId, selectedCloudId],
+                  where: "source = 'account_transfer' AND operation_group_id = ?",
+                  whereArgs: [operationGroupId],
                 );
                 for (final partner in partnerRows) {
                   final partnerId = partner['id'] as int?;
