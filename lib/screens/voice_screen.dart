@@ -285,6 +285,9 @@ class _VoiceScreenState extends State<VoiceScreen> {
       try {
         final handled = await _tryProcessAccountTransfer(text);
         if (handled) return;
+        const message = 'اذكر التحويل بهذا الشكل: حوّل 100 من حساب أحمد إلى حساب محمد';
+        if (mounted) setState(() { _isProcessing = false; _errorMessage = message; });
+        await TtsService.speak(message);
       } catch (e) {
         if (mounted) setState(() { _isProcessing = false; _errorMessage = e.toString(); });
         await TtsService.speak(e.toString());
