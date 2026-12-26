@@ -44,8 +44,36 @@ class AccountTransferService {
     final deviceId = await DeviceService.getDeviceId();
 
     await db.transaction((txn) async {
-      // A transfer reduces the source account balance and increases the
-      // destination account balance without consuming D/P/R counters.
+      // Move the existing balance, preserving its sign. A positive balance
+      // means the customer owes us; a negative balance means we owe them.
+      final balanceRows = await txn.rawQuery(
+        """
+        SELECT COALESCE(SUM(
+          CASE WHEN type = 'debt' THEN amount
+               WHEN type = 'payment' THEN -amount
+               ELSE 0 END
+        ), 0) AS balance
+        FROM transactions
+        WHERE customer_id = ?
+          AND (is_deleted = 0 OR is_deleted IS NULL)
+        """,
+        [fromCustomerId],
+      );
+      final sourceBalance =
+          (balanceRows.first['balance'] as num?)?.toDouble() ?? 0.0;
+      const epsilon = 0.000001;
+      if (sourceBalance.abs() <= epsilon) {
+        throw StateError('لا يوجد رصيد متاح في الحساب المحوِّل');
+      }
+      if (amount - sourceBalance.abs() > epsilon) {
+        throw StateError(
+          'مبلغ التحويل أكبر من رصيد الحساب المحوِّل المتاح: '
+          '${sourceBalance.abs().toStringAsFixed(2)} ريال',
+        );
+      }
+      final outgoingType = sourceBalance > 0 ? 'payment' : 'debt';
+      final incomingType = sourceBalance > 0 ? 'debt' : 'payment';
+
       await txn.insert('transactions', {
         'cloud_id': outCloudId,
         'customer_id': fromCustomerId,
@@ -57,7 +85,7 @@ class AccountTransferService {
         'original_transaction_cloud_id': operationId,
         'amount': amount,
         'currency': 'YER',
-        'type': 'payment',
+        'type': outgoingType,
         'items': 'تحويل إلى ${to['name']} • $operationId',
         'updated_by': accountant,
         'updated_at': now,
@@ -77,7 +105,7 @@ class AccountTransferService {
         'original_transaction_cloud_id': outCloudId,
         'amount': amount,
         'currency': 'YER',
-        'type': 'debt',
+        'type': incomingType,
         'items': 'تحويل من ${from['name']} • $operationId',
         'updated_by': accountant,
         'updated_at': now,
