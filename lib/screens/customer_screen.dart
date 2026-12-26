@@ -12,6 +12,7 @@ import '../services/date_filter.dart';
 import '../services/export_service.dart';
 import '../services/logger_service.dart';
 import '../services/cashbox_service.dart';
+import '../widgets/account_transfer_dialog.dart';
 import '../services/pdf_service.dart';
 import '../services/permission_gate.dart';
 import '../services/whatsapp_service.dart';
@@ -108,6 +109,24 @@ class _CustomerScreenState extends State<CustomerScreen> {
     _tx = _allTx.where((t) => _dateFilter.matches(t.createdAt)).toList();
   }
 
+  Future<void> _showAccountTransferDialog() async {
+    if (!await PermissionGate.require(
+      context,
+      'add_transactions',
+      message: 'ليس لديك صلاحية إجراء التحويلات',
+    )) return;
+    final saved = await AccountTransferDialog.show(
+      context,
+      fromCustomerId: _customer.id,
+    );
+    if (saved == true && mounted) {
+      await _load();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تم تسجيل التحويل بين الحسابات')),
+      );
+    }
+  }
+
   Future<void> _showCashboxSettlementDialog() async {
     if (!await PermissionGate.require(
       context,
@@ -144,7 +163,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
               children: [
                 Icon(Icons.swap_horiz, color: Colors.teal),
                 SizedBox(width: 8),
-                Expanded(child: Text('تسوية بين الصناديق')),
+                Expanded(child: Text('تسوية')),
               ],
             ),
             content: SingleChildScrollView(
@@ -281,7 +300,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
       await _load();
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('تم تسجيل التسوية بين الصندوقين مع حفظ طرفيها'),
+          content: Text('تم تسجيل التسوية مع حفظ طرفيها'),
           backgroundColor: Colors.green,
         ),
       );
@@ -2498,7 +2517,7 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
                     _cashboxBalances.any((box) =>
                         (box['balance'] as num).toDouble() > 0.000001))
                   IconButton(
-                    tooltip: 'تسوية بين الصناديق',
+                    tooltip: 'تسوية',
                     onPressed: _showCashboxSettlementDialog,
                     icon: const Icon(Icons.swap_horiz_rounded),
                     color: Colors.teal,
@@ -3701,6 +3720,15 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
                             backgroundColor: isDark
                                 ? Colors.green.shade400
                                 : theme.colorScheme.primary),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: _showAccountTransferDialog,
+                        icon: const Icon(Icons.swap_horiz),
+                        label: const Text('تحويل'),
+                        style: FilledButton.styleFrom(backgroundColor: Colors.deepPurple),
                       ),
                     ),
                     const SizedBox(width: 8),
