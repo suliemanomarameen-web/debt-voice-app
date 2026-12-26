@@ -42,7 +42,7 @@ class AccountTransferDialog {
           child: AlertDialog(
             title: Row(
               children: [
-                const Icon(Icons.swap_horiz, color: Colors.deepPurple),
+                const Text('💱', style: TextStyle(fontSize: 22)),
                 const SizedBox(width: 8),
                 Text(title),
               ],
@@ -89,6 +89,7 @@ class AccountTransferDialog {
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
                     decoration: const InputDecoration(
                       labelText: 'المبلغ',
+                      prefixIcon: Icon(Icons.account_balance_wallet_outlined),
                       suffixText: 'ريال',
                       border: OutlineInputBorder(),
                     ),
