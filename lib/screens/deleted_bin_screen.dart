@@ -179,7 +179,7 @@ class _DeletedBinScreenState extends State<DeletedBinScreen>
     if (t.source == 'account_transfer' && t.cloudId != null) {
       await AccountTransferService.restoreTransfer(
         transactionCloudId: t.cloudId!,
-        accountant: accountant,
+        accountant: accountant ?? 'غير معروف',
       );
     } else {
       await db.restoreTransaction(t.id!, by: accountant);
