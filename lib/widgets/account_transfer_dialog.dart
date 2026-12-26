@@ -5,6 +5,7 @@ import '../models/customer.dart';
 import '../services/account_transfer_service.dart';
 import '../services/accountant_service.dart';
 import '../services/permission_gate.dart';
+import 'account_transfer_icon.dart';
 
 class AccountTransferDialog {
   static Future<bool?> show(
@@ -42,7 +43,7 @@ class AccountTransferDialog {
           child: AlertDialog(
             title: Row(
               children: [
-                const Text('💱', style: TextStyle(fontSize: 22)),
+                const AccountTransferIcon(size: 26),
                 const SizedBox(width: 8),
                 Text(title),
               ],
