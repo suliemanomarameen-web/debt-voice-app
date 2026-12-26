@@ -102,6 +102,9 @@ class DatabaseHelper {
 
 
 
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_transactions_operation_group ON transactions(operation_group_id)');
+
     await db.execute('''
       CREATE TABLE cashboxes(
         cashbox_id TEXT PRIMARY KEY,
