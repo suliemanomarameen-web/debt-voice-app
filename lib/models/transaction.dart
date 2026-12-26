@@ -166,7 +166,9 @@ class Transaction {
       case 'customer_screen':
         return (label: 'شاشة العميل', emoji: '👤', color: 0xFF4CAF50);
       case 'cashbox_settlement':
-        return (label: 'تسوية بين الصناديق', emoji: '⇄', color: 0xFF00897B);
+        return (label: 'تسوية', emoji: '⇄', color: 0xFF00897B);
+      case 'account_transfer':
+        return (label: 'تحويل', emoji: '⇄', color: 0xFF5E35B1);
       case 'manual':
       default:
         return (label: 'إضافة يدوية', emoji: '➕', color: 0xFF607D8B);
@@ -213,6 +215,8 @@ class Transaction {
   }
 
   String get displayLabel {
+    if (source == 'cashbox_settlement') return 'تسوية';
+    if (source == 'account_transfer') return 'تحويل';
     if (isReturn) return 'مرتجع';
     if (isDebt) return 'دين';
     return 'سداد';
