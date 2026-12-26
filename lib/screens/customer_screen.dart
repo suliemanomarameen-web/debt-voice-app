@@ -12,6 +12,7 @@ import '../services/date_filter.dart';
 import '../services/export_service.dart';
 import '../services/logger_service.dart';
 import '../services/cashbox_service.dart';
+import '../services/account_transfer_service.dart';
 import '../widgets/account_transfer_dialog.dart';
 import '../services/pdf_service.dart';
 import '../services/permission_gate.dart';
@@ -304,6 +305,53 @@ class _CustomerScreenState extends State<CustomerScreen> {
           backgroundColor: Colors.green,
         ),
       );
+    }
+  }
+
+  Future<void> _cancelAccountTransfer(Transaction transaction) async {
+    if (!await PermissionGate.require(
+      context,
+      'delete_transactions',
+      message: 'ليس لديك صلاحية إلغاء التحويلات',
+    )) return;
+    if (transaction.cloudId == null || transaction.cloudId!.isEmpty) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('إلغاء التحويل'),
+          content: const Text('سيتم إلغاء التحويل من الحسابين معاً وإعادة الأرصدة. هل تريد المتابعة؟'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('رجوع')),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: Colors.red),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('إلغاء التحويل'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      final accountant = await AccountantService.getAccountantName();
+      await AccountTransferService.cancelTransfer(
+        transactionCloudId: transaction.cloudId!,
+        accountant: accountant ?? 'غير معروف',
+      );
+      await _load();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تم إلغاء التحويل من الحسابين')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تعذر إلغاء التحويل: $e')),
+        );
+      }
     }
   }
 
@@ -1682,6 +1730,7 @@ keepFocusedFieldVisible(                TextField(
     final canDelete = PermissionCache.has('delete_transactions');
     final canExport = PermissionCache.has('export_data');
     final isSettlement = t.source == 'cashbox_settlement';
+    final isTransfer = t.source == 'account_transfer';
 
     showModalBottomSheet(
       context: context,
@@ -1976,6 +2025,16 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
 
                 if (canEdit || canDelete) const Divider(height: 1),
 
+                if (isTransfer && canDelete)
+                  ListTile(
+                    leading: const Icon(Icons.cancel_outlined, color: Colors.red),
+                    title: const Text('إلغاء التحويل كاملاً', style: TextStyle(color: Colors.red)),
+                    onTap: () {
+                      Navigator.pop(context);
+                      _cancelAccountTransfer(t);
+                    },
+                  ),
+
                 if (isSettlement && canDelete)
                   ListTile(
                     leading: const Icon(Icons.cancel_outlined, color: Colors.red),
@@ -1987,7 +2046,7 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
                     },
                   ),
 
-                if (!isSettlement && canEdit)
+                if (!isSettlement && !isTransfer && canEdit)
                   ListTile(
                     leading: const Icon(Icons.edit),
                     title: const Text('تعديل'),
@@ -1997,7 +2056,7 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
                     },
                   ),
 
-                if (!isSettlement && canDelete)
+                if (!isSettlement && !isTransfer && canDelete)
                   ListTile(
                     leading: const Icon(Icons.delete, color: Colors.red),
                     title: const Text('حذف',
