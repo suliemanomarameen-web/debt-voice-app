@@ -10,7 +10,7 @@ import '../models/voice_session.dart';
 import '../services/accountant_service.dart';
 import '../services/audio_recorder_service.dart';
 import '../services/code_service.dart';
-import '../services/account_transfer_service.dart';
+import '../widgets/account_transfer_dialog.dart';
 import '../services/logger_service.dart';
 import '../services/parser_service.dart';
 import '../services/pdf_service.dart';
@@ -257,13 +257,16 @@ class _VoiceScreenState extends State<VoiceScreen> {
       throw StateError('لم أتمكن من تحديد الحسابين بدقة؛ تأكد من نطق اسمي الحسابين');
     }
 
-    final accountant = await AccountantService.getAccountantName();
-    await AccountTransferService.createTransfer(
+    final transferred = await AccountTransferDialog.show(
+      context,
       fromCustomerId: fromMatches.first.id!,
       toCustomerId: toMatches.first.id!,
-      amount: amount,
-      accountant: accountant ?? 'غير معروف',
+      initialAmount: amount,
     );
+    if (transferred != true) {
+      if (mounted) setState(() => _isProcessing = false);
+      return true;
+    }
     if (mounted) {
       setState(() {
         _isProcessing = false;

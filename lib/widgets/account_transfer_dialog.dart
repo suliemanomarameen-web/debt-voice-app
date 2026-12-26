@@ -12,6 +12,8 @@ class AccountTransferDialog {
   static Future<bool?> show(
     BuildContext context, {
     int? fromCustomerId,
+    int? toCustomerId,
+    double? initialAmount,
     String title = 'تحويل',
   }) async {
     if (!await PermissionGate.require(
@@ -49,7 +51,13 @@ class AccountTransferDialog {
       if (matches.isNotEmpty) from = matches.first;
     }
     Customer? to;
-    final amountController = TextEditingController();
+    if (toCustomerId != null && toCustomerId != from?.id) {
+      final matches = customers.where((c) => c.id == toCustomerId);
+      if (matches.isNotEmpty) to = matches.first;
+    }
+    final amountController = TextEditingController(
+      text: initialAmount == null ? '' : initialAmount.toStringAsFixed(0),
+    );
     bool saving = false;
     String? sourceCashboxId = cashboxes.first['cashbox_id'] as String;
     String? targetCashboxId = cashboxes.first['cashbox_id'] as String;
