@@ -3279,9 +3279,7 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      isReturn
-                          ? 'مرتجع'
-                          : (isDebt ? 'دين' : 'سداد'),
+                      t.displayLabel,
                       style: const TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 14,
