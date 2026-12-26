@@ -47,6 +47,7 @@ class _DebtsTabState extends State<DebtsTab> {
   StreamSubscription<SyncResult>? _resultSub;
 
   bool _isRefreshing = false;
+  bool _showQuickActions = true;
 
   @override
   void initState() {
@@ -949,10 +950,18 @@ class _DebtsTabState extends State<DebtsTab> {
           ),
         ],
       ),
-      floatingActionButton: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
+      floatingActionButton: AnimatedSlide(
+        offset: _showQuickActions ? Offset.zero : const Offset(0, 1.5),
+        duration: const Duration(milliseconds: 220),
+        child: AnimatedOpacity(
+          opacity: _showQuickActions ? 1 : 0,
+          duration: const Duration(milliseconds: 180),
+          child: IgnorePointer(
+            ignoring: !_showQuickActions,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -1004,11 +1013,24 @@ class _DebtsTabState extends State<DebtsTab> {
                 label: const Text('حساب'),
               ),
             ],
+              ),
+            ],
           ),
-        ],
+        ),
       ),
-      body: RefreshIndicator(
-        onRefresh: _refreshAndSync,
+      body: NotificationListener<UserScrollNotification>(
+        onNotification: (notification) {
+          if (notification.direction == ScrollDirection.reverse &&
+              _showQuickActions) {
+            setState(() => _showQuickActions = false);
+          } else if (notification.direction == ScrollDirection.forward &&
+              !_showQuickActions) {
+            setState(() => _showQuickActions = true);
+          }
+          return false;
+        },
+        child: RefreshIndicator(
+          onRefresh: _refreshAndSync,
         child: ListView(
           padding: const EdgeInsets.all(12),
           children: [
@@ -1103,6 +1125,7 @@ class _DebtsTabState extends State<DebtsTab> {
                 ),
               ),
           ],
+          ),
         ),
       ),
     );

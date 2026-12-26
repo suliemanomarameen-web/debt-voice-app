@@ -135,7 +135,7 @@ class QuickTransactionDialog {
                         final transferred = await AccountTransferDialog.show(ctx);
                         if (transferred == true && dialogContext.mounted) Navigator.pop(dialogContext, true);
                       },
-                      icon: const AccountTransferIcon(size: 23),
+                      icon: const AccountTransferIcon(size: 26),
                     ),
                   ),
                   if (accountant != null && accountant.isNotEmpty) ...[
@@ -208,11 +208,13 @@ class QuickTransactionDialog {
                           padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
                           decoration: BoxDecoration(borderRadius: BorderRadius.circular(10), color: balanceColor.withOpacity(0.08), border: Border.all(color: balanceColor.withOpacity(0.4))),
                           child: Row(mainAxisSize: MainAxisSize.min, children: [
-                            Icon(cashboxIcon(box), size: 17, color: balanceColor), const SizedBox(width: 5),
-                            Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                              Text(box['name'] as String? ?? 'الصندوق', style: const TextStyle(fontSize: 10, color: Colors.grey)),
-                              Text(amount.toStringAsFixed(0), style: TextStyle(color: balanceColor, fontSize: 12, fontWeight: FontWeight.bold)),
-                            ]),
+                            Icon(cashboxIcon(box), size: 17, color: balanceColor),
+                            const SizedBox(width: 5),
+                            Text(box['name'] as String? ?? 'الصندوق',
+                                style: TextStyle(fontSize: 10, color: balanceColor, fontWeight: FontWeight.w600)),
+                            const SizedBox(width: 6),
+                            Text(amount.toStringAsFixed(0),
+                                style: TextStyle(color: balanceColor, fontSize: 12, fontWeight: FontWeight.bold)),
                           ]),
                         );
                       }).toList()),
@@ -557,9 +559,9 @@ class QuickTransactionDialog {
                           label: Row(mainAxisSize: MainAxisSize.min, children: [Icon(cashboxIcon(box), size: 16), const SizedBox(width: 5), Text(box['name'] as String)]),
                           selected: selected,
                           onSelected: isSaving ? null : (_) => setStateDialog(() => manualCashboxId = id),
-                          selectedColor: Colors.deepPurple.withOpacity(0.18),
-                          side: BorderSide(color: selected ? Colors.deepPurple : boxColor.withOpacity(0.65), width: selected ? 2 : 1),
-                          checkmarkColor: Colors.deepPurple,
+                          selectedColor: boxColor.withOpacity(0.22),
+                          side: BorderSide(color: selected ? boxColor : boxColor.withOpacity(0.65), width: selected ? 2 : 1),
+                          checkmarkColor: boxColor,
                         );
                       }).toList()),
                     ],

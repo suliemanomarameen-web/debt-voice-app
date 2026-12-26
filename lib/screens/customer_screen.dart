@@ -139,7 +139,14 @@ class _CustomerScreenState extends State<CustomerScreen> {
         (box['balance'] as num).toDouble() < -0.000001).toList();
     final targets = _cashboxBalances.where((box) =>
         (box['balance'] as num).toDouble() > 0.000001).toList();
-    if (sources.isEmpty || targets.isEmpty) return;
+    if (sources.isEmpty || targets.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('لا توجد أرصدة متقابلة حالياً لإجراء التسوية')),
+        );
+      }
+      return;
+    }
 
     String sourceId = sources.first['cashbox_id'] as String;
     String targetId = targets.first['cashbox_id'] as String;
@@ -2571,10 +2578,7 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
                     ),
                   );
                 }),
-                if (_cashboxBalances.any((box) =>
-                        (box['balance'] as num).toDouble() < -0.000001) &&
-                    _cashboxBalances.any((box) =>
-                        (box['balance'] as num).toDouble() > 0.000001))
+                if (_cashboxBalances.length > 1)
                   IconButton(
                     tooltip: 'تسوية',
                     onPressed: _showCashboxSettlementDialog,
@@ -2974,12 +2978,9 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
                       ),
                     );
                   }),
-                  if (_cashboxBalances.any((box) =>
-                          (box['balance'] as num).toDouble() < -0.000001) &&
-                      _cashboxBalances.any((box) =>
-                          (box['balance'] as num).toDouble() > 0.000001))
+                  if (_cashboxBalances.length > 1)
                     IconButton(
-                      tooltip: 'تسوية بين الصناديق',
+                      tooltip: 'تسوية',
                       onPressed: _showCashboxSettlementDialog,
                       icon: const Icon(Icons.swap_horiz_rounded),
                       color: Colors.teal,

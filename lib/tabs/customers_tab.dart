@@ -43,6 +43,7 @@ class _CustomersTabState extends State<CustomersTab> {
   String _inactivityFilter = 'all';
   final Map<int, double> _balancesForSort = {};
   final Map<int, String> _activityForSort = {};
+  bool _showQuickActions = true;
 
   static const Map<String, String> _defaultFilterTitles = {
     'status': 'حالة الحساب', 'type': 'تصنيف الحساب',
@@ -1040,10 +1041,18 @@ class _CustomersTabState extends State<CustomersTab> {
         ),
       ),
       ),
-      floatingActionButton: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
+      floatingActionButton: AnimatedSlide(
+        offset: _showQuickActions ? Offset.zero : const Offset(0, 1.5),
+        duration: const Duration(milliseconds: 220),
+        child: AnimatedOpacity(
+          opacity: _showQuickActions ? 1 : 0,
+          duration: const Duration(milliseconds: 180),
+          child: IgnorePointer(
+            ignoring: !_showQuickActions,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -1112,8 +1121,19 @@ class _CustomersTabState extends State<CustomersTab> {
           ),
         ],
       ),
-      body: Row(
-        children: [
+      body: NotificationListener<UserScrollNotification>(
+        onNotification: (notification) {
+          if (notification.direction == ScrollDirection.reverse &&
+              _showQuickActions) {
+            setState(() => _showQuickActions = false);
+          } else if (notification.direction == ScrollDirection.forward &&
+              !_showQuickActions) {
+            setState(() => _showQuickActions = true);
+          }
+          return false;
+        },
+        child: Row(
+          children: [
           Expanded(
             child: _filtered.isEmpty
                 ? Center(
@@ -1315,7 +1335,8 @@ class _CustomersTabState extends State<CustomersTab> {
                 );
               },
             ),
-        ],
+          ],
+        ),
       ),
     );
   }

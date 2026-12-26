@@ -4,6 +4,7 @@ import 'package:sqflite/sqflite.dart';
 import '../db/database_helper.dart';
 import '../services/code_service.dart';
 import '../services/device_service.dart';
+import '../services/cashbox_service.dart';
 
 /// Creates paired account-transfer ledger rows under one shared operation ID.
 /// The outgoing row is the only row that owns the unique T code.
@@ -16,6 +17,8 @@ class AccountTransferService {
   static Future<String> createTransfer({
     required int fromCustomerId,
     required int toCustomerId,
+    required String sourceCashboxId,
+    required String targetCashboxId,
     required double amount,
     required String accountant,
   }) async {
@@ -35,6 +38,21 @@ class AccountTransferService {
     if (rows.length != 2) throw StateError('أحد الحسابين غير موجود أو محذوف');
     final from = rows.firstWhere((r) => r['id'] == fromCustomerId);
     final to = rows.firstWhere((r) => r['id'] == toCustomerId);
+    if (!await CashboxService.isEnabled()) {
+      throw StateError('يجب تفعيل نظام الصناديق أولاً');
+    }
+    if (sourceCashboxId.trim().isEmpty || targetCashboxId.trim().isEmpty) {
+      throw ArgumentError('حدد صندوق المصدر وصندوق الوجهة');
+    }
+    final boxes = await db.query(
+      'cashboxes',
+      where: 'cashbox_id IN (?, ?) AND is_enabled = 1',
+      whereArgs: [sourceCashboxId, targetCashboxId],
+    );
+    if (!boxes.any((b) => b['cashbox_id'] == sourceCashboxId) ||
+        !boxes.any((b) => b['cashbox_id'] == targetCashboxId)) {
+      throw StateError('أحد الصندوقين غير موجود أو غير مفعّل');
+    }
 
     final code = await CodeService.generateCode('transfer');
     final operationId = _uuid.v4();
@@ -44,30 +62,45 @@ class AccountTransferService {
     final deviceId = await DeviceService.getDeviceId();
 
     await db.transaction((txn) async {
-      // Move the existing balance, preserving its sign. A positive balance
-      // means the customer owes us; a negative balance means we owe them.
-      final balanceRows = await txn.rawQuery(
+      // الرصيد المتاح للتحويل يُحسب من الصندوق المحدد وحده، لا من إجمالي الحساب.
+      final sourceDebtRows = await txn.rawQuery(
         """
-        SELECT COALESCE(SUM(
-          CASE WHEN type = 'debt' THEN amount
-               WHEN type = 'payment' THEN -amount
-               ELSE 0 END
-        ), 0) AS balance
+        SELECT COALESCE(SUM(amount), 0) AS total
         FROM transactions
         WHERE customer_id = ?
+          AND COALESCE(cashbox_id, 'cashbox_1') = ?
+          AND type = 'debt'
           AND (is_deleted = 0 OR is_deleted IS NULL)
         """,
-        [fromCustomerId],
+        [fromCustomerId, sourceCashboxId],
       );
-      final sourceBalance =
-          (balanceRows.first['balance'] as num?)?.toDouble() ?? 0.0;
+      final sourcePaidRows = await txn.rawQuery(
+        """
+        SELECT COALESCE(SUM(amount), 0) AS total
+        FROM payment_allocations
+        WHERE cashbox_id = ?
+          AND is_deleted = 0
+          AND (
+            customer_cloud_id = ?
+            OR payment_cloud_id IN (
+              SELECT cloud_id FROM transactions WHERE customer_id = ?
+            )
+          )
+        """,
+        [sourceCashboxId, from['cloud_id'], fromCustomerId],
+      );
+      final sourceDebt =
+          (sourceDebtRows.first['total'] as num?)?.toDouble() ?? 0.0;
+      final sourcePaid =
+          (sourcePaidRows.first['total'] as num?)?.toDouble() ?? 0.0;
+      final sourceBalance = sourceDebt - sourcePaid;
       const epsilon = 0.000001;
       if (sourceBalance.abs() <= epsilon) {
-        throw StateError('لا يوجد رصيد متاح في الحساب المحوِّل');
+        throw StateError('لا يوجد رصيد متاح في صندوق المصدر المحدد');
       }
       if (amount - sourceBalance.abs() > epsilon) {
         throw StateError(
-          'مبلغ التحويل أكبر من رصيد الحساب المحوِّل المتاح: '
+          'مبلغ التحويل أكبر من رصيد صندوق المصدر المتاح: '
           '${sourceBalance.abs().toStringAsFixed(2)} ريال',
         );
       }
@@ -83,6 +116,7 @@ class AccountTransferService {
         'source': source,
         'operation_group_id': operationId,
         'original_transaction_cloud_id': operationId,
+        'cashbox_id': sourceCashboxId,
         'amount': amount,
         'currency': 'YER',
         'type': outgoingType,
@@ -103,6 +137,7 @@ class AccountTransferService {
         'source': source,
         'operation_group_id': operationId,
         'original_transaction_cloud_id': outCloudId,
+        'cashbox_id': targetCashboxId,
         'amount': amount,
         'currency': 'YER',
         'type': incomingType,
@@ -113,6 +148,27 @@ class AccountTransferService {
         'last_modified_from': deviceId,
         'is_deleted': 0,
         'created_at': now,
+      });
+      // توزيع طرف السداد على صندوقه المحدد، لمنع إعادته تلقائياً إلى الصندوق الافتراضي.
+      final paymentCloudId = outgoingType == 'payment' ? outCloudId : inCloudId;
+      final paymentCustomerCloudId = outgoingType == 'payment'
+          ? from['cloud_id'] as String?
+          : to['cloud_id'] as String?;
+      final paymentCashboxId = outgoingType == 'payment'
+          ? sourceCashboxId
+          : targetCashboxId;
+      await txn.insert('payment_allocations', {
+        'allocation_id': _uuid.v4(),
+        'payment_cloud_id': paymentCloudId,
+        'customer_cloud_id': paymentCustomerCloudId,
+        'cashbox_id': paymentCashboxId,
+        'amount': amount,
+        'currency': 'YER',
+        'created_at': now,
+        'updated_at': now,
+        'is_deleted': 0,
+        'allocation_group_id': operationId,
+        'group_updated_at': now,
       });
       if (code != null && code.isNotEmpty) {
         await txn.insert('used_codes', {
@@ -143,6 +199,7 @@ class AccountTransferService {
       if (selectedRows.isEmpty) throw StateError('عملية التحويل غير موجودة');
       final selected = selectedRows.first;
       final selectedId = selected['cloud_id'] as String;
+      final deletedAt = selected['deleted_at'] as String?;
       final operationGroupId = selected['operation_group_id'] as String?;
       if (operationGroupId == null || operationGroupId.isEmpty) {
         throw StateError('تعذر تحديد طرفي التحويل');
@@ -173,6 +230,19 @@ class AccountTransferService {
         where: 'cloud_id IN ($placeholders)',
         whereArgs: ids.toList(),
       );
+      if (deletedAt != null) {
+        await txn.update(
+          'payment_allocations',
+          {
+            'is_deleted': 0,
+            'updated_at': now,
+            'allocation_group_id': _uuid.v4(),
+            'group_updated_at': now,
+          },
+          where: 'payment_cloud_id IN ($placeholders) AND is_deleted = 1 AND updated_at = ?',
+          whereArgs: [...ids, deletedAt],
+        );
+      }
     });
     DatabaseHelper.onDataChanged?.call();
   }
@@ -254,25 +324,15 @@ class AccountTransferService {
       if (selectedRows.isEmpty) throw StateError('عملية التحويل غير موجودة');
       final selected = selectedRows.first;
       final selectedId = selected['cloud_id'] as String;
-      final parentOrOperation = selected['original_transaction_cloud_id'] as String?;
-      if (parentOrOperation == null || parentOrOperation.isEmpty) {
+      final operationGroupId = selected['operation_group_id'] as String?;
+      if (operationGroupId == null || operationGroupId.isEmpty) {
         throw StateError('معرّف التحويل المشترك غير موجود');
       }
-
-      List<Map<String, Object?>> pair;
-      if (selected['type'] == 'payment') {
-        pair = await txn.query(
-          'transactions',
-          where: "source = ? AND original_transaction_cloud_id IN (?, ?)",
-          whereArgs: [source, selectedId, parentOrOperation],
-        );
-      } else {
-        pair = await txn.query(
-          'transactions',
-          where: "source = ? AND (original_transaction_cloud_id = ? OR cloud_id = ?)",
-          whereArgs: [source, parentOrOperation, parentOrOperation],
-        );
-      }
+      final pair = await txn.query(
+        'transactions',
+        where: 'source = ? AND operation_group_id = ?',
+        whereArgs: [source, operationGroupId],
+      );
       final ids = <String>{selectedId};
       for (final row in pair) {
         final id = row['cloud_id'] as String?;
@@ -292,6 +352,17 @@ class AccountTransferService {
           'updated_at': now,
         },
         where: 'cloud_id IN ($placeholders)',
+        whereArgs: ids.toList(),
+      );
+      await txn.update(
+        'payment_allocations',
+        {
+          'is_deleted': 1,
+          'updated_at': now,
+          'allocation_group_id': _uuid.v4(),
+          'group_updated_at': now,
+        },
+        where: 'payment_cloud_id IN ($placeholders) AND is_deleted = 0',
         whereArgs: ids.toList(),
       );
     });

@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
-/// أيقونة تحويل بين حسابين: شخصان وسهمان متعاكسان بلوني الاتجاه.
+/// أيقونة التحويل بين حسابين: شخصان وسهمان متعاكسان بلوني الاتجاه.
 class AccountTransferIcon extends StatelessWidget {
   final double size;
-  const AccountTransferIcon({super.key, this.size = 28});
+  const AccountTransferIcon({super.key, this.size = 30});
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -16,55 +16,71 @@ class AccountTransferIcon extends StatelessWidget {
 class _AccountTransferPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
-    final scale = size.width / 48;
     canvas.save();
-    canvas.scale(scale, size.height / 36);
+    canvas.scale(size.width / 48, size.height / 40);
 
-    final person = Paint()..color = const Color(0xFF673AB7);
-    // الشخص الأيسر
-    canvas.drawCircle(const Offset(8, 11), 5, person);
+    final person = Paint()..color = const Color(0xFF512DA8);
+    canvas.drawCircle(const Offset(8, 10), 5.8, person);
     canvas.drawRRect(
-      RRect.fromRectAndRadius(const Rect.fromLTWH(1, 19, 14, 15), const Radius.circular(6)),
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(1, 18, 14, 20),
+        const Radius.circular(6),
+      ),
       person,
     );
-    // الشخص الأيمن
-    canvas.drawCircle(const Offset(40, 11), 5, person);
+    canvas.drawCircle(const Offset(40, 10), 5.8, person);
     canvas.drawRRect(
-      RRect.fromRectAndRadius(const Rect.fromLTWH(33, 19, 14, 15), const Radius.circular(6)),
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(33, 18, 14, 20),
+        const Radius.circular(6),
+      ),
       person,
     );
 
-    // السهم العلوي: من اليسار إلى اليمين (أخضر).
-    final green = Paint()
-      ..color = Colors.green.shade600
+    final outline = Paint()
+      ..color = Colors.white
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 3.2
-      ..strokeCap = StrokeCap.round;
+      ..strokeWidth = 7
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
     final top = Path()
-      ..moveTo(17, 9)
-      ..quadraticBezierTo(24, 1, 32, 8);
-    canvas.drawPath(top, green);
-    final topHead = Path()
-      ..moveTo(27, 3)
-      ..lineTo(33, 8)
-      ..lineTo(25, 10);
-    canvas.drawPath(topHead, Paint()..color = Colors.green.shade600..style = PaintingStyle.fill);
-
-    // السهم السفلي: من اليمين إلى اليسار (أحمر).
-    final red = Paint()
-      ..color = Colors.red.shade600
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3.2
-      ..strokeCap = StrokeCap.round;
+      ..moveTo(17, 7)
+      ..cubicTo(21, 1, 28, 1, 32, 7);
     final bottom = Path()
-      ..moveTo(31, 28)
-      ..quadraticBezierTo(24, 35, 16, 28);
+      ..moveTo(31, 32)
+      ..cubicTo(27, 38, 20, 38, 16, 32);
+    canvas.drawPath(top, outline);
+    canvas.drawPath(bottom, outline);
+
+    final green = Paint()
+      ..color = const Color(0xFF00A152)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4.6
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    canvas.drawPath(top, green);
+    canvas.drawPath(
+      Path()
+        ..moveTo(26, 3)
+        ..lineTo(33, 7)
+        ..lineTo(25, 10),
+      Paint()..color = const Color(0xFF00A152),
+    );
+
+    final red = Paint()
+      ..color = const Color(0xFFE53935)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4.6
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
     canvas.drawPath(bottom, red);
-    final bottomHead = Path()
-      ..moveTo(21, 25)
-      ..lineTo(15, 28)
-      ..lineTo(23, 31);
-    canvas.drawPath(bottomHead, Paint()..color = Colors.red.shade600..style = PaintingStyle.fill);
+    canvas.drawPath(
+      Path()
+        ..moveTo(22, 29)
+        ..lineTo(15, 32)
+        ..lineTo(23, 35),
+      Paint()..color = const Color(0xFFE53935),
+    );
     canvas.restore();
   }
 
