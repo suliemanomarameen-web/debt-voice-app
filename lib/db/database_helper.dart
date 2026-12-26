@@ -32,7 +32,7 @@ class DatabaseHelper {
     final path = join(await getDatabasesPath(), file);
     return openDatabase(
       path,
-      version: 20,
+      version: 21,
       onCreate: _createDB,
       onUpgrade: _upgrade,
     );
@@ -83,6 +83,7 @@ class DatabaseHelper {
         source TEXT,
         cashbox_id TEXT,
         original_transaction_cloud_id TEXT,
+        operation_group_id TEXT,
         amount REAL NOT NULL,
         currency TEXT DEFAULT 'YER',
         type TEXT NOT NULL,
@@ -652,6 +653,18 @@ class DatabaseHelper {
       );
       debugPrint('✅ [DB] Upgraded to v19 (original transaction link)');
     }
+    if (oldV < 21) {
+      try {
+        await _addColumnIfMissing(
+          db, 'transactions', 'operation_group_id', 'TEXT');
+        await db.execute(
+          "CREATE INDEX IF NOT EXISTS idx_transactions_operation_group ON transactions(operation_group_id)");
+        debugPrint('✅ [DB] Upgraded to v21 (linked operation groups)');
+      } catch (e) {
+        debugPrint('⚠️ [DB v21] $e');
+      }
+    }
+
     if (oldV < 20) {
       await _addColumnIfMissing(db, 'payment_allocations', 'allocation_group_id', 'TEXT');
       await _addColumnIfMissing(db, 'payment_allocations', 'group_updated_at', 'TEXT');
