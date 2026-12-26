@@ -15,6 +15,7 @@ import '../screens/customer_screen.dart';
 import '../screens/voice_screen.dart';
 import '../widgets/quick_transaction_dialog.dart';
 import '../widgets/account_transfer_dialog.dart';
+import '../widgets/account_transfer_icon.dart';
 
 enum CustomerStatusFilter { active, inactive, all }
 
@@ -1072,7 +1073,7 @@ class _CustomersTabState extends State<CustomersTab> {
                   backgroundColor: Colors.deepPurple,
                   foregroundColor: Colors.white,
                   tooltip: 'تحويل',
-                  child: const Icon(Icons.currency_exchange),
+                  child: const AccountTransferIcon(size: 30),
                 ),
                 const SizedBox(width: 10),
               ],
