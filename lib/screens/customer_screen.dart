@@ -3345,7 +3345,7 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
         : isDebt
             ? Icons.arrow_upward_rounded
             : Icons.arrow_downward_rounded;
-    final typeLabel = isReturn ? 'مرتجع' : isDebt ? 'دين' : 'سداد';
+    final typeLabel = t.displayLabel;
     final sourceInfo = Transaction.sourceInfo(t.source);
     final sourceColor = Color(sourceInfo.color);
     final matchingCashboxes =
