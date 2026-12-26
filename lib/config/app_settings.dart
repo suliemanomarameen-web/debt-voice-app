@@ -481,3 +481,5 @@ class AppSettings {
 // ONE_TIME_EXPERIMENTAL_APK_ARTIFACT - final linked S/T operations verification build
 
 // ONE_TIME_EXPERIMENTAL_APK_ARTIFACT - include transfer permission safeguards
+
+// ONE_TIME_EXPERIMENTAL_APK_ARTIFACT - transfer shortcuts and manual dialog layout polish
