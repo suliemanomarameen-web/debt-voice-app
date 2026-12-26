@@ -489,3 +489,5 @@ class AppSettings {
 // ONE_TIME_EXPERIMENTAL_APK_ARTIFACT - exchange glyph, account icons, yellow return state, and cashbox balance guidance
 
 // Build marker: exchange and cashbox UI refinements
+
+// ONE_TIME_EXPERIMENTAL_APK_ARTIFACT
