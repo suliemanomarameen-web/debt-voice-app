@@ -8,6 +8,7 @@ import '../services/logger_service.dart';
 import '../services/permission_gate.dart';
 import '../config/app_settings.dart';
 import '../services/settings_service.dart';
+import '../services/account_transfer_service.dart';
 
 class DeletedBinScreen extends StatefulWidget {
   const DeletedBinScreen({super.key});
@@ -175,7 +176,14 @@ class _DeletedBinScreenState extends State<DeletedBinScreen>
     if (confirm != true) return;
 
     final accountant = await _getAccountantName();
-    await db.restoreTransaction(t.id!, by: accountant);
+    if (t.source == 'account_transfer' && t.cloudId != null) {
+      await AccountTransferService.restoreTransfer(
+        transactionCloudId: t.cloudId!,
+        accountant: accountant,
+      );
+    } else {
+      await db.restoreTransaction(t.id!, by: accountant);
+    }
 
     await LoggerService.log(
       action: 'استعادة عملية من السلة',
@@ -229,7 +237,15 @@ class _DeletedBinScreenState extends State<DeletedBinScreen>
     if (confirm != true) return;
 
     final accountant = await _getAccountantName();
-    final deleted = await db.hardDeleteTransaction(t.id!);
+    int deleted;
+    if (t.source == 'account_transfer' && t.cloudId != null) {
+      await AccountTransferService.hardDeleteTransfer(
+        transactionCloudId: t.cloudId!,
+      );
+      deleted = 1;
+    } else {
+      deleted = await db.hardDeleteTransaction(t.id!);
+    }
 
     if (deleted < 1) {
       if (!mounted) return;
