@@ -7,6 +7,7 @@ import '../services/code_service.dart';
 import '../services/logger_service.dart';
 import '../services/cashbox_service.dart';
 import 'account_transfer_dialog.dart';
+import 'account_transfer_icon.dart';
 import '../services/notification_dispatcher.dart';
 
 /// نافذة "عملية جديدة" — مشتركة بين customers_tab و debts_tab
@@ -51,7 +52,7 @@ class QuickTransactionDialog {
     final accountant = await AccountantService.getAccountantName();
 
     // 3. متغيرات النافذة
-    String type = 'debt';
+    String? type;
     String? returnDirection;
     Customer? selectedCustomer;
     List<Transaction> availableOriginalTransactions = [];
@@ -70,6 +71,13 @@ class QuickTransactionDialog {
     String? detectedCashboxId;
     List<Map<String, dynamic>> selectedCustomerCashboxes = [];
 
+    IconData cashboxIcon(Map<String, dynamic> box) {
+      final id = box['cashbox_id'] as String? ?? '';
+      final name = _normalizeArabic(box['name'] as String? ?? '');
+      if (id == CashboxService.defaultCashboxId || name.contains('بقاله')) return Icons.shopping_cart_outlined;
+      if (name.contains('رصيد') || name.contains('باقه') || id == 'cashbox_2') return Icons.phone_android;
+      return Icons.account_balance_wallet_outlined;
+    }
 
     if (!context.mounted) return false;
 
@@ -116,45 +124,32 @@ class QuickTransactionDialog {
                 const Icon(Icons.add_card, color: Colors.teal),
                 const SizedBox(width: 8),
                 const Expanded(child: Text('عملية جديدة')),
-                IconButton(
-                  tooltip: 'تحويل',
-                  visualDensity: VisualDensity.compact,
-                  style: IconButton.styleFrom(backgroundColor: Colors.deepPurple, foregroundColor: Colors.white),
-                  onPressed: isSaving ? null : () async {
-                    final transferred = await AccountTransferDialog.show(ctx);
-                    if (transferred == true && dialogContext.mounted) {
-                      Navigator.pop(dialogContext, true);
-                    }
-                  },
-                  icon: const Text('💱', style: TextStyle(fontSize: 22)),
-                ),
-                if (accountant != null && accountant.isNotEmpty)
+                Row(mainAxisSize: MainAxisSize.min, children: [
                   Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: Colors.teal.withOpacity(0.15),
-                      borderRadius: BorderRadius.circular(12),
-                      border:
-                          Border.all(color: Colors.teal.withOpacity(0.4)),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.person,
-                            size: 12, color: Colors.teal),
-                        const SizedBox(width: 4),
-                        Text(
-                          accountant,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.teal,
-                          ),
-                        ),
-                      ],
+                    width: 32, height: 32, alignment: Alignment.center,
+                    decoration: BoxDecoration(color: Colors.deepPurple, borderRadius: BorderRadius.circular(12)),
+                    child: IconButton(
+                      tooltip: 'تحويل', padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+                      onPressed: isSaving ? null : () async {
+                        final transferred = await AccountTransferDialog.show(ctx);
+                        if (transferred == true && dialogContext.mounted) Navigator.pop(dialogContext, true);
+                      },
+                      icon: const AccountTransferIcon(size: 23),
                     ),
                   ),
+                  if (accountant != null && accountant.isNotEmpty) ...[
+                    const SizedBox(width: 5),
+                    Container(
+                      height: 32, padding: const EdgeInsets.symmetric(horizontal: 8), alignment: Alignment.center,
+                      decoration: BoxDecoration(color: Colors.teal.withOpacity(0.15), borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.teal.withOpacity(0.4))),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        const Icon(Icons.person, size: 12, color: Colors.teal), const SizedBox(width: 4),
+                        Text(accountant, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.teal)),
+                      ]),
+                    ),
+                  ],
+                ]),
               ],
             ),
             content: SizedBox(
@@ -195,6 +190,7 @@ class QuickTransactionDialog {
                               onPressed: () {
                                 setStateDialog(() {
                                   selectedCustomer = null;
+                                  selectedCustomerCashboxes = [];
                                   searchCtrl.clear();
                                   filtered = List.from(all);
                                 });
@@ -203,33 +199,23 @@ class QuickTransactionDialog {
                           ],
                         ),
                       ),
-                    if (cashboxesEnabled && selectedCustomer == null) ...[
-                      const SizedBox(height: 6),
-                      const Text(
-                        'اختر الحساب أولاً لعرض أرصدة صناديقه',
-                        style: TextStyle(fontSize: 11, color: Colors.grey),
-                      ),
-                    ],
                     if (selectedCustomerCashboxes.isNotEmpty) ...[
                       const SizedBox(height: 6),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 4,
-                        children: selectedCustomerCashboxes.map((box) {
-                          final amount = (box['balance'] as num?)?.toDouble() ??
-                              (box['total'] as num?)?.toDouble() ?? 0;
-                          final color = amount > 0 ? Colors.red : amount < 0 ? Colors.green : Colors.grey;
-                          return Chip(
-                            visualDensity: VisualDensity.compact,
-                            label: Text(
-                              '${box['name'] ?? 'الصندوق'}: ${amount.toStringAsFixed(0)}',
-                              style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.bold),
-                            ),
-                            side: BorderSide(color: color.withOpacity(0.35)),
-                            backgroundColor: color.withOpacity(0.08),
-                          );
-                        }).toList(),
-                      ),
+                      Wrap(spacing: 8, runSpacing: 6, children: selectedCustomerCashboxes.map((box) {
+                        final amount = (box['balance'] as num?)?.toDouble() ?? (box['total'] as num?)?.toDouble() ?? 0;
+                        final balanceColor = amount > 0 ? Colors.red : amount < 0 ? Colors.green : Colors.grey;
+                        return Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+                          decoration: BoxDecoration(borderRadius: BorderRadius.circular(10), color: balanceColor.withOpacity(0.08), border: Border.all(color: balanceColor.withOpacity(0.4))),
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            Icon(cashboxIcon(box), size: 17, color: balanceColor), const SizedBox(width: 5),
+                            Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Text(box['name'] as String? ?? 'الصندوق', style: const TextStyle(fontSize: 10, color: Colors.grey)),
+                              Text(amount.toStringAsFixed(0), style: TextStyle(color: balanceColor, fontSize: 12, fontWeight: FontWeight.bold)),
+                            ]),
+                          ]),
+                        );
+                      }).toList()),
                     ],
                     if (selectedCustomer == null) ...[
                       const SizedBox(height: 8),
@@ -355,6 +341,7 @@ class QuickTransactionDialog {
 
                     // ============ نوع العملية ============
                     SegmentedButton<String>(
+                      emptySelectionAllowed: true,
                       style: ButtonStyle(
                         backgroundColor: MaterialStateProperty.resolveWith<Color?>((states) {
                           if (!states.contains(MaterialState.selected)) return null;
@@ -390,12 +377,13 @@ class QuickTransactionDialog {
                               'مرتجع', Icons.keyboard_return),
                         ),
                       ],
-                      selected: {type},
-                      onSelectionChanged: (v) {
-                        setStateDialog(() {
-                          type = v.first;
-                          returnDirection = null;
-                        });
+                      selected: type == null ? <String>{} : <String>{type!},
+                      onSelectionChanged: (v) async {
+                        final selectedType = v.first;
+                        setStateDialog(() { type = selectedType; returnDirection = null; });
+                        final description = selectedType == 'payment' ? noteCtrl.text : itemsCtrl.text;
+                        final detected = await CashboxService.detectCashbox(description, selectedType);
+                        if (ctx.mounted) setStateDialog(() => detectedCashboxId = detected);
                       },
                     ),
                     if (type == 'return') ...[
@@ -488,6 +476,8 @@ class QuickTransactionDialog {
                       ),
                     ],
 
+                    const Divider(height: 18),
+
                     // ============ المبلغ ============
                     keepFocusedFieldVisible(TextField(
                       controller: amountCtrl,
@@ -519,7 +509,8 @@ class QuickTransactionDialog {
                       keepFocusedFieldVisible(TextField(
                         controller: noteCtrl,
                         onChanged: (value) async {
-                          detectedCashboxId = await CashboxService.detectCashbox(value, type);
+                          if (type == null) return;
+                          detectedCashboxId = await CashboxService.detectCashbox(value, type!);
                           setStateDialog(() {});
                         },
                         decoration: InputDecoration(
@@ -539,7 +530,8 @@ class QuickTransactionDialog {
                       keepFocusedFieldVisible(TextField(
                         controller: itemsCtrl,
                         onChanged: (value) async {
-                          detectedCashboxId = await CashboxService.detectCashbox(value, type);
+                          if (type == null) return;
+                          detectedCashboxId = await CashboxService.detectCashbox(value, type!);
                           setStateDialog(() {});
                         },
                         decoration: InputDecoration(
@@ -557,28 +549,19 @@ class QuickTransactionDialog {
                     ],
                     if (cashboxesEnabled && cashboxes.isNotEmpty) ...[
                       const SizedBox(height: 8),
-                      const Align(
-                        alignment: Alignment.centerRight,
-                        child: Text('الصندوق'),
-                      ),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 4,
-                        children: cashboxes.map((box) {
-                          final id = box['cashbox_id'] as String;
-                          final selected = (manualCashboxId ?? detectedCashboxId) == id;
-                          return ChoiceChip(
-                            label: Text(box['name'] as String),
-                            selected: selected,
-                            onSelected: isSaving
-                                ? null
-                                : (_) => setStateDialog(() {
-                                      manualCashboxId = id;
-                                    }),
-                            selectedColor: Color(box['color'] as int).withOpacity(0.25),
-                          );
-                        }).toList(),
-                      ),
+                      Wrap(spacing: 6, runSpacing: 4, children: cashboxes.map((box) {
+                        final id = box['cashbox_id'] as String;
+                        final selected = (manualCashboxId ?? detectedCashboxId) == id;
+                        final boxColor = Color(box['color'] as int);
+                        return ChoiceChip(
+                          label: Row(mainAxisSize: MainAxisSize.min, children: [Icon(cashboxIcon(box), size: 16), const SizedBox(width: 5), Text(box['name'] as String)]),
+                          selected: selected,
+                          onSelected: isSaving ? null : (_) => setStateDialog(() => manualCashboxId = id),
+                          selectedColor: Colors.deepPurple.withOpacity(0.18),
+                          side: BorderSide(color: selected ? Colors.deepPurple : boxColor.withOpacity(0.65), width: selected ? 2 : 1),
+                          checkmarkColor: Colors.deepPurple,
+                        );
+                      }).toList()),
                     ],
                   ],
                 ),
@@ -595,7 +578,12 @@ class QuickTransactionDialog {
                     ? null
                     : () async {
                         // ============ التحقق ============
-                        if (type == 'return' && returnDirection == null) {
+                        if (type == null) {
+                          ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content: Text('اختر نوع العملية أولاً')));
+                          return;
+                        }
+                        final selectedType = type!;
+                        if (selectedType == 'return' && returnDirection == null) {
                           ScaffoldMessenger.of(ctx).showSnackBar(
                             const SnackBar(content: Text('اختر اتجاه المرتجع: عليه أو له')),
                           );
@@ -629,9 +617,9 @@ class QuickTransactionDialog {
 
                         try {
                           // ============ منع التكرار ============
-                          final storedType = type == 'return'
+                          final storedType = selectedType == 'return'
                               ? (returnDirection == 'عليه' ? 'debt' : 'payment')
-                              : type;
+                              : selectedType;
 
                           final isDuplicate =
                               await db.transactionExistsRecent(
@@ -657,14 +645,14 @@ class QuickTransactionDialog {
                           // ============ توليد الرمز ============
                           String? code;
                           try {
-                            code = await CodeService.generateCode(type);
+                            code = await CodeService.generateCode(selectedType);
                           } catch (_) {}
 
                           // ============ نص إضافي ============
                           String extraText;
-                          if (type == 'payment') {
+                          if (selectedType == 'payment') {
                             extraText = noteCtrl.text.trim();
-                          } else if (type == 'return') {
+                          } else if (selectedType == 'return') {
                             extraText = 'مرتجع ${returnDirection!}'
                                 '${itemsCtrl.text.trim().isEmpty ? '' : ': ${itemsCtrl.text.trim()}'}';
                           } else {
@@ -674,14 +662,14 @@ class QuickTransactionDialog {
                           // ============ حفظ العملية ============
                           final createdAt = DateTime.now().toIso8601String();
                           final originalTransaction =
-                              type == 'return' ? selectedOriginalTransaction : null;
+                              selectedType == 'return' ? selectedOriginalTransaction : null;
                           final cashboxId = originalTransaction != null
                               ? (originalTransaction.cashboxId ??
                                   CashboxService.defaultCashboxId)
                               : (manualCashboxId ??
                                   detectedCashboxId ??
                                   await CashboxService.detectCashbox(
-                                      extraText, type));
+                                      extraText, selectedType));
                           final transactionId =
                               await db.insertTransaction(Transaction(
                             customerId: selectedCustomer!.id!,
@@ -696,13 +684,13 @@ class QuickTransactionDialog {
                                 originalTransaction?.cloudId,
                             createdAt: createdAt,
                           ));
-                          if (type == 'payment') {
+                          if (selectedType == 'payment') {
                             await CashboxService.allocatePayment(
                               paymentTransactionId: transactionId,
                               preferredCashboxId: cashboxId,
                             );
                           }
-                          if (type == 'return' && storedType == 'payment') {
+                          if (selectedType == 'return' && storedType == 'payment') {
                             await CashboxService.recordReturnCredit(
                               transactionId: transactionId,
                               cashboxId: cashboxId,
@@ -714,7 +702,7 @@ class QuickTransactionDialog {
                             'debt': 'دين',
                             'payment': 'سداد',
                             'return': 'مرتجع',
-                          }[type]!;
+                          }[selectedType]!;
 
                           await LoggerService.logTransactionAdded(
                             typeLabel: typeLabelForLog,
