@@ -667,11 +667,7 @@ class _VoiceScreenState extends State<VoiceScreen> {
                     const Text('لا توجد عمليات', style: TextStyle(color: Colors.grey))
                   else
                     ...txList.take(10).map((t) {
-                      final typeLabel = t.type == 'debt'
-                          ? 'دين'
-                          : t.type == 'payment'
-                              ? 'سداد'
-                              : 'مرتجع';
+                      final typeLabel = t.displayLabel;
                       final color = t.type == 'debt' ? Colors.red : Colors.green;
                       return Padding(
                         padding: const EdgeInsets.symmetric(vertical: 4),
