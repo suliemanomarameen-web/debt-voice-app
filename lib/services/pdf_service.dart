@@ -498,14 +498,7 @@ class PdfService {
                       final isDebt = t.type == 'debt';
                       final isReturn = t.items.startsWith('مرتجع');
 
-                      String typeLabel;
-                      if (isReturn) {
-                        typeLabel = 'مرتجع';
-                      } else if (isDebt) {
-                        typeLabel = 'دين';
-                      } else {
-                        typeLabel = 'سداد';
-                      }
+                      final typeLabel = t.displayLabel;
 
                       final items = t.items.isEmpty
                           ? '-'
