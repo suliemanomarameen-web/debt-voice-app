@@ -473,3 +473,5 @@ class AppSettings {
 
 // ONE_TIME_EXPERIMENTAL_APK_ARTIFACT - distinct customer screen styles
 // ONE_TIME_EXPERIMENTAL_APK_ARTIFACT - original cashbox colors and icon-only settlement control
+
+// ONE_TIME_EXPERIMENTAL_APK_ARTIFACT - rebuild after correcting cashbox Wrap children
