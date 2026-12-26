@@ -483,3 +483,5 @@ class AppSettings {
 // ONE_TIME_EXPERIMENTAL_APK_ARTIFACT - include transfer permission safeguards
 
 // ONE_TIME_EXPERIMENTAL_APK_ARTIFACT - transfer shortcuts and manual dialog layout polish
+
+// ONE_TIME_EXPERIMENTAL_APK_ARTIFACT - final keyboard visibility adjustment for manual dialog
