@@ -712,21 +712,41 @@ class SyncService {
           whereArgs: [cloudId],
           limit: 1,
         );
-        if (transferRows.isNotEmpty) {
-          final operationGroupId =
-              transferRows.first['operation_group_id'] as String?;
-          if (operationGroupId != null && operationGroupId.isNotEmpty) {
-            final partnerRows = await dbi.query(
-              'transactions',
-              where: "source = 'account_transfer' AND operation_group_id = ?",
-              whereArgs: [operationGroupId],
-            );
-            for (final partner in partnerRows) {
-              final partnerId = partner['cloud_id'] as String?;
-              if (partnerId != null && partnerId.isNotEmpty && partnerId != cloudId) {
-                await db.addTombstone(cloudId: partnerId, type: 'transaction');
-                applied++;
-              }
+        Map<String, dynamic>? transferRow =
+            transferRows.isEmpty ? null : Map<String, dynamic>.from(transferRows.first);
+        final cloudTransactions = cloudData['transactions'] as List? ?? const [];
+        if (transferRow == null) {
+          for (final raw in cloudTransactions) {
+            if (raw is Map && raw['cloud_id'] == cloudId &&
+                raw['source'] == 'account_transfer') {
+              transferRow = Map<String, dynamic>.from(raw);
+              break;
+            }
+          }
+        }
+        final operationGroupId = transferRow?['operation_group_id'] as String?;
+        if (operationGroupId != null && operationGroupId.isNotEmpty) {
+          final partnerIds = <String>{};
+          final localPartners = await dbi.query(
+            'transactions',
+            where: "source = 'account_transfer' AND operation_group_id = ?",
+            whereArgs: [operationGroupId],
+          );
+          for (final partner in localPartners) {
+            final partnerId = partner['cloud_id'] as String?;
+            if (partnerId != null && partnerId.isNotEmpty) partnerIds.add(partnerId);
+          }
+          for (final raw in cloudTransactions) {
+            if (raw is Map && raw['source'] == 'account_transfer' &&
+                raw['operation_group_id'] == operationGroupId) {
+              final partnerId = raw['cloud_id']?.toString();
+              if (partnerId != null && partnerId.isNotEmpty) partnerIds.add(partnerId);
+            }
+          }
+          for (final partnerId in partnerIds) {
+            if (partnerId != cloudId) {
+              await db.addTombstone(cloudId: partnerId, type: 'transaction');
+              applied++;
             }
           }
         }
