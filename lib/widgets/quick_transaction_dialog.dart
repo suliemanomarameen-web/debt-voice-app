@@ -126,7 +126,7 @@ class QuickTransactionDialog {
                       Navigator.pop(dialogContext, true);
                     }
                   },
-                  icon: const Icon(Icons.currency_exchange, color: Colors.white),
+                  icon: const Text('💱', style: TextStyle(fontSize: 22)),
                 ),
                 if (accountant != null && accountant.isNotEmpty)
                   Container(
@@ -203,6 +203,13 @@ class QuickTransactionDialog {
                           ],
                         ),
                       ),
+                    if (cashboxesEnabled && selectedCustomer == null) ...[
+                      const SizedBox(height: 6),
+                      const Text(
+                        'اختر الحساب أولاً لعرض أرصدة صناديقه',
+                        style: TextStyle(fontSize: 11, color: Colors.grey),
+                      ),
+                    ],
                     if (selectedCustomerCashboxes.isNotEmpty) ...[
                       const SizedBox(height: 6),
                       Wrap(
@@ -354,7 +361,7 @@ class QuickTransactionDialog {
                           switch (type) {
                             case 'debt': return Colors.red.shade100;
                             case 'payment': return Colors.green.shade100;
-                            case 'return': return Colors.deepOrange.shade100;
+                            case 'return': return Colors.amber.shade100;
                             default: return null;
                           }
                         }),
@@ -363,7 +370,7 @@ class QuickTransactionDialog {
                           switch (type) {
                             case 'debt': return Colors.red.shade900;
                             case 'payment': return Colors.green.shade900;
-                            case 'return': return Colors.deepOrange.shade900;
+                            case 'return': return Colors.amber.shade900;
                             default: return null;
                           }
                         }),
@@ -487,7 +494,7 @@ class QuickTransactionDialog {
                       keyboardType: TextInputType.number,
                       decoration: InputDecoration(
                         hintText: 'أدخل المبلغ',
-                        prefixIcon: const Icon(Icons.attach_money),
+                        prefixIcon: const Icon(Icons.account_balance_wallet_outlined),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(8),
                         ),
