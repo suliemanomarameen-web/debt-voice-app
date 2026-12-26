@@ -68,6 +68,7 @@ class QuickTransactionDialog {
         : <Map<String, dynamic>>[];
     String? manualCashboxId;
     String? detectedCashboxId;
+    List<Map<String, dynamic>> selectedCustomerCashboxes = [];
 
 
     if (!context.mounted) return false;
@@ -94,11 +95,13 @@ class QuickTransactionDialog {
     // 4. عرض النافذة
     final result = await showDialog<bool>(
       context: context,
+      barrierDismissible: false,
       builder: (dialogContext) => Directionality(
         textDirection: TextDirection.rtl,
         child: StatefulBuilder(
           builder: (ctx, setStateDialog) => AlertDialog(
-            scrollable: true,
+            insetPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
+            scrollable: false,
             title: Row(
               children: [
                 const Icon(Icons.add_card, color: Colors.teal),
@@ -107,13 +110,14 @@ class QuickTransactionDialog {
                 IconButton(
                   tooltip: 'تحويل',
                   visualDensity: VisualDensity.compact,
+                  style: IconButton.styleFrom(backgroundColor: Colors.deepPurple, foregroundColor: Colors.white),
                   onPressed: isSaving ? null : () async {
                     final transferred = await AccountTransferDialog.show(ctx);
                     if (transferred == true && dialogContext.mounted) {
                       Navigator.pop(dialogContext, true);
                     }
                   },
-                  icon: const Icon(Icons.swap_horiz, color: Colors.deepPurple),
+                  icon: const Icon(Icons.currency_exchange, color: Colors.white),
                 ),
                 if (accountant != null && accountant.isNotEmpty)
                   Container(
@@ -190,6 +194,27 @@ class QuickTransactionDialog {
                           ],
                         ),
                       ),
+                    if (selectedCustomerCashboxes.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        children: selectedCustomerCashboxes.map((box) {
+                          final amount = (box['balance'] as num?)?.toDouble() ??
+                              (box['total'] as num?)?.toDouble() ?? 0;
+                          final color = amount > 0 ? Colors.red : amount < 0 ? Colors.green : Colors.grey;
+                          return Chip(
+                            visualDensity: VisualDensity.compact,
+                            label: Text(
+                              '${box['name'] ?? 'الصندوق'}: ${amount.toStringAsFixed(0)}',
+                              style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.bold),
+                            ),
+                            side: BorderSide(color: color.withOpacity(0.35)),
+                            backgroundColor: color.withOpacity(0.08),
+                          );
+                        }).toList(),
+                      ),
+                    ],
                     if (selectedCustomer == null) ...[
                       const SizedBox(height: 8),
                       keepFocusedFieldVisible(TextField(
@@ -281,6 +306,7 @@ class QuickTransactionDialog {
                                       if (!ctx.mounted) return;
                                       setStateDialog(() {
                                         selectedCustomer = c;
+                                        selectedCustomerCashboxes = [];
                                         availableOriginalTransactions = previous
                                             .where((t) =>
                                                 !t.isDeleted &&
@@ -292,6 +318,14 @@ class QuickTransactionDialog {
                                             .toList();
                                         selectedOriginalTransaction = null;
                                       });
+                                      try {
+                                        final balances = await CashboxService.getCustomerBalances(c.id!);
+                                        if (ctx.mounted) {
+                                          setStateDialog(() => selectedCustomerCashboxes = balances);
+                                        }
+                                      } catch (e) {
+                                        debugPrint('Load selected customer cashboxes failed: $e');
+                                      }
                                     },
                                   );
                                 },
@@ -416,9 +450,7 @@ class QuickTransactionDialog {
                       ),
                     ],
 
-                    const Divider(height: 24),
-
-                    const Divider(height: 24),
+                    const Divider(height: 18),
 
                     // ============ المبلغ ============
                     keepFocusedFieldVisible(TextField(
