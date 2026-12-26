@@ -703,7 +703,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
     if (showOpening) lines.add('الرصيد السابق: ${_statementAmount(opening)} ريال (${_balanceLabel(opening)})');
     for (final t in ordered) {
       final ret = t.isReturn;
-      lines.add('${_statementDate(dateOf(t))} | ${ret ? 'مرتجع' : t.type == 'debt' ? 'دين' : 'سداد'} | ${_statementAmount(t.amount)} ${t.currency}');
+      lines.add('${_statementDate(dateOf(t))} | ${t.displayLabel} | ${_statementAmount(t.amount)} ${t.currency}');
       if (t.code != null && t.code!.isNotEmpty) lines.add('رقم العملية: ${t.code}');
       if (t.items.trim().isNotEmpty) lines.add('البيان: ${t.items.replaceFirst(RegExp(r'^مرتجع:?\s*'), '')}');
       if (showRunning && t.id != null) {
@@ -1639,7 +1639,7 @@ keepFocusedFieldVisible(                TextField(
             'سيتم نقل هذه العملية إلى سلة المحذوفات:\n\n'
             '${t.code != null ? 'الرمز: ${t.code}\n' : ''}'
             '${t.accountant != null ? 'المحاسب: ${t.accountant}\n' : ''}'
-            'النوع: ${t.type == 'debt' ? 'دين' : 'سداد'}\n'
+            'النوع: ${t.displayLabel}\n'
             'المبلغ: ${t.amount.toStringAsFixed(0)} ${t.currency}\n'
             '${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}'
             'التاريخ: ${_formatDateTime(t.createdAt)}',
