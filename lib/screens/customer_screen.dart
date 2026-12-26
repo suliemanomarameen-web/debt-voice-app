@@ -2460,35 +2460,57 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
               alignment: WrapAlignment.center,
               spacing: 6,
               runSpacing: 6,
-              children: _cashboxBalances.map((box) {
-                final value = (box['balance'] as num).toDouble();
-                final label = value > 0
-                    ? 'عليه'
-                    : value < 0
-                        ? 'له'
-                        : 'متوازن';
-                return Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 9,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Color(box['color'] as int).withOpacity(0.12),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                      color: Color(box['color'] as int).withOpacity(0.4),
+              children: [
+                ..._cashboxBalances.map((box) {
+                  final value = (box['balance'] as num).toDouble();
+                  final label = value > 0
+                      ? 'عليه'
+                      : value < 0
+                          ? 'له'
+                          : 'متوازن';
+                  final boxColor = value > 0
+                      ? (isDark ? Colors.red.shade300 : Colors.red.shade700)
+                      : value < 0
+                          ? (isDark ? Colors.green.shade300 : Colors.green.shade700)
+                          : theme.colorScheme.onSurfaceVariant;
+                  return Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 5,
                     ),
-                  ),
-                  child: Text(
-                    '${box['name']}: ${value.abs().toStringAsFixed(0)} ($label)',
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: Color(box['color'] as int),
-                      fontWeight: FontWeight.w600,
+                    decoration: BoxDecoration(
+                      color: boxColor.withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: boxColor.withOpacity(0.4)),
                     ),
+                    child: Text(
+                      '${box['name']}: ${value.abs().toStringAsFixed(0)} ($label)',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: boxColor,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  );
+                }),
+                if (_cashboxBalances.any((box) =>
+                        (box['balance'] as num).toDouble() < -0.000001) &&
+                    _cashboxBalances.any((box) =>
+                        (box['balance'] as num).toDouble() > 0.000001))
+                  IconButton(
+                    tooltip: 'تسوية بين الصناديق',
+                    onPressed: _showCashboxSettlementDialog,
+                    icon: const Icon(Icons.swap_horiz_rounded),
+                    color: Colors.teal,
+                    iconSize: 20,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 34,
+                      minHeight: 34,
+                    ),
+                    visualDensity: VisualDensity.compact,
                   ),
-                );
-              }).toList(),
+              ],
             ),
           ],
           if (_customer.maxBalance != null) ...[
@@ -2873,25 +2895,24 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
                     ),
                   );
                 }).toList(),
-              ),
-              if (_cashboxBalances.any((box) =>
-                      (box['balance'] as num).toDouble() < -0.000001) &&
-                  _cashboxBalances.any((box) =>
-                      (box['balance'] as num).toDouble() > 0.000001)) ...[
-                const SizedBox(height: 8),
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: OutlinedButton.icon(
+                if (_cashboxBalances.any((box) =>
+                        (box['balance'] as num).toDouble() < -0.000001) &&
+                    _cashboxBalances.any((box) =>
+                        (box['balance'] as num).toDouble() > 0.000001))
+                  IconButton(
+                    tooltip: 'تسوية بين الصناديق',
                     onPressed: _showCashboxSettlementDialog,
-                    icon: const Icon(Icons.swap_horiz, size: 18),
-                    label: const Text('تسوية بين الصناديق'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.teal,
-                      visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.swap_horiz_rounded),
+                    color: Colors.teal,
+                    iconSize: 20,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 34,
+                      minHeight: 34,
                     ),
+                    visualDensity: VisualDensity.compact,
                   ),
-                ),
-              ],
+              ),
             ],
             if (_customer.note != null && _customer.note!.trim().isNotEmpty) ...[
               SizedBox(height: spacing),
