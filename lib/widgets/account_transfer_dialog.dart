@@ -4,6 +4,7 @@ import '../db/database_helper.dart';
 import '../models/customer.dart';
 import '../services/account_transfer_service.dart';
 import '../services/accountant_service.dart';
+import '../services/permission_gate.dart';
 
 class AccountTransferDialog {
   static Future<bool?> show(
@@ -11,6 +12,11 @@ class AccountTransferDialog {
     int? fromCustomerId,
     String title = 'تحويل',
   }) async {
+    if (!await PermissionGate.require(
+      context,
+      'add_transactions',
+      message: 'ليس لديك صلاحية إجراء التحويلات',
+    )) return false;
     final customers = await DatabaseHelper.instance.activeCustomers();
     if (!context.mounted) return false;
     if (customers.length < 2) {
