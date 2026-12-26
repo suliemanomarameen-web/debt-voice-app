@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:debt_voice/services/code_service.dart';
-import 'package:debt_voice/models/transaction.dart';
+import 'package:debt_voice_app/services/code_service.dart';
+import 'package:debt_voice_app/models/transaction.dart';
 
 void main() {
   group('Dedicated operation codes', () {
