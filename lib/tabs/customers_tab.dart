@@ -14,6 +14,7 @@ import '../screens/add_account_screen.dart';
 import '../screens/customer_screen.dart';
 import '../screens/voice_screen.dart';
 import '../widgets/quick_transaction_dialog.dart';
+import '../widgets/account_transfer_dialog.dart';
 
 enum CustomerStatusFilter { active, inactive, all }
 
@@ -1061,6 +1062,20 @@ class _CustomersTabState extends State<CustomersTab> {
                 ),
               if (PermissionCache.has('add_transactions'))
                 const SizedBox(width: 10),
+              if (PermissionCache.has('add_transactions')) ...[
+                FloatingActionButton(
+                  heroTag: 'transfer_customers',
+                  onPressed: () async {
+                    final changed = await AccountTransferDialog.show(context);
+                    if (changed == true) _refresh();
+                  },
+                  backgroundColor: Colors.deepPurple,
+                  foregroundColor: Colors.white,
+                  tooltip: 'تحويل',
+                  child: const Icon(Icons.currency_exchange),
+                ),
+                const SizedBox(width: 10),
+              ],
               if (PermissionCache.has('add_transactions'))
                 FloatingActionButton.extended(
                   heroTag: 'add_transaction_customers',
