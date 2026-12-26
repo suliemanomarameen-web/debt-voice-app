@@ -115,14 +115,14 @@ class AccountTransferService {
       if (selectedRows.isEmpty) throw StateError('عملية التحويل غير موجودة');
       final selected = selectedRows.first;
       final selectedId = selected['cloud_id'] as String;
-      final linkedId = selected['original_transaction_cloud_id'] as String?;
-      if (linkedId == null || linkedId.isEmpty) {
+      final operationGroupId = selected['operation_group_id'] as String?;
+      if (operationGroupId == null || operationGroupId.isEmpty) {
         throw StateError('تعذر تحديد طرفي التحويل');
       }
       final pair = await txn.query(
         'transactions',
-        where: "source = ? AND (cloud_id = ? OR original_transaction_cloud_id IN (?, ?))",
-        whereArgs: [source, linkedId, selectedId, linkedId],
+        where: 'source = ? AND operation_group_id = ?',
+        whereArgs: [source, operationGroupId],
       );
       final ids = <String>{selectedId};
       for (final row in pair) {
@@ -163,14 +163,14 @@ class AccountTransferService {
       if (selectedRows.isEmpty) throw StateError('عملية التحويل غير موجودة');
       final selected = selectedRows.first;
       final selectedId = selected['cloud_id'] as String;
-      final linkedId = selected['original_transaction_cloud_id'] as String?;
-      if (linkedId == null || linkedId.isEmpty) {
+      final operationGroupId = selected['operation_group_id'] as String?;
+      if (operationGroupId == null || operationGroupId.isEmpty) {
         throw StateError('تعذر تحديد طرفي التحويل');
       }
       final pair = await txn.query(
         'transactions',
-        where: "source = ? AND (cloud_id = ? OR original_transaction_cloud_id IN (?, ?))",
-        whereArgs: [source, linkedId, selectedId, linkedId],
+        where: 'source = ? AND operation_group_id = ?',
+        whereArgs: [source, operationGroupId],
       );
       final ids = <String>{selectedId};
       final localIds = <int>{selected['id'] as int};
@@ -208,7 +208,7 @@ class AccountTransferService {
     DatabaseHelper.onDataChanged?.call();
   }
 
-  /// Soft-deletes both sides as one operation. Passing either row's cloud ID
+  /// Restores both sides as one operation. Passing either row's cloud ID
   /// resolves the shared pair before any changes are made.
   static Future<void> restoreTransfer({
     required String transactionCloudId,
