@@ -53,6 +53,7 @@ class AccountTransferService {
         'accountant': accountant,
         'created_from_device': deviceId,
         'source': source,
+        'operation_group_id': operationId,
         'original_transaction_cloud_id': operationId,
         'amount': amount,
         'currency': 'YER',
@@ -72,6 +73,7 @@ class AccountTransferService {
         'accountant': accountant,
         'created_from_device': deviceId,
         'source': source,
+        'operation_group_id': operationId,
         'original_transaction_cloud_id': outCloudId,
         'amount': amount,
         'currency': 'YER',
@@ -169,6 +171,117 @@ class AccountTransferService {
         'transactions',
         where: "source = ? AND (cloud_id = ? OR original_transaction_cloud_id IN (?, ?))",
         whereArgs: [source, linkedId, selectedId, linkedId],
+      );
+      final ids = <String>{selectedId};
+      final localIds = <int>{selected['id'] as int};
+      for (final row in pair) {
+        final id = row['cloud_id'] as String?;
+        final localId = row['id'] as int?;
+        if (id != null && id.isNotEmpty) ids.add(id);
+        if (localId != null) localIds.add(localId);
+      }
+      if (ids.length != 2) {
+        throw StateError('لا يمكن حذف التحويل نهائياً؛ أحد طرفيه غير موجود');
+      }
+      final now = DateTime.now().toUtc().toIso8601String();
+      for (final id in ids) {
+        await txn.insert(
+          'deleted_tombstones',
+          {'cloud_id': id, 'type': 'transaction', 'deleted_at': now},
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+      final localPlaceholders = List.filled(localIds.length, '?').join(',');
+      final cloudIds = ids.toList();
+      final cloudPlaceholders = List.filled(cloudIds.length, '?').join(',');
+      await txn.delete(
+        'payment_allocations',
+        where: 'payment_cloud_id IN ($cloudPlaceholders)',
+        whereArgs: cloudIds,
+      );
+      await txn.delete(
+        'transactions',
+        where: 'id IN ($localPlaceholders)',
+        whereArgs: localIds.toList(),
+      );
+    });
+    DatabaseHelper.onDataChanged?.call();
+  }
+
+  /// Soft-deletes both sides as one operation. Passing either row's cloud ID
+  /// resolves the shared pair before any changes are made.
+  static Future<void> restoreTransfer({
+    required String transactionCloudId,
+    required String accountant,
+  }) async {
+    final db = await DatabaseHelper.instance.database;
+    final now = DateTime.now().toUtc().toIso8601String();
+    await db.transaction((txn) async {
+      final selectedRows = await txn.query(
+        'transactions',
+        where: "cloud_id = ? AND source = ?",
+        whereArgs: [transactionCloudId, source],
+        limit: 1,
+      );
+      if (selectedRows.isEmpty) throw StateError('عملية التحويل غير موجودة');
+      final selected = selectedRows.first;
+      final selectedId = selected['cloud_id'] as String;
+      final operationGroupId = selected['operation_group_id'] as String?;
+      if (operationGroupId == null || operationGroupId.isEmpty) {
+        throw StateError('تعذر تحديد طرفي التحويل');
+      }
+      final pair = await txn.query(
+        'transactions',
+        where: 'source = ? AND operation_group_id = ?',
+        whereArgs: [source, operationGroupId],
+      );
+      final ids = <String>{selectedId};
+      for (final row in pair) {
+        final id = row['cloud_id'] as String?;
+        if (id != null && id.isNotEmpty) ids.add(id);
+      }
+      if (ids.length != 2) {
+        throw StateError('لا يمكن استعادة التحويل؛ أحد طرفيه غير موجود');
+      }
+      final placeholders = List.filled(ids.length, '?').join(',');
+      await txn.update(
+        'transactions',
+        {
+          'is_deleted': 0,
+          'deleted_at': null,
+          'deleted_by': null,
+          'updated_by': accountant,
+          'updated_at': now,
+        },
+        where: 'cloud_id IN ($placeholders)',
+        whereArgs: ids.toList(),
+      );
+    });
+    DatabaseHelper.onDataChanged?.call();
+  }
+
+  static Future<void> hardDeleteTransfer({
+    required String transactionCloudId,
+  }) async {
+    final db = await DatabaseHelper.instance.database;
+    await db.transaction((txn) async {
+      final selectedRows = await txn.query(
+        'transactions',
+        where: "cloud_id = ? AND source = ?",
+        whereArgs: [transactionCloudId, source],
+        limit: 1,
+      );
+      if (selectedRows.isEmpty) throw StateError('عملية التحويل غير موجودة');
+      final selected = selectedRows.first;
+      final selectedId = selected['cloud_id'] as String;
+      final operationGroupId = selected['operation_group_id'] as String?;
+      if (operationGroupId == null || operationGroupId.isEmpty) {
+        throw StateError('تعذر تحديد طرفي التحويل');
+      }
+      final pair = await txn.query(
+        'transactions',
+        where: 'source = ? AND operation_group_id = ?',
+        whereArgs: [source, operationGroupId],
       );
       final ids = <String>{selectedId};
       final localIds = <int>{selected['id'] as int};
