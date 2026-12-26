@@ -78,14 +78,23 @@ class QuickTransactionDialog {
             onFocusChange: (focused) {
               if (!focused) return;
               WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (fieldContext.mounted) {
+                if (!fieldContext.mounted) return;
+                Scrollable.ensureVisible(
+                  fieldContext,
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeOut,
+                  alignment: 0.12,
+                );
+                // Reposition again after the keyboard has resized the dialog.
+                Future.delayed(const Duration(milliseconds: 320), () {
+                  if (!fieldContext.mounted) return;
                   Scrollable.ensureVisible(
                     fieldContext,
                     duration: const Duration(milliseconds: 220),
                     curve: Curves.easeOut,
-                    alignment: 0.18,
+                    alignment: 0.12,
                   );
-                }
+                });
               });
             },
             child: child,
