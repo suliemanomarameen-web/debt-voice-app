@@ -10,6 +10,7 @@ import '../models/voice_session.dart';
 import '../services/accountant_service.dart';
 import '../services/audio_recorder_service.dart';
 import '../services/code_service.dart';
+import '../services/account_transfer_service.dart';
 import '../services/logger_service.dart';
 import '../services/parser_service.dart';
 import '../services/pdf_service.dart';
@@ -209,11 +210,84 @@ class _VoiceScreenState extends State<VoiceScreen> {
     );
   }
 
+  String _normalizeTransferName(String value) {
+    return value
+        .replaceAll(RegExp(r'[٠-٩]'), (m) => '٠١٢٣٤٥٦٧٨٩'.indexOf(m[0]!).toString())
+        .replaceAll(RegExp(r'[أإآٱ]'), 'ا')
+        .replaceAll('ى', 'ي')
+        .replaceAll(RegExp(r'[\u064B-\u065F\u0670\u0640]'), '')
+        .replaceAll(RegExp(r'^(حساب|العميل)\s+'), '')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim()
+        .toLowerCase();
+  }
+
+  Future<bool> _tryProcessAccountTransfer(String text) async {
+    final normalized = text.replaceAll('أ', 'ا').replaceAll('إ', 'ا');
+    final match = RegExp(
+      r'(?:حول|حوّل|تحويل)\s+([0-9٠-٩]+(?:[.,][0-9٠-٩]+)?)\s*(?:ريال\s*)?من\s+(.+?)\s+(?:إلى|الى|ل)\s+(.+)',
+    ).firstMatch(normalized);
+    if (match == null) return false;
+
+    final amountText = _normalizeTransferName(match.group(1)!).replaceAll(',', '.');
+    final amount = double.tryParse(amountText);
+    final fromName = _normalizeTransferName(match.group(2)!);
+    final toName = _normalizeTransferName(match.group(3)!);
+    if (amount == null || amount <= 0 || fromName.isEmpty || toName.isEmpty) {
+      throw StateError('صيغة التحويل غير واضحة. قل: حوّل 100 من حساب أحمد إلى حساب محمد');
+    }
+
+    final customers = await DatabaseHelper.instance.activeCustomers();
+    final fromMatches = customers.where(
+      (c) => _normalizeTransferName(c.name) == fromName,
+    ).toList();
+    final toMatches = customers.where(
+      (c) => _normalizeTransferName(c.name) == toName,
+    ).toList();
+    if (fromMatches.length != 1 || toMatches.length != 1 ||
+        fromMatches.first.id == toMatches.first.id) {
+      throw StateError('لم أتمكن من تحديد الحسابين بدقة؛ تأكد من نطق اسمي الحسابين');
+    }
+
+    final accountant = await AccountantService.getAccountantName();
+    await AccountTransferService.createTransfer(
+      fromCustomerId: fromMatches.first.id!,
+      toCustomerId: toMatches.first.id!,
+      amount: amount,
+      accountant: accountant ?? 'غير معروف',
+    );
+    if (mounted) {
+      setState(() {
+        _isProcessing = false;
+        _sessionCompleted = true;
+        _errorMessage = null;
+      });
+      await TtsService.speak('تم تسجيل التحويل');
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تم تسجيل التحويل'), backgroundColor: Colors.green),
+      );
+    }
+    return true;
+  }
+
   // ═══════════════════════════════════════════════════════════
   // معالجة النص
   // ═══════════════════════════════════════════════════════════
   Future<void> _process(String text) async {
     if (text.isEmpty) return;
+
+    // أوامر التحويل لها مسار مستقل ورمز T؛ لا تمر عبر محلل الدين والسداد والمرتجع.
+    if (RegExp(r'^(حول|حوّل|تحويل)\\b').hasMatch(text.trim())) {
+      setState(() { _isProcessing = true; _errorMessage = null; });
+      try {
+        final handled = await _tryProcessAccountTransfer(text);
+        if (handled) return;
+      } catch (e) {
+        if (mounted) setState(() { _isProcessing = false; _errorMessage = e.toString(); });
+        await TtsService.speak(e.toString());
+      }
+      return;
+    }
 
     // افحص الإلغاء قبل الاستعلامات والمسارات المباشرة.
     if (VoiceConversationService.isCancelCommand(text)) {
