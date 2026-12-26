@@ -223,6 +223,11 @@ class _VoiceScreenState extends State<VoiceScreen> {
   }
 
   Future<bool> _tryProcessAccountTransfer(String text) async {
+    if (!await PermissionGate.require(
+      context,
+      'add_transactions',
+      message: 'ليس لديك صلاحية إجراء التحويلات',
+    )) return true;
     final normalized = text.replaceAll('أ', 'ا').replaceAll('إ', 'ا');
     final match = RegExp(
       r'(?:حول|حوّل|تحويل)\s+([0-9٠-٩]+(?:[.,][0-9٠-٩]+)?)\s*(?:ريال\s*)?من\s+(.+?)\s+(?:إلى|الى|ل)\s+(.+)',
