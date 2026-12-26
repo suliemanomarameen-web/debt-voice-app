@@ -1121,6 +1121,9 @@ class _CustomersTabState extends State<CustomersTab> {
           ),
         ],
       ),
+    ),
+  ),
+),
       body: NotificationListener<UserScrollNotification>(
         onNotification: (notification) {
           if (notification.direction == ScrollDirection.reverse &&

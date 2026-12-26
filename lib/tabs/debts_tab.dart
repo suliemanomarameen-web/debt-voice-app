@@ -1018,6 +1018,7 @@ class _DebtsTabState extends State<DebtsTab> {
           ),
         ),
       ),
+    ),
       body: NotificationListener<UserScrollNotification>(
         onNotification: (notification) {
           if (notification.direction == ScrollDirection.reverse &&
