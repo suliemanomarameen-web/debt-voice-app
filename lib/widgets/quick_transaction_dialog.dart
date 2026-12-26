@@ -335,8 +335,30 @@ class QuickTransactionDialog {
 
 
 
+                    const Divider(height: 18),
+
                     // ============ نوع العملية ============
                     SegmentedButton<String>(
+                      style: ButtonStyle(
+                        backgroundColor: MaterialStateProperty.resolveWith<Color?>((states) {
+                          if (!states.contains(MaterialState.selected)) return null;
+                          switch (type) {
+                            case 'debt': return Colors.red.shade100;
+                            case 'payment': return Colors.green.shade100;
+                            case 'return': return Colors.deepOrange.shade100;
+                            default: return null;
+                          }
+                        }),
+                        foregroundColor: MaterialStateProperty.resolveWith<Color?>((states) {
+                          if (!states.contains(MaterialState.selected)) return null;
+                          switch (type) {
+                            case 'debt': return Colors.red.shade900;
+                            case 'payment': return Colors.green.shade900;
+                            case 'return': return Colors.deepOrange.shade900;
+                            default: return null;
+                          }
+                        }),
+                      ),
                       segments: const [
                         ButtonSegment(
                           value: 'debt',
@@ -449,8 +471,6 @@ class QuickTransactionDialog {
                                 }),
                       ),
                     ],
-
-                    const Divider(height: 18),
 
                     // ============ المبلغ ============
                     keepFocusedFieldVisible(TextField(
