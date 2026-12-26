@@ -479,3 +479,5 @@ class AppSettings {
 // ONE_TIME_EXPERIMENTAL_APK_ARTIFACT - linked S/T settlement and account transfer implementation
 
 // ONE_TIME_EXPERIMENTAL_APK_ARTIFACT - final linked S/T operations verification build
+
+// ONE_TIME_EXPERIMENTAL_APK_ARTIFACT - include transfer permission safeguards
