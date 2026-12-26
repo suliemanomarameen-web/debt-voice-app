@@ -477,3 +477,5 @@ class AppSettings {
 // ONE_TIME_EXPERIMENTAL_APK_ARTIFACT - rebuild after correcting cashbox Wrap children
 
 // ONE_TIME_EXPERIMENTAL_APK_ARTIFACT - linked S/T settlement and account transfer implementation
+
+// ONE_TIME_EXPERIMENTAL_APK_ARTIFACT - final linked S/T operations verification build
