@@ -36,13 +36,8 @@ class CashboxService {
       throw ArgumentError('اختر صندوقين مختلفين');
     }
 
-    final debtCode = await CodeService.generateCode('debt');
-    var paymentCode = await CodeService.generateCode('payment');
-    // قد تتطابق البادئتان إذا خصص المستخدم نفس بادئة الدين والسداد.
-    // لا تسمح بتوليد رمز واحد لطرفي التسوية.
-    if (paymentCode != null && paymentCode == debtCode) {
-      paymentCode = await CodeService.generateCode('payment');
-    }
+    // التسوية لها رمز S مستقل؛ لا تستهلك عدادات الدين أو السداد.
+    final settlementCode = await CodeService.generateCode('settlement');
     final database = await DatabaseHelper.instance.database;
     final customerRows = await database.query(
       'customers',
@@ -121,7 +116,7 @@ class CashboxService {
       await txn.insert('transactions', {
         'cloud_id': debtCloudId,
         'customer_id': customerId,
-        'code': debtCode,
+        'code': settlementCode,
         'accountant': accountant,
         'created_from_device': deviceId,
         'source': 'cashbox_settlement',
@@ -140,7 +135,7 @@ class CashboxService {
       await txn.insert('transactions', {
         'cloud_id': paymentCloudId,
         'customer_id': customerId,
-        'code': paymentCode,
+        'code': null,
         'accountant': accountant,
         'created_from_device': deviceId,
         'source': 'cashbox_settlement',
@@ -157,14 +152,9 @@ class CashboxService {
         'is_deleted': 0,
         'created_at': now,
       });
-      if (debtCode != null && debtCode.isNotEmpty) {
+      if (settlementCode != null && settlementCode.isNotEmpty) {
         await txn.insert('used_codes', {
-          'code': debtCode, 'type': 'debt', 'created_at': now,
-        }, conflictAlgorithm: ConflictAlgorithm.ignore);
-      }
-      if (paymentCode != null && paymentCode.isNotEmpty) {
-        await txn.insert('used_codes', {
-          'code': paymentCode, 'type': 'payment', 'created_at': now,
+          'code': settlementCode, 'type': 'settlement', 'created_at': now,
         }, conflictAlgorithm: ConflictAlgorithm.ignore);
       }
       await txn.insert('payment_allocations', {
