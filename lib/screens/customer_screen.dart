@@ -14,6 +14,7 @@ import '../services/logger_service.dart';
 import '../services/cashbox_service.dart';
 import '../services/account_transfer_service.dart';
 import '../widgets/account_transfer_dialog.dart';
+import '../widgets/account_transfer_icon.dart';
 import '../services/pdf_service.dart';
 import '../services/permission_gate.dart';
 import '../services/whatsapp_service.dart';
@@ -421,7 +422,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
 
   String _formatDateTime(String iso) {
     try {
-      final dt = DateTime.parse(iso);
+      final dt = DateTime.parse(iso).toLocal();
       final y = dt.year;
       final m = dt.month.toString().padLeft(2, '0');
       final d = dt.day.toString().padLeft(2, '0');
@@ -2263,11 +2264,11 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
           ? (isDark ? Colors.red.shade300 : Colors.red.shade700)
           : (isDark ? Colors.green.shade300 : Colors.green.shade700);
     }
-    final ratio = _customer.balanceRatio(_balance);
-    if (ratio < 0.5) {
+    if (_balance <= 0) {
       return isDark ? Colors.green.shade300 : Colors.green.shade700;
     }
-    if (ratio < 0.8) {
+    final ratio = _customer.balanceRatio(_balance);
+    if (ratio < 0.70) {
       return isDark ? Colors.amber.shade300 : Colors.amber.shade800;
     }
     return isDark ? Colors.red.shade300 : Colors.red.shade700;
@@ -2287,14 +2288,13 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
           : Colors.green.shade50;
     }
 
-    final ratio = _customer.balanceRatio(_balance);
-
-    if (ratio < 0.5) {
+    if (_balance <= 0) {
       return isDark
           ? Colors.green.shade900.withOpacity(0.3)
           : Colors.green.shade50;
     }
-    if (ratio < 0.8) {
+    final ratio = _customer.balanceRatio(_balance);
+    if (ratio < 0.70) {
       return isDark
           ? Colors.amber.shade900.withOpacity(0.3)
           : Colors.amber.shade50;
@@ -2541,57 +2541,41 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
           ),
           if (_cashboxBalances.isNotEmpty) ...[
             const SizedBox(height: 10),
-            Wrap(
-              alignment: WrapAlignment.center,
-              spacing: 6,
-              runSpacing: 6,
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                ..._cashboxBalances.map((box) {
-                  final value = (box['balance'] as num).toDouble();
-                  final label = value > 0
-                      ? 'عليه'
-                      : value < 0
-                          ? 'له'
-                          : 'متوازن';
-                  final boxColor = value > 0
-                      ? (isDark ? Colors.red.shade300 : Colors.red.shade700)
-                      : value < 0
-                          ? (isDark ? Colors.green.shade300 : Colors.green.shade700)
-                          : theme.colorScheme.onSurfaceVariant;
-                  return Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: boxColor.withOpacity(0.12),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: boxColor.withOpacity(0.4)),
-                    ),
-                    child: Text(
-                      '${box['name']}: ${value.abs().toStringAsFixed(0)} ($label)',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: boxColor,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  );
-                }),
-                if (_cashboxBalances.length > 1)
-                  IconButton(
-                    tooltip: 'تسوية',
-                    onPressed: _showCashboxSettlementDialog,
-                    icon: const Icon(Icons.swap_horiz_rounded),
-                    color: Colors.teal,
-                    iconSize: 20,
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(
-                      minWidth: 34,
-                      minHeight: 34,
-                    ),
-                    visualDensity: VisualDensity.compact,
+                Expanded(
+                  child: Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: _cashboxBalances.map((box) {
+                      final value = (box['balance'] as num).toDouble();
+                      final label = value > 0 ? 'عليه' : value < 0 ? 'له' : 'متوازن';
+                      final boxColor = value > 0
+                          ? (isDark ? Colors.red.shade300 : Colors.red.shade700)
+                          : value < 0
+                              ? (isDark ? Colors.green.shade300 : Colors.green.shade700)
+                              : theme.colorScheme.onSurfaceVariant;
+                      return Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: boxColor.withOpacity(0.12),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: boxColor.withOpacity(0.4)),
+                        ),
+                        child: Text(
+                          '${box['name']}: ${value.abs().toStringAsFixed(0)} ($label)',
+                          style: TextStyle(fontSize: 11, color: boxColor, fontWeight: FontWeight.w600),
+                        ),
+                      );
+                    }).toList(),
                   ),
+                ),
+                if (_cashboxBalances.length > 1) ...[
+                  const SizedBox(width: 6),
+                  _buildSettlementButton(theme),
+                ],
               ],
             ),
           ],
@@ -2928,70 +2912,48 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
                 ],
               ),
               const SizedBox(height: 4),
-              Wrap(
-                spacing: 5,
-                runSpacing: 4,
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  ..._cashboxBalances.map((box) {
-                    final value = (box['balance'] as num).toDouble();
-                    final configuredColor = Color(box['color'] as int);
-                    // لون الملخص يتبع اتجاه الرصيد فقط؛ ألوان الصناديق المعرفة
-                    // وإعدادات اختيار الصندوق في نماذج الإضافة لا تتغير.
-                    final boxColor = directionColor(value, configuredColor);
-                    final label = value > 0 ? 'عليه' : value < 0 ? 'له' : 'متوازن';
-                    return Container(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: isCompact ? 7 : 8,
-                        vertical: isCompact ? 4 : 5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: boxColor.withOpacity(0.10),
-                        borderRadius: BorderRadius.circular(isClassic ? 5 : 9),
-                        border: Border.all(color: boxColor.withOpacity(0.35)),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            box['name']?.toString() ?? 'الصندوق',
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                              color: boxColor,
-                            ),
+                  Expanded(
+                    child: Wrap(
+                      spacing: 5,
+                      runSpacing: 4,
+                      children: _cashboxBalances.map((box) {
+                        final value = (box['balance'] as num).toDouble();
+                        final configuredColor = Color(box['color'] as int);
+                        final boxColor = directionColor(value, configuredColor);
+                        final label = value > 0 ? 'عليه' : value < 0 ? 'له' : 'متوازن';
+                        return Container(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: isCompact ? 7 : 8,
+                            vertical: isCompact ? 4 : 5,
                           ),
-                          const SizedBox(width: 5),
-                          Text(
-                            '${value.abs().toStringAsFixed(0)} ريال',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                              color: boxColor,
-                            ),
+                          decoration: BoxDecoration(
+                            color: boxColor.withOpacity(0.10),
+                            borderRadius: BorderRadius.circular(isClassic ? 5 : 9),
+                            border: Border.all(color: boxColor.withOpacity(0.35)),
                           ),
-                          const SizedBox(width: 3),
-                          Text(
-                            label,
-                            style: TextStyle(fontSize: 9, color: boxColor),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(box['name']?.toString() ?? 'الصندوق',
+                                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: boxColor)),
+                              const SizedBox(width: 5),
+                              Text('${value.abs().toStringAsFixed(0)} ريال',
+                                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: boxColor)),
+                              const SizedBox(width: 3),
+                              Text(label, style: TextStyle(fontSize: 9, color: boxColor)),
+                            ],
                           ),
-                        ],
-                      ),
-                    );
-                  }),
-                  if (_cashboxBalances.length > 1)
-                    IconButton(
-                      tooltip: 'تسوية',
-                      onPressed: _showCashboxSettlementDialog,
-                      icon: const Icon(Icons.swap_horiz_rounded),
-                      color: Colors.teal,
-                      iconSize: 20,
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(
-                        minWidth: 34,
-                        minHeight: 34,
-                      ),
-                      visualDensity: VisualDensity.compact,
+                        );
+                      }).toList(),
                     ),
+                  ),
+                  if (_cashboxBalances.length > 1) ...[
+                    const SizedBox(width: 6),
+                    _buildSettlementButton(theme),
+                  ],
                 ],
               ),
             ],
@@ -3535,6 +3497,70 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
     ]),
   );
 
+  Widget _buildSettlementButton(ThemeData theme) {
+    final color = theme.brightness == Brightness.dark
+        ? Colors.tealAccent.shade400
+        : Colors.teal.shade700;
+    return Container(
+      width: 36,
+      height: 36,
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.13),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: color.withOpacity(0.45)),
+      ),
+      child: IconButton(
+        tooltip: 'تسوية',
+        onPressed: _showCashboxSettlementDialog,
+        padding: EdgeInsets.zero,
+        visualDensity: VisualDensity.compact,
+        icon: Icon(Icons.swap_horiz_rounded, color: color, size: 21),
+      ),
+    );
+  }
+
+  Widget _customerActionButton({
+    required String label,
+    required Widget icon,
+    required Color color,
+    required VoidCallback onPressed,
+  }) {
+    return Expanded(
+      child: SizedBox(
+        height: 68,
+        child: FilledButton(
+          onPressed: onPressed,
+          style: FilledButton.styleFrom(
+            backgroundColor: color,
+            foregroundColor: Colors.white,
+            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 5),
+            minimumSize: Size.zero,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(13),
+            ),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(height: 27, child: Center(child: icon)),
+              const SizedBox(height: 3),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  softWrap: false,
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -3755,49 +3781,35 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
         bottomNavigationBar: !canAddTx
             ? null
             : Padding(
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
                 child: Row(
                   children: [
-                    Expanded(
-                      child: FilledButton.icon(
-                        onPressed: () => _addTransaction('debt'),
-                        icon: const Icon(Icons.add),
-                        label: const Text('دين'),
-                        style: FilledButton.styleFrom(
-                            backgroundColor:
-                                isDark ? Colors.red.shade400 : Colors.red),
-                      ),
+                    _customerActionButton(
+                      label: 'دين',
+                      icon: const Icon(Icons.add, size: 23),
+                      color: isDark ? Colors.red.shade400 : Colors.red,
+                      onPressed: () => _addTransaction('debt'),
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: FilledButton.icon(
-                        onPressed: () => _addTransaction('payment'),
-                        icon: const Icon(Icons.payments),
-                        label: const Text('سداد'),
-                        style: FilledButton.styleFrom(
-                            backgroundColor: isDark
-                                ? Colors.green.shade400
-                                : theme.colorScheme.primary),
-                      ),
+                    const SizedBox(width: 7),
+                    _customerActionButton(
+                      label: 'سداد',
+                      icon: const Icon(Icons.payments, size: 22),
+                      color: isDark ? Colors.green.shade400 : theme.colorScheme.primary,
+                      onPressed: () => _addTransaction('payment'),
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: FilledButton.icon(
-                        onPressed: _showAccountTransferDialog,
-                        icon: const Icon(Icons.swap_horiz),
-                        label: const Text('تحويل'),
-                        style: FilledButton.styleFrom(backgroundColor: Colors.deepPurple),
-                      ),
+                    const SizedBox(width: 7),
+                    _customerActionButton(
+                      label: 'تحويل',
+                      icon: const AccountTransferIcon(size: 25),
+                      color: Colors.deepPurple,
+                      onPressed: _showAccountTransferDialog,
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: FilledButton.icon(
-                        onPressed: () => _addTransaction('return'),
-                        icon: const Icon(Icons.keyboard_return),
-                        label: const Text('مرتجع'),
-                        style: FilledButton.styleFrom(
-                            backgroundColor: Colors.orange),
-                      ),
+                    const SizedBox(width: 7),
+                    _customerActionButton(
+                      label: 'مرتجع',
+                      icon: const Icon(Icons.keyboard_return, size: 22),
+                      color: Colors.orange.shade800,
+                      onPressed: () => _addTransaction('return'),
                     ),
                   ],
                 ),

@@ -64,6 +64,20 @@ class AccountTransferDialog {
     List<Map<String, dynamic>> sourceBoxes = cashboxes
         .map((box) => <String, dynamic>{...box, 'balance': 0.0})
         .toList();
+    List<Map<String, dynamic>> targetBoxes = cashboxes
+        .map((box) => <String, dynamic>{...box, 'balance': 0.0})
+        .toList();
+
+    IconData cashboxIcon(Map<String, dynamic> box) {
+      final name = (box['name'] as String? ?? '').replaceAll('ة', 'ه');
+      if (name.contains('بقال')) return Icons.shopping_cart_outlined;
+      if (name.contains('رصيد') || name.contains('باق')) return Icons.phone_android;
+      return Icons.account_balance_wallet_outlined;
+    }
+
+    Color balanceColor(double value) => value > 0
+        ? Colors.red
+        : value < 0 ? Colors.green : Colors.grey;
 
     Future<void> loadSourceBoxes(int customerId) async {
       final balances = await CashboxService.getCustomerBalances(customerId);
@@ -85,7 +99,23 @@ class AccountTransferDialog {
       }
     }
 
+    Future<void> loadTargetBoxes(int customerId) async {
+      final balances = await CashboxService.getCustomerBalances(customerId);
+      final byId = <String, double>{
+        for (final row in balances)
+          row['cashbox_id'] as String: (row['balance'] as num).toDouble(),
+      };
+      targetBoxes = cashboxes.map((box) {
+        final id = box['cashbox_id'] as String;
+        return <String, dynamic>{...box, 'balance': byId[id] ?? 0.0};
+      }).toList();
+      if (!targetBoxes.any((box) => box['cashbox_id'] == targetCashboxId)) {
+        targetCashboxId = targetBoxes.first['cashbox_id'] as String;
+      }
+    }
+
     if (from != null) await loadSourceBoxes(from!.id!);
+    if (to != null) await loadTargetBoxes(to!.id!);
 
     final result = await showDialog<bool>(
       context: context,
@@ -93,6 +123,8 @@ class AccountTransferDialog {
         builder: (ctx, setState) => Directionality(
           textDirection: TextDirection.rtl,
           child: AlertDialog(
+            insetPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 24),
+            constraints: const BoxConstraints(maxWidth: 560),
             title: Row(
               children: [
                 const AccountTransferIcon(size: 30),
@@ -135,29 +167,32 @@ class AccountTransferDialog {
                     },
                   ),
                   const SizedBox(height: 10),
-                  DropdownButtonFormField<String>(
-                    value: sourceCashboxId,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'صندوق المصدر',
-                      border: OutlineInputBorder(),
-                    ),
-                    items: sourceBoxes.map((box) {
+                  const Align(alignment: Alignment.centerRight, child: Text('صندوق المصدر', style: TextStyle(fontWeight: FontWeight.bold))),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 7,
+                    runSpacing: 7,
+                    children: sourceBoxes.map((box) {
+                      final id = box['cashbox_id'] as String;
                       final value = (box['balance'] as num).toDouble();
-                      final direction = value > 0
-                          ? 'عليه'
-                          : value < 0
-                              ? 'له'
-                              : 'متوازن';
-                      return DropdownMenuItem<String>(
-                        value: box['cashbox_id'] as String,
-                        child: Text(
-                          '${box['name']} — ${value.abs().toStringAsFixed(0)} ريال ($direction)',
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                      final configured = Color(box['color'] as int);
+                      final selected = sourceCashboxId == id;
+                      final direction = value > 0 ? 'عليه' : value < 0 ? 'له' : 'متوازن';
+                      final amountColor = balanceColor(value);
+                      return ChoiceChip(
+                        selected: selected,
+                        onSelected: saving ? null : (_) => setState(() => sourceCashboxId = id),
+                        selectedColor: configured.withOpacity(0.22),
+                        side: BorderSide(color: configured, width: selected ? 2 : 1),
+                        label: Row(mainAxisSize: MainAxisSize.min, children: [
+                          Icon(cashboxIcon(box), size: 17, color: configured),
+                          const SizedBox(width: 5),
+                          Text(box['name'] as String, style: TextStyle(color: configured, fontWeight: FontWeight.w600)),
+                          const SizedBox(width: 5),
+                          Text('${value.abs().toStringAsFixed(0)} ($direction)', style: TextStyle(color: amountColor, fontSize: 11, fontWeight: FontWeight.bold)),
+                        ]),
                       );
                     }).toList(),
-                    onChanged: saving ? null : (v) => setState(() => sourceCashboxId = v),
                   ),
                   const SizedBox(height: 12),
                   DropdownButtonFormField<Customer>(
@@ -172,24 +207,48 @@ class AccountTransferDialog {
                         value: c,
                         child: Text(c.name, overflow: TextOverflow.ellipsis),
                       )).toList(),
-                    onChanged: saving ? null : (v) => setState(() => to = v),
+                    onChanged: saving ? null : (v) async {
+                      if (v == null) return;
+                      setState(() => to = v);
+                      try {
+                        await loadTargetBoxes(v.id!);
+                        if (ctx.mounted) setState(() {});
+                      } catch (e) {
+                        if (ctx.mounted) {
+                          ScaffoldMessenger.of(ctx).showSnackBar(
+                            SnackBar(content: Text('تعذر تحميل أرصدة صناديق الوجهة: $e')),
+                          );
+                        }
+                      }
+                    },
                   ),
                   const SizedBox(height: 10),
-                  DropdownButtonFormField<String>(
-                    value: targetCashboxId,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'صندوق الوجهة',
-                      border: OutlineInputBorder(),
-                    ),
-                    items: cashboxes.map((box) => DropdownMenuItem<String>(
-                      value: box['cashbox_id'] as String,
-                      child: Text(
-                        box['name'] as String,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    )).toList(),
-                    onChanged: saving ? null : (v) => setState(() => targetCashboxId = v),
+                  const Align(alignment: Alignment.centerRight, child: Text('صندوق الوجهة', style: TextStyle(fontWeight: FontWeight.bold))),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 7,
+                    runSpacing: 7,
+                    children: targetBoxes.map((box) {
+                      final id = box['cashbox_id'] as String;
+                      final value = (box['balance'] as num).toDouble();
+                      final configured = Color(box['color'] as int);
+                      final selected = targetCashboxId == id;
+                      final direction = value > 0 ? 'عليه' : value < 0 ? 'له' : 'متوازن';
+                      final amountColor = balanceColor(value);
+                      return ChoiceChip(
+                        selected: selected,
+                        onSelected: saving ? null : (_) => setState(() => targetCashboxId = id),
+                        selectedColor: configured.withOpacity(0.22),
+                        side: BorderSide(color: configured, width: selected ? 2 : 1),
+                        label: Row(mainAxisSize: MainAxisSize.min, children: [
+                          Icon(cashboxIcon(box), size: 17, color: configured),
+                          const SizedBox(width: 5),
+                          Text(box['name'] as String, style: TextStyle(color: configured, fontWeight: FontWeight.w600)),
+                          const SizedBox(width: 5),
+                          Text('${value.abs().toStringAsFixed(0)} ($direction)', style: TextStyle(color: amountColor, fontSize: 11, fontWeight: FontWeight.bold)),
+                        ]),
+                      );
+                    }).toList(),
                   ),
                   const SizedBox(height: 12),
                   TextField(
