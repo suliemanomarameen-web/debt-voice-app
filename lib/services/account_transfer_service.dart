@@ -189,7 +189,7 @@ class AccountTransferService {
     required String accountant,
   }) async {
     final db = await DatabaseHelper.instance.database;
-    final now = DateTime.now().toUtc().toIso8601String();
+    final now = DateTime.now().toIso8601String();
     await db.transaction((txn) async {
       final selectedRows = await txn.query(
         'transactions',
@@ -282,7 +282,7 @@ class AccountTransferService {
       if (ids.length != 2) {
         throw StateError('لا يمكن حذف التحويل نهائياً؛ أحد طرفيه غير موجود');
       }
-      final now = DateTime.now().toUtc().toIso8601String();
+      final now = DateTime.now().toIso8601String();
       for (final id in ids) {
         await txn.insert(
           'deleted_tombstones',
@@ -314,7 +314,7 @@ class AccountTransferService {
     required String accountant,
   }) async {
     final db = await DatabaseHelper.instance.database;
-    final now = DateTime.now().toUtc().toIso8601String();
+    final now = DateTime.now().toIso8601String();
     await db.transaction((txn) async {
       final selectedRows = await txn.query(
         'transactions',

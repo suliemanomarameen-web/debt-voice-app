@@ -185,7 +185,7 @@ class CashboxService {
     required String accountant,
   }) async {
     final database = await DatabaseHelper.instance.database;
-    final now = DateTime.now().toUtc().toIso8601String();
+    final now = DateTime.now().toIso8601String();
     await database.transaction((txn) async {
       final selectedRows = await txn.query(
         'transactions',
