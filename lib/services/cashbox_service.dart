@@ -64,7 +64,8 @@ class CashboxService {
     final settlementId = _uuid.v4();
     final debtCloudId = _uuid.v4();
     final paymentCloudId = _uuid.v4();
-    final now = DateTime.now().toUtc().toIso8601String();
+    // Match debt/payment/return creation: save the device-local creation time.
+    final now = DateTime.now().toIso8601String();
     final deviceId = await DeviceService.getDeviceId();
 
     await database.transaction((txn) async {
