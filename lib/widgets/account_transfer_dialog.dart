@@ -124,7 +124,6 @@ class AccountTransferDialog {
           textDirection: TextDirection.rtl,
           child: AlertDialog(
             insetPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 24),
-            constraints: const BoxConstraints(maxWidth: 560),
             title: Row(
               children: [
                 const AccountTransferIcon(size: 30),
