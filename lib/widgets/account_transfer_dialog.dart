@@ -14,7 +14,7 @@ class AccountTransferDialog {
     int? fromCustomerId,
     int? toCustomerId,
     double? initialAmount,
-    String title = 'تحويل',
+    String title = 'تحويل بين الحسابات',
   }) async {
     if (!await PermissionGate.require(
       context,
@@ -59,6 +59,8 @@ class AccountTransferDialog {
       text: initialAmount == null ? '' : initialAmount.toStringAsFixed(0),
     );
     bool saving = false;
+    final fromSearchController = TextEditingController();
+    final toSearchController = TextEditingController();
     String? sourceCashboxId = cashboxes.first['cashbox_id'] as String;
     String? targetCashboxId = cashboxes.first['cashbox_id'] as String;
     List<Map<String, dynamic>> sourceBoxes = cashboxes
@@ -128,13 +130,25 @@ class AccountTransferDialog {
               children: [
                 const AccountTransferIcon(size: 30),
                 const SizedBox(width: 8),
-                Text(title),
+                const Text('تحويل بين الحسابات'),
               ],
             ),
             content: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  TextField(
+                    controller: fromSearchController,
+                    enabled: !saving,
+                    decoration: const InputDecoration(
+                      labelText: 'ابحث في من الحساب',
+                      prefixIcon: Icon(Icons.search),
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                    onChanged: (_) => setState(() {}),
+                  ),
+                  const SizedBox(height: 8),
                   DropdownButtonFormField<Customer>(
                     value: from,
                     isExpanded: true,
@@ -142,7 +156,7 @@ class AccountTransferDialog {
                       labelText: 'من الحساب',
                       border: OutlineInputBorder(),
                     ),
-                    items: customers.map((c) => DropdownMenuItem(
+                    items: customers.where((c) => c.id == from?.id || c.name.toLowerCase().contains(fromSearchController.text.trim().toLowerCase())).map((c) => DropdownMenuItem(
                       value: c,
                       child: Text(c.name, overflow: TextOverflow.ellipsis),
                     )).toList(),
@@ -166,17 +180,15 @@ class AccountTransferDialog {
                     },
                   ),
                   const SizedBox(height: 10),
-                  const Align(alignment: Alignment.centerRight, child: Text('صندوق المصدر', style: TextStyle(fontWeight: FontWeight.bold))),
                   const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 7,
-                    runSpacing: 7,
-                    children: sourceBoxes.map((box) {
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: sourceBoxes.map((box) {
                       final id = box['cashbox_id'] as String;
                       final value = (box['balance'] as num).toDouble();
                       final configured = Color(box['color'] as int);
                       final selected = sourceCashboxId == id;
-                      final direction = value > 0 ? 'عليه' : value < 0 ? 'له' : 'متوازن';
                       final amountColor = balanceColor(value);
                       return ChoiceChip(
                         selected: selected,
@@ -188,12 +200,25 @@ class AccountTransferDialog {
                           const SizedBox(width: 5),
                           Text(box['name'] as String, style: TextStyle(color: configured, fontWeight: FontWeight.w600)),
                           const SizedBox(width: 5),
-                          Text('${value.abs().toStringAsFixed(0)} ($direction)', style: TextStyle(color: amountColor, fontSize: 11, fontWeight: FontWeight.bold)),
+                          Text('${value < 0 ? '-' : ''}${value.abs().toStringAsFixed(0)}', style: TextStyle(color: amountColor, fontSize: 11, fontWeight: FontWeight.bold)),
                         ]),
                       );
-                    }).toList(),
+                      }).toList(),
+                    ),
                   ),
-                  const SizedBox(height: 12),
+                  const Divider(height: 24, thickness: 1),
+                  TextField(
+                    controller: toSearchController,
+                    enabled: !saving,
+                    decoration: const InputDecoration(
+                      labelText: 'ابحث في إلى الحساب',
+                      prefixIcon: Icon(Icons.search),
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                    onChanged: (_) => setState(() {}),
+                  ),
+                  const SizedBox(height: 8),
                   DropdownButtonFormField<Customer>(
                     value: to,
                     isExpanded: true,
@@ -201,7 +226,7 @@ class AccountTransferDialog {
                       labelText: 'إلى الحساب',
                       border: OutlineInputBorder(),
                     ),
-                    items: customers.where((c) => c.id != from?.id).map((c) =>
+                    items: customers.where((c) => c.id != from?.id && (c.id == to?.id || c.name.toLowerCase().contains(toSearchController.text.trim().toLowerCase()))).map((c) =>
                       DropdownMenuItem(
                         value: c,
                         child: Text(c.name, overflow: TextOverflow.ellipsis),
@@ -222,17 +247,15 @@ class AccountTransferDialog {
                     },
                   ),
                   const SizedBox(height: 10),
-                  const Align(alignment: Alignment.centerRight, child: Text('صندوق الوجهة', style: TextStyle(fontWeight: FontWeight.bold))),
                   const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 7,
-                    runSpacing: 7,
-                    children: targetBoxes.map((box) {
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: targetBoxes.map((box) {
                       final id = box['cashbox_id'] as String;
                       final value = (box['balance'] as num).toDouble();
                       final configured = Color(box['color'] as int);
                       final selected = targetCashboxId == id;
-                      final direction = value > 0 ? 'عليه' : value < 0 ? 'له' : 'متوازن';
                       final amountColor = balanceColor(value);
                       return ChoiceChip(
                         selected: selected,
@@ -244,10 +267,11 @@ class AccountTransferDialog {
                           const SizedBox(width: 5),
                           Text(box['name'] as String, style: TextStyle(color: configured, fontWeight: FontWeight.w600)),
                           const SizedBox(width: 5),
-                          Text('${value.abs().toStringAsFixed(0)} ($direction)', style: TextStyle(color: amountColor, fontSize: 11, fontWeight: FontWeight.bold)),
+                          Text('${value < 0 ? '-' : ''}${value.abs().toStringAsFixed(0)}', style: TextStyle(color: amountColor, fontSize: 11, fontWeight: FontWeight.bold)),
                         ]),
                       );
-                    }).toList(),
+                      }).toList(),
+                    ),
                   ),
                   const SizedBox(height: 12),
                   TextField(
@@ -315,6 +339,8 @@ class AccountTransferDialog {
       ),
     );
     amountController.dispose();
+    fromSearchController.dispose();
+    toSearchController.dispose();
     return result;
   }
 }

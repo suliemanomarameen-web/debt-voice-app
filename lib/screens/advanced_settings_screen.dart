@@ -964,7 +964,7 @@ class _AdvancedSettingsScreenState extends State<AdvancedSettingsScreen> {
                           ? SettingsService.getString(AppSettings.customerScreenDesign)
                           : 'original',
                       items: const [
-                        DropdownMenuItem(value: 'original', child: Text('أصلي (قبل التحسينات)')),
+                        DropdownMenuItem(value: 'original', child: Text('أساسي')),
                         DropdownMenuItem(value: 'compact', child: Text('مدمج')),
                         DropdownMenuItem(value: 'modern', child: Text('حديث')),
                         DropdownMenuItem(value: 'classic', child: Text('تقليدي')),

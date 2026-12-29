@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// أيقونة تحويل دائرية بسهم أخضر وسهم أحمر متعاكسين.
+/// أيقونة تحويل بين حسابين بسهمين متعاكسين باللونين الأحمر والأخضر.
 class AccountTransferIcon extends StatelessWidget {
   final double size;
   const AccountTransferIcon({super.key, this.size = 30});
@@ -18,52 +18,48 @@ class _AccountTransferPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     canvas.save();
     canvas.scale(size.width / 48, size.height / 48);
-
-    final greenPath = Path()
-      ..moveTo(10, 22)
-      ..cubicTo(10, 13, 17, 7, 26, 7)
-      ..cubicTo(31, 7, 35, 9, 38, 13);
+    const red = Color(0xFFE53935);
+    const green = Color(0xFF20A44A);
     final redPath = Path()
-      ..moveTo(38, 26)
-      ..cubicTo(38, 35, 31, 41, 22, 41)
-      ..cubicTo(17, 41, 13, 39, 10, 35);
-
+      ..moveTo(8, 19)
+      ..lineTo(8, 15)
+      ..quadraticBezierTo(8, 8, 15, 8)
+      ..lineTo(35, 8);
+    final greenPath = Path()
+      ..moveTo(40, 29)
+      ..lineTo(40, 33)
+      ..quadraticBezierTo(40, 40, 33, 40)
+      ..lineTo(13, 40);
     final outline = Paint()
       ..color = Colors.white.withOpacity(0.95)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 9
+      ..strokeWidth = 10
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
-    canvas.drawPath(greenPath, outline);
     canvas.drawPath(redPath, outline);
-
-    final green = Paint()
-      ..color = const Color(0xFF16D65A)
+    canvas.drawPath(greenPath, outline);
+    final redPaint = Paint()
+      ..color = red
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 6
+      ..strokeWidth = 7
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
-    final red = Paint()
-      ..color = const Color(0xFFFF4545)
+    final greenPaint = Paint()
+      ..color = green
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 6
+      ..strokeWidth = 7
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
-    canvas.drawPath(greenPath, green);
-    canvas.drawPath(redPath, red);
-
-    final greenHead = Path()
-      ..moveTo(29, 4)
-      ..lineTo(42, 13)
-      ..lineTo(27, 17)
-      ..close();
-    final redHead = Path()
-      ..moveTo(19, 44)
-      ..lineTo(6, 35)
-      ..lineTo(21, 31)
-      ..close();
-    canvas.drawPath(greenHead, Paint()..color = const Color(0xFF16D65A));
-    canvas.drawPath(redHead, Paint()..color = const Color(0xFFFF4545));
+    canvas.drawPath(redPath, redPaint);
+    canvas.drawPath(greenPath, greenPaint);
+    canvas.drawPath(
+      Path()..moveTo(34, 1)..lineTo(46, 8)..lineTo(34, 15)..close(),
+      Paint()..color = red,
+    );
+    canvas.drawPath(
+      Path()..moveTo(14, 33)..lineTo(2, 40)..lineTo(14, 47)..close(),
+      Paint()..color = green,
+    );
     canvas.restore();
   }
 

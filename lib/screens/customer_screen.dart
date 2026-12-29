@@ -2545,31 +2545,33 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Expanded(
-                  child: Wrap(
-                    alignment: WrapAlignment.center,
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: _cashboxBalances.map((box) {
-                      final value = (box['balance'] as num).toDouble();
-                      final label = value > 0 ? 'عليه' : value < 0 ? 'له' : 'متوازن';
-                      final boxColor = value > 0
-                          ? (isDark ? Colors.red.shade300 : Colors.red.shade700)
-                          : value < 0
-                              ? (isDark ? Colors.green.shade300 : Colors.green.shade700)
-                              : theme.colorScheme.onSurfaceVariant;
-                      return Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                        decoration: BoxDecoration(
-                          color: boxColor.withOpacity(0.12),
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: boxColor.withOpacity(0.4)),
-                        ),
-                        child: Text(
-                          '${box['name']}: ${value.abs().toStringAsFixed(0)} ($label)',
-                          style: TextStyle(fontSize: 11, color: boxColor, fontWeight: FontWeight.w600),
-                        ),
-                      );
-                    }).toList(),
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: _cashboxBalances.map((box) {
+                        final value = (box['balance'] as num).toDouble();
+                        final boxColor = value > 0
+                            ? (isDark ? Colors.red.shade300 : Colors.red.shade700)
+                            : value < 0
+                                ? (isDark ? Colors.green.shade300 : Colors.green.shade700)
+                                : theme.colorScheme.onSurfaceVariant;
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 3),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                            decoration: BoxDecoration(
+                              color: boxColor.withOpacity(0.12),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: boxColor.withOpacity(0.4)),
+                            ),
+                            child: Text(
+                              '${box['name']}: ${value < 0 ? '-' : ''}${value.abs().toStringAsFixed(0)}',
+                              style: TextStyle(fontSize: 11, color: boxColor, fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
                   ),
                 ),
                 if (_cashboxBalances.length > 1) ...[
@@ -2916,38 +2918,39 @@ ${t.items.isNotEmpty ? 'الأصناف: ${t.items}\n' : ''}التاريخ: ${_fo
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   Expanded(
-                    child: Wrap(
-                      spacing: 5,
-                      runSpacing: 4,
-                      children: _cashboxBalances.map((box) {
-                        final value = (box['balance'] as num).toDouble();
-                        final configuredColor = Color(box['color'] as int);
-                        final boxColor = directionColor(value, configuredColor);
-                        final label = value > 0 ? 'عليه' : value < 0 ? 'له' : 'متوازن';
-                        return Container(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: isCompact ? 7 : 8,
-                            vertical: isCompact ? 4 : 5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: boxColor.withOpacity(0.10),
-                            borderRadius: BorderRadius.circular(isClassic ? 5 : 9),
-                            border: Border.all(color: boxColor.withOpacity(0.35)),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(box['name']?.toString() ?? 'الصندوق',
-                                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: boxColor)),
-                              const SizedBox(width: 5),
-                              Text('${value.abs().toStringAsFixed(0)} ريال',
-                                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: boxColor)),
-                              const SizedBox(width: 3),
-                              Text(label, style: TextStyle(fontSize: 9, color: boxColor)),
-                            ],
-                          ),
-                        );
-                      }).toList(),
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: _cashboxBalances.map((box) {
+                          final value = (box['balance'] as num).toDouble();
+                          final configuredColor = Color(box['color'] as int);
+                          final boxColor = directionColor(value, configuredColor);
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 2),
+                            child: Container(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: isCompact ? 7 : 8,
+                                vertical: isCompact ? 4 : 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: boxColor.withOpacity(0.10),
+                                borderRadius: BorderRadius.circular(isClassic ? 5 : 9),
+                                border: Border.all(color: boxColor.withOpacity(0.35)),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(box['name']?.toString() ?? 'الصندوق',
+                                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: boxColor)),
+                                  const SizedBox(width: 5),
+                                  Text('${value < 0 ? '-' : ''}${value.abs().toStringAsFixed(0)} ريال',
+                                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: boxColor)),
+                                ],
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      ),
                     ),
                   ),
                   if (_cashboxBalances.length > 1) ...[
