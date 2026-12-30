@@ -8,6 +8,7 @@ import '../services/voice_prompts_service.dart';
 import '../models/log_event.dart';
 import 'logs_screen.dart';
 import 'cashbox_settings_screen.dart';
+import 'inventory_screen.dart';
 import 'voice_prompts_screen.dart';
 import 'whatsapp_templates_screen.dart';
 
@@ -542,6 +543,23 @@ class _AdvancedSettingsScreenState extends State<AdvancedSettingsScreen> {
                   MaterialPageRoute(
                     builder: (_) => const CashboxSettingsScreen(),
                   ),
+                ),
+              ),
+            ),
+            Card(
+              margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              child: ListTile(
+                leading: const CircleAvatar(
+                  child: Icon(Icons.inventory_2_outlined),
+                ),
+                title: const Text('جرد البضاعة'),
+                subtitle: const Text(
+                  'دليل الأصناف والجردات والتقارير والملخص المالي',
+                ),
+                trailing: const Icon(Icons.chevron_left),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const InventoryScreen()),
                 ),
               ),
             ),

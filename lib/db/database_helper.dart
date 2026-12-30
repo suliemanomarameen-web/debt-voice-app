@@ -32,7 +32,7 @@ class DatabaseHelper {
     final path = join(await getDatabasesPath(), file);
     return openDatabase(
       path,
-      version: 21,
+      version: 22,
       onCreate: _createDB,
       onUpgrade: _upgrade,
     );
@@ -257,6 +257,7 @@ class DatabaseHelper {
       await db.execute(
           "CREATE INDEX IF NOT EXISTS idx_pending_notifications_expires ON pending_notifications(expires_at)");
     } catch (_) {}
+    await _createInventoryTables(db);
   }
 
   // ═══════════════════════════════════════════════════════════
@@ -686,8 +687,72 @@ class DatabaseHelper {
         WHERE group_updated_at IS NULL OR group_updated_at = ''
       ''');
     }
+    if (oldV < 22) {
+      await _createInventoryTables(db);
+      debugPrint('✅ [DB] Upgraded to v22 (inventory count module)');
+    }
   }
 
+  Future<void> _createInventoryTables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS inventory_categories(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS inventory_products(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        unit TEXT NOT NULL,
+        category_id INTEGER,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS inventory_sessions(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT,
+        status TEXT NOT NULL DEFAULT 'draft',
+        accountant TEXT,
+        started_at TEXT NOT NULL,
+        approved_at TEXT,
+        cash_amount REAL NOT NULL DEFAULT 0,
+        debts_total REAL NOT NULL DEFAULT 0,
+        extra_due_to_us REAL NOT NULL DEFAULT 0,
+        extra_due_from_us REAL NOT NULL DEFAULT 0,
+        total_value REAL NOT NULL DEFAULT 0,
+        net_position REAL NOT NULL DEFAULT 0,
+        correction_of_id INTEGER,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS inventory_items(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        session_id INTEGER NOT NULL,
+        product_id INTEGER,
+        product_name TEXT NOT NULL,
+        unit TEXT NOT NULL,
+        category_name TEXT NOT NULL DEFAULT 'غير مصنف',
+        quantity REAL,
+        quantity_status TEXT NOT NULL DEFAULT 'not_counted',
+        unit_cost REAL,
+        previous_unit_cost REAL,
+        notes TEXT,
+        included INTEGER NOT NULL DEFAULT 1,
+        total_value REAL NOT NULL DEFAULT 0
+      )
+    ''');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_inventory_products_active ON inventory_products(is_active)');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_inventory_items_session ON inventory_items(session_id)');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_inventory_items_product ON inventory_items(product_id)');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_inventory_sessions_status ON inventory_sessions(status)');
+  }
 
   // ═══════════════════════════════════════════════════════════
   // 🆕 تطبيع الاسم العربي — للبحث الذكي
