@@ -148,37 +148,58 @@ class AccountTransferDialog {
                     ),
                     onChanged: (_) => setState(() {}),
                   ),
-                  const SizedBox(height: 8),
-                  DropdownButtonFormField<Customer>(
-                    value: from,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'من الحساب',
-                      border: OutlineInputBorder(),
-                    ),
-                    items: customers.where((c) => c.id == from?.id || c.name.toLowerCase().contains(fromSearchController.text.trim().toLowerCase())).map((c) => DropdownMenuItem(
-                      value: c,
-                      child: Text(c.name, overflow: TextOverflow.ellipsis),
-                    )).toList(),
-                    onChanged: saving ? null : (v) async {
-                      if (v == null) return;
-                      setState(() {
-                        from = v;
-                        if (to?.id == v.id) to = null;
-                        sourceCashboxId = null;
-                      });
-                      try {
-                        await loadSourceBoxes(v.id!);
-                        if (ctx.mounted) setState(() {});
-                      } catch (e) {
-                        if (ctx.mounted) {
-                          ScaffoldMessenger.of(ctx).showSnackBar(
-                            SnackBar(content: Text('تعذر تحميل أرصدة الصناديق: $e')),
-                          );
-                        }
+                  if (fromSearchController.text.trim().isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Builder(builder: (searchContext) {
+                      final query = fromSearchController.text.trim().toLowerCase();
+                      final matches = customers.where((c) =>
+                          c.id != to?.id && c.name.toLowerCase().contains(query)).toList();
+                      if (matches.isEmpty) {
+                        return const ListTile(
+                          dense: true,
+                          leading: Icon(Icons.search_off),
+                          title: Text('لا توجد حسابات مطابقة'),
+                        );
                       }
-                    },
-                  ),
+                      return ConstrainedBox(
+                        constraints: const BoxConstraints(maxHeight: 180),
+                        child: ListView(
+                          shrinkWrap: true,
+                          children: matches.map((customer) => ListTile(
+                            dense: true,
+                            leading: const Icon(Icons.person_outline),
+                            title: Text(customer.name, overflow: TextOverflow.ellipsis),
+                            selected: from?.id == customer.id,
+                            onTap: saving ? null : () async {
+                              setState(() {
+                                from = customer;
+                                if (to?.id == customer.id) to = null;
+                                sourceCashboxId = null;
+                                fromSearchController.clear();
+                              });
+                              try {
+                                await loadSourceBoxes(customer.id!);
+                                if (ctx.mounted) setState(() {});
+                              } catch (e) {
+                                if (ctx.mounted) {
+                                  ScaffoldMessenger.of(ctx).showSnackBar(
+                                    SnackBar(content: Text('تعذر تحميل أرصدة الصناديق: $e')),
+                                  );
+                                }
+                              }
+                            },
+                          )).toList(),
+                        ),
+                      );
+                    }),
+                  ],
+                  if (from != null)
+                    ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.check_circle_outline, color: Colors.green),
+                      title: Text('من الحساب: ${from!.name}', overflow: TextOverflow.ellipsis),
+                    ),
                   const SizedBox(height: 10),
                   const SizedBox(height: 6),
                   SingleChildScrollView(
@@ -218,34 +239,56 @@ class AccountTransferDialog {
                     ),
                     onChanged: (_) => setState(() {}),
                   ),
-                  const SizedBox(height: 8),
-                  DropdownButtonFormField<Customer>(
-                    value: to,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'إلى الحساب',
-                      border: OutlineInputBorder(),
-                    ),
-                    items: customers.where((c) => c.id != from?.id && (c.id == to?.id || c.name.toLowerCase().contains(toSearchController.text.trim().toLowerCase()))).map((c) =>
-                      DropdownMenuItem(
-                        value: c,
-                        child: Text(c.name, overflow: TextOverflow.ellipsis),
-                      )).toList(),
-                    onChanged: saving ? null : (v) async {
-                      if (v == null) return;
-                      setState(() => to = v);
-                      try {
-                        await loadTargetBoxes(v.id!);
-                        if (ctx.mounted) setState(() {});
-                      } catch (e) {
-                        if (ctx.mounted) {
-                          ScaffoldMessenger.of(ctx).showSnackBar(
-                            SnackBar(content: Text('تعذر تحميل أرصدة صناديق الوجهة: $e')),
-                          );
-                        }
+                  if (toSearchController.text.trim().isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Builder(builder: (searchContext) {
+                      final query = toSearchController.text.trim().toLowerCase();
+                      final matches = customers.where((c) =>
+                          c.id != from?.id && c.name.toLowerCase().contains(query)).toList();
+                      if (matches.isEmpty) {
+                        return const ListTile(
+                          dense: true,
+                          leading: Icon(Icons.search_off),
+                          title: Text('لا توجد حسابات مطابقة'),
+                        );
                       }
-                    },
-                  ),
+                      return ConstrainedBox(
+                        constraints: const BoxConstraints(maxHeight: 180),
+                        child: ListView(
+                          shrinkWrap: true,
+                          children: matches.map((customer) => ListTile(
+                            dense: true,
+                            leading: const Icon(Icons.person_outline),
+                            title: Text(customer.name, overflow: TextOverflow.ellipsis),
+                            selected: to?.id == customer.id,
+                            onTap: saving ? null : () async {
+                              setState(() {
+                                to = customer;
+                                toSearchController.clear();
+                              });
+                              try {
+                                await loadTargetBoxes(customer.id!);
+                                if (ctx.mounted) setState(() {});
+                              } catch (e) {
+                                if (ctx.mounted) {
+                                  ScaffoldMessenger.of(ctx).showSnackBar(
+                                    SnackBar(content: Text('تعذر تحميل أرصدة صناديق الوجهة: $e')),
+                                  );
+                                }
+                              }
+                            },
+                          )).toList(),
+                        ),
+                      );
+                    }),
+                  ],
+                  if (to != null)
+                    ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.check_circle_outline, color: Colors.green),
+                      title: Text('إلى الحساب: ${to!.name}', overflow: TextOverflow.ellipsis),
+                    ),
                   const SizedBox(height: 10),
                   const SizedBox(height: 6),
                   SingleChildScrollView(
