@@ -32,7 +32,7 @@ class DatabaseHelper {
     final path = join(await getDatabasesPath(), file);
     return openDatabase(
       path,
-      version: 23,
+      version: 24,
       onCreate: _createDB,
       onUpgrade: _upgrade,
     );
@@ -716,7 +716,39 @@ class DatabaseHelper {
       await db.execute('CREATE INDEX IF NOT EXISTS idx_inventory_extra_debts_session ON inventory_extra_debts(session_id)');
       debugPrint('✅ [DB] Upgraded to v23 (per-person inventory debts)');
     }
-  }
+
+    if (oldV < 24) {
+      await db.execute('''
+        CREATE TABLE IF NOT EXISTS inventory_product_units(
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          product_id INTEGER NOT NULL,
+          unit_name TEXT NOT NULL,
+          conversion_factor REAL NOT NULL DEFAULT 1,
+          is_base INTEGER NOT NULL DEFAULT 0,
+          sort_order INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        )
+      ''');
+      await _addColumnIfMissing(db, 'inventory_items', 'selected_unit_id', 'INTEGER');
+      await _addColumnIfMissing(db, 'inventory_items', 'unit_conversion_factor', 'REAL NOT NULL DEFAULT 1');
+      await _addColumnIfMissing(db, 'inventory_items', 'unit_cost_snapshot_name', 'TEXT');
+      final products = await db.query('inventory_products');
+      for (final product in products) {
+        final existing = await db.query('inventory_product_units',
+          columns: ['id'], where: 'product_id = ?', whereArgs: [product['id']], limit: 1);
+        if (existing.isEmpty) {
+          final now = DateTime.now().toIso8601String();
+          await db.insert('inventory_product_units', {
+            'product_id': product['id'], 'unit_name': product['unit'],
+            'conversion_factor': 1, 'is_base': 1, 'sort_order': 0,
+            'created_at': now, 'updated_at': now,
+          });
+        }
+      }
+      await db.execute('CREATE INDEX IF NOT EXISTS idx_inventory_product_units_product ON inventory_product_units(product_id)');
+      debugPrint('✅ [DB] Upgraded to v24 (multiple product units)');
+    }  }
 
   Future<void> _createInventoryTables(Database db) async {
     await db.execute('''
@@ -733,6 +765,18 @@ class DatabaseHelper {
         unit TEXT NOT NULL,
         category_id INTEGER,
         is_active INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS inventory_product_units(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        product_id INTEGER NOT NULL,
+        unit_name TEXT NOT NULL,
+        conversion_factor REAL NOT NULL DEFAULT 1,
+        is_base INTEGER NOT NULL DEFAULT 0,
+        sort_order INTEGER NOT NULL DEFAULT 0,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       )
@@ -768,6 +812,9 @@ class DatabaseHelper {
         quantity_status TEXT NOT NULL DEFAULT 'not_counted',
         unit_cost REAL,
         previous_unit_cost REAL,
+        selected_unit_id INTEGER,
+        unit_conversion_factor REAL NOT NULL DEFAULT 1,
+        unit_cost_snapshot_name TEXT,
         notes TEXT,
         included INTEGER NOT NULL DEFAULT 1,
         total_value REAL NOT NULL DEFAULT 0
@@ -786,6 +833,7 @@ class DatabaseHelper {
     ''');
     await db.execute('CREATE INDEX IF NOT EXISTS idx_inventory_extra_debts_session ON inventory_extra_debts(session_id)');
     await db.execute('CREATE INDEX IF NOT EXISTS idx_inventory_products_active ON inventory_products(is_active)');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_inventory_product_units_product ON inventory_product_units(product_id)');
     await db.execute('CREATE INDEX IF NOT EXISTS idx_inventory_items_session ON inventory_items(session_id)');
     await db.execute('CREATE INDEX IF NOT EXISTS idx_inventory_items_product ON inventory_items(product_id)');
     await db.execute('CREATE INDEX IF NOT EXISTS idx_inventory_sessions_status ON inventory_sessions(status)');
