@@ -13,6 +13,7 @@ class _InventoryScreenState extends State<InventoryScreen>{
   List<Map<String,dynamic>> categories=[],products=[],sessions=[],items=[];
   Map<String,dynamic>? session;
   Map<String,dynamic> summary={};
+  List<Map<String,dynamic>> extraDebts=[];
   bool loading=true;
   String search='',categoryFilter='الكل',sort='name';
   final searchCtrl=TextEditingController(),cashCtrl=TextEditingController(),toCtrl=TextEditingController(),fromCtrl=TextEditingController();
@@ -34,9 +35,16 @@ class _InventoryScreenState extends State<InventoryScreen>{
       if(wanted!=null)selected=await InventoryService.getSession(wanted);
       if(selected==null){for(final x in sessions){if(x['status']=='draft'){selected=x;break;}}}
       session=selected;
-      if(selected!=null){items=await InventoryService.getItems(selected['id'] as int);summary=await InventoryService.getSummary(selected['id'] as int);
-        cashCtrl.text=money(selected['cash_amount']);toCtrl.text=money(selected['extra_due_to_us']);fromCtrl.text=money(selected['extra_due_from_us']);
-      }else{items=[];summary={};cashCtrl.clear();toCtrl.clear();fromCtrl.clear();}
+      if(selected!=null){
+        final selectedId=selected['id'] as int;
+        if(selected['status']=='draft') await InventoryService.ensureDraftItemsFromCatalogue(selectedId);
+        items=await InventoryService.getItems(selectedId);
+        summary=await InventoryService.getSummary(selectedId);
+        extraDebts=await InventoryService.getExtraDebts(selectedId);
+        cashCtrl.text=money(selected['cash_amount']);
+        final totals=await InventoryService.getExtraDebtTotals(selectedId);
+        toCtrl.text=money(totals['due_to_us']);fromCtrl.text=money(totals['due_from_us']);
+      }else{items=[];summary={};extraDebts=[];cashCtrl.clear();toCtrl.clear();fromCtrl.clear();}
     }catch(e){snack('تعذر تحميل بيانات الجرد: '+e.toString(),Colors.red);}
     if(mounted)setState(()=>loading=false);
   }
@@ -66,7 +74,9 @@ class _InventoryScreenState extends State<InventoryScreen>{
     double value(TextEditingController c)=>double.tryParse(c.text.replaceAll(',','.'))??0;
     if(value(cashCtrl)<0||value(toCtrl)<0||value(fromCtrl)<0){snack('لا يمكن إدخال مبلغ سالب');return;}
     final id=session!['id'] as int;
-    await InventoryService.saveFinancials(sessionId:id,cashAmount:value(cashCtrl),extraDueToUs:value(toCtrl),extraDueFromUs:value(fromCtrl));
+    final totals=await InventoryService.getExtraDebtTotals(id);
+    await InventoryService.saveFinancials(sessionId:id,cashAmount:value(cashCtrl),
+      extraDueToUs:totals['due_to_us']??0,extraDueFromUs:totals['due_from_us']??0);
     await load(id:id);snack('تم حفظ المبالغ',Colors.green);
   }
 
@@ -88,6 +98,38 @@ class _InventoryScreenState extends State<InventoryScreen>{
       title:const Text('حذف المسودة؟'),content:const Text('سيتم حذف المسودة وبنودها فقط.'),
       actions:[TextButton(onPressed:()=>Navigator.pop(x,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(x,true),child:const Text('حذف'))])));
     if(ok==true){await InventoryService.deleteDraft(session!['id'] as int);await load();}
+  }
+
+  Future<void> editExtraDebt([Map<String,dynamic>? debt])async{
+    if(session==null||session!['status']!='draft')return;
+    final person=TextEditingController(text:debt?['person_name']?.toString()??'');
+    final dueTo=TextEditingController(text:money(debt?['due_to_us']));
+    final dueFrom=TextEditingController(text:money(debt?['due_from_us']));
+    final ok=await showDialog<bool>(context:context,builder:(x)=>Directionality(textDirection:TextDirection.rtl,
+      child:AlertDialog(title:Text(debt==null?'إضافة دين لشخص':'تعديل دين شخص'),
+        content:Column(mainAxisSize:MainAxisSize.min,children:[
+          TextField(controller:person,decoration:const InputDecoration(labelText:'اسم الشخص')),
+          TextField(controller:dueTo,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:const InputDecoration(labelText:'له (للمحل)')),
+          TextField(controller:dueFrom,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:const InputDecoration(labelText:'عليه (على المحل)')),
+        ]),
+        actions:[TextButton(onPressed:()=>Navigator.pop(x,false),child:const Text('إلغاء')),
+          FilledButton(onPressed:()=>Navigator.pop(x,true),child:const Text('حفظ'))])));
+    if(ok!=true)return;
+    final to=double.tryParse(dueTo.text.trim().replaceAll(',','.'))??-1;
+    final from=double.tryParse(dueFrom.text.trim().replaceAll(',','.'))??-1;
+    try{
+      final id=session!['id'] as int;
+      await InventoryService.saveExtraDebt(id:debt?['id'] as int?,sessionId:id,
+        personName:person.text,dueToUs:to,dueFromUs:from);
+      await saveFinancials();await load(id:id);
+    }catch(e){snack('تعذر حفظ الدين: '+e.toString(),Colors.red);}
+  }
+
+  Future<void> removeExtraDebt(Map<String,dynamic> debt)async{
+    if(session==null)return;
+    final id=session!['id'] as int;
+    await InventoryService.deleteExtraDebt(debt['id'] as int,id);
+    await saveFinancials();await load(id:id);
   }
 
   Future<void> addCategory()async{final v=await ask('تصنيف جديد','اسم التصنيف');if(v!=null&&v.isNotEmpty){await InventoryService.saveCategory(v);await load();}}
@@ -137,8 +179,8 @@ class _InventoryScreenState extends State<InventoryScreen>{
       bottom:const TabBar(tabs:[Tab(text:'الجرد الحالي'),Tab(text:'دليل الأصناف'),Tab(text:'سجل الجرد')])),
     body:loading?const Center(child:CircularProgressIndicator()):TabBarView(children:[currentTab(),productsTab(),historyTab()]))));
 
-  Widget metric(String label,String value)=>SizedBox(width:130,child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-    Text(label,style:const TextStyle(color:Colors.grey,fontSize:12)),Text(value,style:const TextStyle(fontWeight:FontWeight.bold,fontSize:17))]));
+  Widget metric(String label,String value)=>SizedBox(width:110,child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+    Text(label,style:const TextStyle(color:Colors.grey,fontSize:10)),Text(value,style:const TextStyle(fontWeight:FontWeight.bold,fontSize:14))]));
   Widget moneyField(String label,TextEditingController c,bool enabled)=>Padding(padding:const EdgeInsets.symmetric(vertical:4),child:TextField(
     controller:c,enabled:enabled,keyboardType:const TextInputType.numberWithOptions(decimal:true),
     inputFormatters:[FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}'))],
@@ -152,30 +194,42 @@ class _InventoryScreenState extends State<InventoryScreen>{
     final draft=s['status']=='draft',total=n(summary['total_value']);
     final count=(summary['total_items'] as num? ??0).toInt(),counted=(summary['counted_items'] as num? ??0).toInt(),missing=(summary['uncounted_items'] as num? ??0).toInt();
     final cash=n(s['cash_amount']),debts=n(s['debts_total']),toUs=n(s['extra_due_to_us']),fromUs=n(s['extra_due_from_us']),net=total+cash+debts+toUs-fromUs;
-    return ListView(padding:const EdgeInsets.all(10),children:[
-      Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+    return ListView(padding:const EdgeInsets.all(6),children:[
+      Card(margin:const EdgeInsets.only(bottom:6),child:Padding(padding:const EdgeInsets.all(7),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
         Row(children:[Expanded(child:Text(titleOf(s),style:const TextStyle(fontWeight:FontWeight.bold,fontSize:17))),Chip(label:Text(statusOf(s['status'].toString())))]),
         Text('المحاسب: '+(s['accountant']?.toString()??'غير محدد')),Text('بدء الجرد: '+s['started_at'].toString()),
         if(s['approved_at']!=null)Text('اعتماد الجرد: '+s['approved_at'].toString()),
       ]))),
-      Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Card(margin:const EdgeInsets.only(bottom:6),child:Padding(padding:const EdgeInsets.all(7),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
         const Text('ملخص الجرد',style:TextStyle(fontWeight:FontWeight.bold)),
         Wrap(spacing:12,runSpacing:10,children:[metric('قيمة البضاعة',money(total)),metric('عدد الأصناف',count.toString()),metric('تم جردها',counted.toString()),metric('متبقية',missing.toString())]),
         const Divider(),const Text('قيمة كل تصنيف',style:TextStyle(fontWeight:FontWeight.bold)),
         ...((summary['categories'] as List? ??[]).map((c)=>ListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text(c['category_name'].toString()),subtitle:Text(c['item_count'].toString()+' صنف'),trailing:Text(money(c['total_value']))))),
       ]))),
-      Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(children:[
+      Card(margin:const EdgeInsets.only(bottom:6),child:Padding(padding:const EdgeInsets.all(7),child:Column(children:[
         const Align(alignment:Alignment.centerRight,child:Text('الملخص المالي وقت الجرد',style:TextStyle(fontWeight:FontWeight.bold,fontSize:16))),
         moneyField('النقد الموجود',cashCtrl,draft),
         ListTile(dense:true,contentPadding:EdgeInsets.zero,title:const Text('إجمالي الديون المسجلة في التطبيق'),trailing:Text(money(debts))),
-        moneyField('ديون إضافية له (للمحل)',toCtrl,draft),moneyField('ديون إضافية عليه (على المحل)',fromCtrl,draft),
-        if(draft)Align(alignment:Alignment.centerLeft,child:TextButton.icon(onPressed:saveFinancials,icon:const Icon(Icons.save),label:const Text('حفظ المبالغ'))),
+        const Divider(height:10),
+        Row(children:[const Expanded(child:Text('الديون الإضافية غير المسجلة',style:TextStyle(fontWeight:FontWeight.w600))),
+          if(draft)IconButton.visualDensity:VisualDensity.compact(onPressed:()=>editExtraDebt(),icon:const Icon(Icons.person_add_alt_1),tooltip:'إضافة شخص')]),
+        ...extraDebts.map((d)=>ListTile(dense:true,visualDensity:VisualDensity.compact,contentPadding:EdgeInsets.zero,
+          title:Text(d['person_name'].toString(),style:const TextStyle(fontSize:13)),
+          subtitle:Text('له: '+money(d['due_to_us'])+'  •  عليه: '+money(d['due_from_us']),style:const TextStyle(fontSize:11)),
+          trailing:draft?PopupMenuButton<String>(onSelected:(v){if(v=='edit')editExtraDebt(d);if(v=='delete')removeExtraDebt(d);},
+            itemBuilder:(_)=>const[PopupMenuItem(value:'edit',child:Text('تعديل')),PopupMenuItem(value:'delete',child:Text('حذف'))]):null)),
+        if(extraDebts.isEmpty)const Align(alignment:Alignment.centerRight,child:Text('لا توجد ديون إضافية مسجلة',style:TextStyle(color:Colors.grey,fontSize:11))),
+        if(draft)Align(alignment:Alignment.centerLeft,child:TextButton.icon(onPressed:saveFinancials,icon:const Icon(Icons.save,size:18),label:const Text('حفظ المبالغ'))),
         const Divider(),ListTile(contentPadding:EdgeInsets.zero,title:const Text('صافي الوضع المالي',style:TextStyle(fontWeight:FontWeight.bold)),
           subtitle:const Text('البضاعة + النقد + الديون + له − عليه'),trailing:Text(money(net),style:TextStyle(fontSize:18,fontWeight:FontWeight.bold,color:net>=0?Colors.green:Colors.red))),
         if(!draft)const Text('لقطة تاريخية ثابتة لا تتغير بتغير دفتر الديون.',style:TextStyle(color:Colors.grey,fontSize:11)),
       ]))),
-      if(draft)Row(children:[Expanded(child:TextField(controller:searchCtrl,decoration:const InputDecoration(prefixIcon:Icon(Icons.search),labelText:'بحث عن صنف',border:OutlineInputBorder()),onChanged:(v)=>setState(()=>search=v))),
-        IconButton.filled(onPressed:addProductToSession,icon:const Icon(Icons.add),tooltip:'إضافة صنف')]),
+      if(draft)Row(children:[Expanded(child:TextField(controller:searchCtrl,
+        decoration:InputDecoration(isDense:true,prefixIcon:const Icon(Icons.search,size:19),labelText:'بحث عن صنف',
+          border:const OutlineInputBorder(),suffixIcon:search.isEmpty?null:IconButton(icon:const Icon(Icons.close,size:18),
+            onPressed:(){searchCtrl.clear();setState(()=>search='');})),
+        onChanged:(v)=>setState(()=>search=v))),
+        IconButton.filled(visualDensity:VisualDensity.compact,onPressed:addProductToSession,icon:const Icon(Icons.add),tooltip:'إضافة صنف')]),
       if(draft)Row(children:[
         Expanded(child:DropdownButtonFormField<String>(value:categoryFilter,decoration:const InputDecoration(labelText:'التصنيف',isDense:true),
           items:['الكل',...categories.map((c)=>c['name'].toString()).toSet()].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setState(()=>categoryFilter=v??'الكل'))),
@@ -184,8 +238,11 @@ class _InventoryScreenState extends State<InventoryScreen>{
       ...visibleItems.map((i)=>InventoryItemCard(key:ValueKey(i['id']),item:i,editable:draft,
         onSave:(c,q,p,note)async{final id=s['id'] as int;await InventoryService.updateItem(itemId:i['id'] as int,counted:c,quantity:q,unitCost:p,notes:note);await load(id:id);},
         onInclude:(v)async{final id=s['id'] as int;await InventoryService.setItemIncluded(i['id'] as int,v);await load(id:id);})),
-      if(draft)FilledButton.icon(onPressed:approve,icon:const Icon(Icons.verified),label:const Text('اعتماد الجرد')),
-      if(draft)TextButton.icon(onPressed:deleteDraft,icon:const Icon(Icons.delete_outline),label:const Text('حذف المسودة')),
+      if(draft)Padding(padding:const EdgeInsets.only(top:6,bottom:8),child:Row(children:[
+        Expanded(child:FilledButton.icon(onPressed:approve,icon:const Icon(Icons.verified,size:18),label:const Text('اعتماد الجرد'))),
+        const SizedBox(width:8),
+        Expanded(child:OutlinedButton.icon(onPressed:deleteDraft,icon:const Icon(Icons.delete_outline,size:18),label:const Text('حذف المسودة'))),
+      ])),
     ]);
   }
 
