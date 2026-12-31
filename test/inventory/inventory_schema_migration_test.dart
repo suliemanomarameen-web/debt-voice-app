@@ -10,7 +10,7 @@ import 'package:debt_voice_app/services/inventory_service.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('inventory migration, snapshot totals and historic comparison', () async {
+  test('inventory migration, unit loading from read-only rows, snapshot totals and historic comparison', () async {
     sqfliteFfiInit();
     sqflite.databaseFactory = databaseFactoryFfi;
     final dir = await Directory.systemTemp.createTemp('inventory_module_test_');
