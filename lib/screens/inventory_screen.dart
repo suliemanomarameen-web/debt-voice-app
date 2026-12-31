@@ -115,8 +115,8 @@ class _InventoryScreenState extends State<InventoryScreen>{
         actions:[TextButton(onPressed:()=>Navigator.pop(x,false),child:const Text('إلغاء')),
           FilledButton(onPressed:()=>Navigator.pop(x,true),child:const Text('حفظ'))])));
     if(ok!=true)return;
-    final to=dueTo.text.trim().isEmpty?0:(double.tryParse(dueTo.text.trim().replaceAll(',','.'))??-1);
-    final from=dueFrom.text.trim().isEmpty?0:(double.tryParse(dueFrom.text.trim().replaceAll(',','.'))??-1);
+    final to=dueTo.text.trim().isEmpty?0.0:(double.tryParse(dueTo.text.trim().replaceAll(',','.'))??-1.0);
+    final from=dueFrom.text.trim().isEmpty?0.0:(double.tryParse(dueFrom.text.trim().replaceAll(',','.'))??-1.0);
     try{
       final id=session!['id'] as int;
       await InventoryService.saveExtraDebt(id:debt?['id'] as int?,sessionId:id,
@@ -360,7 +360,7 @@ class _InventoryItemCardState extends State<InventoryItemCard>{
           const SizedBox(width:8),Expanded(child:TextField(controller:cost,keyboardType:const TextInputType.numberWithOptions(decimal:true),inputFormatters:[FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}'))],decoration:const InputDecoration(labelText:'سعر التكلفة',border:OutlineInputBorder(),isDense:true),onChanged:(_)=>scheduleAutoSave())),
         ]),
         const SizedBox(height:3),TextField(controller:notes,decoration:const InputDecoration(labelText:'ملاحظات الصنف',border:OutlineInputBorder(),isDense:true),onChanged:(_)=>scheduleAutoSave()),
-        Align(alignment:Alignment.centerLeft,child:FilledButton.tonal(visualDensity:VisualDensity.compact,onPressed:busy||!included?null:save,child:busy?const SizedBox(width:14,height:14,child:CircularProgressIndicator(strokeWidth:2)):const Text('حفظ'))),
+        Align(alignment:Alignment.centerLeft,child:FilledButton.tonal(style:const ButtonStyle(visualDensity:VisualDensity.compact),onPressed:busy||!included?null:save,child:busy?const SizedBox(width:14,height:14,child:CircularProgressIndicator(strokeWidth:2)):const Text('حفظ'))),
       ],
     ])));
   }
