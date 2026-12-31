@@ -41,6 +41,7 @@ void main() {
     final first = await InventoryService.createSession(name: 'الجرد الأول', accountant: 'محاسب');
     var items = await InventoryService.getItems(first);
     expect(items, hasLength(1));
+    expect(items.single['available_units'], hasLength(2));
     await InventoryService.updateItem(itemId: items.single['id'] as int, counted: true, quantity: 3.5, unitCost: 2000, notes: 'سليم');
     await InventoryService.saveFinancials(sessionId: first, cashAmount: 100, extraDueToUs: 50, extraDueFromUs: 10);
     await InventoryService.saveExtraDebt(sessionId: first, personName: 'مورد أول', dueToUs: 50, dueFromUs: 10);
