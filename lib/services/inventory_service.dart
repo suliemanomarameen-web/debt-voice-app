@@ -79,6 +79,20 @@ class InventoryService {
         'net_position': 0, 'correction_of_id': correctionOfSessionId,
         'created_at': now, 'updated_at': now,
       });
+      if (correctionOfSessionId != null) {
+        final oldDebts = await txn.query('inventory_extra_debts',
+            where: 'session_id = ?', whereArgs: [correctionOfSessionId]);
+        for (final debt in oldDebts) {
+          await txn.insert('inventory_extra_debts', {
+            'session_id': sessionId,
+            'person_name': debt['person_name'],
+            'due_to_us': debt['due_to_us'] ?? 0,
+            'due_from_us': debt['due_from_us'] ?? 0,
+            'created_at': now,
+            'updated_at': now,
+          });
+        }
+      }
       List<Map<String, Object?>> sourceItems;
       if (correctionOfSessionId != null || copyNamesUnitsFromSessionId != null) {
         final sourceId = correctionOfSessionId ?? copyNamesUnitsFromSessionId!;
@@ -208,6 +222,92 @@ class InventoryService {
     }, where: 'id = ?', whereArgs: [sessionId]);
   }
 
+  /// Adds catalogue items created after a draft was started without duplicating
+  /// items already present (including items intentionally excluded from totals).
+  static Future<void> ensureDraftItemsFromCatalogue(int sessionId) async {
+    final db = await _db;
+    await db.transaction((txn) async {
+      final sessions = await txn.query('inventory_sessions',
+          columns: ['status'], where: 'id = ?', whereArgs: [sessionId], limit: 1);
+      if (sessions.isEmpty || sessions.first['status'] != 'draft') return;
+      final products = await txn.query('inventory_products',
+          where: 'is_active = 1', orderBy: 'name COLLATE NOCASE');
+      for (final product in products) {
+        final existing = await txn.query('inventory_items',
+            columns: ['id'], where: 'session_id = ? AND product_id = ?',
+            whereArgs: [sessionId, product['id']], limit: 1);
+        if (existing.isNotEmpty) continue;
+        await txn.insert('inventory_items', {
+          'session_id': sessionId, 'product_id': product['id'],
+          'product_name': product['name'], 'unit': product['unit'],
+          'category_name': await _categoryName(txn, product['category_id'] as int?) ?? 'غير مصنف',
+          'quantity': null, 'quantity_status': 'not_counted',
+          'unit_cost': null, 'previous_unit_cost': null,
+          'notes': '', 'included': 1, 'total_value': 0,
+        });
+      }
+    });
+  }
+
+  static Future<List<Map<String, dynamic>>> getExtraDebts(int sessionId) async {
+    final db = await _db;
+    return db.query('inventory_extra_debts',
+        where: 'session_id = ?', whereArgs: [sessionId],
+        orderBy: 'person_name COLLATE NOCASE,id');
+  }
+
+  static Future<int> saveExtraDebt({
+    int? id, required int sessionId, required String personName,
+    required double dueToUs, required double dueFromUs,
+  }) async {
+    final db = await _db;
+    final name = personName.trim();
+    if (name.isEmpty) throw ArgumentError('اسم الشخص مطلوب');
+    if (!dueToUs.isFinite || !dueFromUs.isFinite || dueToUs < 0 || dueFromUs < 0) {
+      throw ArgumentError('المبالغ يجب أن تكون صفراً أو أكثر');
+    }
+    final sessions = await db.query('inventory_sessions',
+        columns: ['status'], where: 'id = ?', whereArgs: [sessionId], limit: 1);
+    if (sessions.isEmpty || sessions.first['status'] != 'draft') {
+      throw StateError('يمكن تعديل الديون في المسودة فقط');
+    }
+    final now = DateTime.now().toIso8601String();
+    final values = <String, Object?>{
+      'session_id': sessionId, 'person_name': name,
+      'due_to_us': dueToUs, 'due_from_us': dueFromUs, 'updated_at': now,
+    };
+    if (id == null) {
+      values['created_at'] = now;
+      return db.insert('inventory_extra_debts', values);
+    }
+    return db.update('inventory_extra_debts', values,
+        where: 'id = ? AND session_id = ?', whereArgs: [id, sessionId]);
+  }
+
+  static Future<void> deleteExtraDebt(int id, int sessionId) async {
+    final db = await _db;
+    final sessions = await db.query('inventory_sessions',
+        columns: ['status'], where: 'id = ?', whereArgs: [sessionId], limit: 1);
+    if (sessions.isEmpty || sessions.first['status'] != 'draft') {
+      throw StateError('يمكن تعديل الديون في المسودة فقط');
+    }
+    await db.delete('inventory_extra_debts',
+        where: 'id = ? AND session_id = ?', whereArgs: [id, sessionId]);
+  }
+
+  static Future<Map<String, double>> getExtraDebtTotals(int sessionId) async {
+    final db = await _db;
+    final rows = await db.rawQuery('''
+      SELECT COALESCE(SUM(due_to_us),0) AS due_to_us,
+             COALESCE(SUM(due_from_us),0) AS due_from_us
+      FROM inventory_extra_debts WHERE session_id=?
+    ''', [sessionId]);
+    return {
+      'due_to_us': (rows.first['due_to_us'] as num).toDouble(),
+      'due_from_us': (rows.first['due_from_us'] as num).toDouble(),
+    };
+  }
+
   static Future<Map<String, dynamic>> getSummary(int sessionId) async {
     final db = await _db;
     final rows = await db.rawQuery('''
@@ -237,8 +337,9 @@ class InventoryService {
         : (session['debts_total'] as num? ?? 0).toDouble();
     final summary = await getSummary(sessionId);
     final cash = (session['cash_amount'] as num? ?? 0).toDouble();
-    final extraToUs = (session['extra_due_to_us'] as num? ?? 0).toDouble();
-    final extraFromUs = (session['extra_due_from_us'] as num? ?? 0).toDouble();
+    final extraTotals = await getExtraDebtTotals(sessionId);
+    final extraToUs = extraTotals['due_to_us'] ?? 0;
+    final extraFromUs = extraTotals['due_from_us'] ?? 0;
     final stock = (summary['total_value'] as num).toDouble();
     final now = DateTime.now().toIso8601String();
     await db.update('inventory_sessions', {
