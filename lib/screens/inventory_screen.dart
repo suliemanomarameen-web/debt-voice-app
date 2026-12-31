@@ -406,7 +406,7 @@ class _InventoryItemCardState extends State<InventoryItemCard>{
     if(old!=null&&p!=null&&old!=p&&!await confirm('تغيير سعر التكلفة','السعر السابق '+old.toString()+' والجديد '+p.toString()+'. هل تؤكد؟'))return;
     final prev=widget.item['previous_unit_cost']==null?null:(widget.item['previous_unit_cost'] as num).toDouble();
     if(prev!=null&&prev>0&&p!=null&&((p-prev).abs()/prev)>=.20&&!await confirm('تنبيه اختلاف السعر','السعر السابق '+prev.toString()+' والجديد '+p.toString()+'. الاختلاف 20% أو أكثر. هل تؤكد؟'))return;
-    setState(()=>busy=true);try{await widget.onSave(counted,q,p,notes.text,selectedUnitId,selectedUnit?['unit_name']?.toString()??i['unit'].toString(),(selectedUnit?['conversion_factor'] as num?)?.toDouble()??1);}finally{if(mounted)setState(()=>busy=false);}
+    setState(()=>busy=true);try{await widget.onSave(counted,q,p,notes.text,selectedUnitId,selectedUnit?['unit_name']?.toString()??widget.item['unit'].toString(),(selectedUnit?['conversion_factor'] as num?)?.toDouble()??1);}finally{if(mounted)setState(()=>busy=false);}
   }
   @override Widget build(BuildContext context){
     final i=widget.item,included=i['included']==1,done=i['quantity_status']=='counted';
@@ -434,7 +434,7 @@ class _InventoryItemCardState extends State<InventoryItemCard>{
                 value:selectedUnitId,
                 decoration:const InputDecoration(labelText:'الوحدة',isDense:true,border:OutlineInputBorder(),contentPadding:EdgeInsets.symmetric(horizontal:5,vertical:7)),
                 items:(i['available_units'] as List).map((u)=>DropdownMenuItem<int>(value:u['id'] as int,child:Text(u['unit_name'].toString(),overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:11)))).toList(),
-                onChanged:included?(v){setState(()=>{selectedUnitId=v;selectedUnit=(i['available_units'] as List).cast<Map<String,dynamic>>().firstWhere((u)=>u['id']==v);});scheduleAutoSave();}:null)),
+                onChanged:included?(v){setState((){selectedUnitId=v;selectedUnit=(i['available_units'] as List).cast<Map<String,dynamic>>().firstWhere((u)=>u['id']==v);});scheduleAutoSave();}:null)),
             Expanded(child:SizedBox(height:38,child:TextField(controller:qty,enabled:included,keyboardType:const TextInputType.numberWithOptions(decimal:true),
               inputFormatters:[FilteringTextInputFormatter.allow(RegExp(r'^\\d*\\.?\\d{0,3}'))],
               decoration:InputDecoration(labelText:'الكمية',hintText:'عدد '+(selectedUnit?['unit_name']?.toString()??i['unit'].toString()),border:const OutlineInputBorder(),isDense:true,contentPadding:const EdgeInsets.symmetric(horizontal:7,vertical:8)),
@@ -443,7 +443,7 @@ class _InventoryItemCardState extends State<InventoryItemCard>{
             Expanded(child:SizedBox(height:38,child:TextField(controller:cost,enabled:included,keyboardType:const TextInputType.numberWithOptions(decimal:true),
               inputFormatters:[FilteringTextInputFormatter.allow(RegExp(r'^\\d*\\.?\\d{0,2}'))],
               decoration:InputDecoration(labelText:'تكلفة '+(selectedUnit?['unit_name']?.toString()??i['unit'].toString()),border:const OutlineInputBorder(),isDense:true,contentPadding:const EdgeInsets.symmetric(horizontal:7,vertical:8)),
-              style:const TextStyle(fontSize:12),onChanged:(_)=>scheduleAutoSave())),
+              style:const TextStyle(fontSize:12),onChanged:(_)=>scheduleAutoSave()))),
             SizedBox(width:34,height:30,child:IconButton(padding:EdgeInsets.zero,visualDensity:VisualDensity.compact,onPressed:busy||!included?null:save,
               icon:busy?const SizedBox(width:13,height:13,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.save_outlined,size:18))),
           ]),
