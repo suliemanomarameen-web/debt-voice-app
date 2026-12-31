@@ -33,6 +33,11 @@ void main() {
 
     final categoryId = await InventoryService.saveCategory('مواد غذائية');
     final productId = await InventoryService.saveProduct(name: 'سكر', unit: 'كيلو', categoryId: categoryId);
+    final baseUnits = await InventoryService.getProductUnits(productId);
+    expect(baseUnits, hasLength(1));
+    expect(baseUnits.single['unit_name'], 'كيلو');
+    await InventoryService.saveProductUnit(productId: productId, unitName: 'كيس', conversionFactor: 25);
+    expect((await InventoryService.getProductUnits(productId)), hasLength(2));
     final first = await InventoryService.createSession(name: 'الجرد الأول', accountant: 'محاسب');
     var items = await InventoryService.getItems(first);
     expect(items, hasLength(1));
@@ -50,7 +55,12 @@ void main() {
     final second = await InventoryService.createSession(name: 'الجرد الثاني', accountant: 'محاسب');
     items = await InventoryService.getItems(second);
     expect(items.single['product_id'], productId);
-    await InventoryService.updateItem(itemId: items.single['id'] as int, counted: true, quantity: 4, unitCost: 2500, notes: '');
+    final bag = (await InventoryService.getProductUnits(productId)).firstWhere((u) => u['unit_name'] == 'كيس');
+    await InventoryService.updateItem(itemId: items.single['id'] as int, counted: true, quantity: 4, unitCost: 2500, notes: '', selectedUnitId: bag['id'] as int, selectedUnitName: 'كيس', unitConversionFactor: 25);
+    final secondItems = await InventoryService.getItems(second);
+    expect(secondItems.single['unit_cost_snapshot_name'], 'كيس');
+    expect((secondItems.single['unit_conversion_factor'] as num).toDouble(), 25);
+    expect((secondItems.single['total_value'] as num).toDouble(), 10000);
     await InventoryService.approveSession(second);
 
     final comparison = await InventoryService.compare(first, second);
