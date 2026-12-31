@@ -45,6 +45,7 @@ void main() {
     expect((approved!['total_value'] as num).toDouble(), 7000);
     expect((approved['debts_total'] as num).toDouble(), 80);
     expect((approved['net_position'] as num).toDouble(), 7220);
+    expect((await InventoryService.getExtraDebts(first)).single['person_name'], 'مورد أول');
 
     final second = await InventoryService.createSession(name: 'الجرد الثاني', accountant: 'محاسب');
     items = await InventoryService.getItems(second);
@@ -70,6 +71,7 @@ void main() {
     expect(corrected!['status'], 'corrected');
     expect((corrected['debts_total'] as num).toDouble(), 80);
     expect((corrected['net_position'] as num).toDouble(), 7220);
+    expect((await InventoryService.getExtraDebts(correction)).single['person_name'], 'مورد أول');
 
     await db.close();
     await dir.delete(recursive: true);
