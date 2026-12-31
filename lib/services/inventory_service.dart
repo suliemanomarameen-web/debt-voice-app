@@ -41,9 +41,65 @@ class InventoryService {
     if (id == null) {
       data['created_at'] = now;
       data['is_active'] = 1;
-      return db.insert('inventory_products', data);
+      final productId = await db.insert('inventory_products', data);
+      await db.insert('inventory_product_units', {'product_id': productId,
+        'unit_name': measure, 'conversion_factor': 1.0, 'is_base': 1,
+        'sort_order': 0, 'created_at': now, 'updated_at': now});
+      return productId;
     }
     return db.update('inventory_products', data, where: 'id = ?', whereArgs: [id]);
+  }
+
+  static Future<List<Map<String, dynamic>>> getProductUnits(int productId) async {
+    final db = await _db;
+    return db.query('inventory_product_units', where: 'product_id = ?',
+      whereArgs: [productId], orderBy: 'is_base DESC, sort_order, id');
+  }
+
+  static Future<int> saveProductUnit({
+    int? id, required int productId, required String unitName,
+    required double conversionFactor, bool isBase = false,
+  }) async {
+    final db = await _db;
+    final name = unitName.trim();
+    if (name.isEmpty || !conversionFactor.isFinite || conversionFactor <= 0) {
+      throw ArgumentError('اسم الوحدة ومعامل تحويل أكبر من صفر مطلوبان');
+    }
+    final now = DateTime.now().toIso8601String();
+    return db.transaction((txn) async {
+      final product = await txn.query('inventory_products', columns: ['unit'],
+        where: 'id = ?', whereArgs: [productId], limit: 1);
+      if (product.isEmpty) throw StateError('الصنف غير موجود');
+      if (isBase) {
+        await txn.update('inventory_product_units', {'is_base': 0},
+          where: 'product_id = ?', whereArgs: [productId]);
+        await txn.update('inventory_products', {'unit': name, 'updated_at': now},
+          where: 'id = ?', whereArgs: [productId]);
+      }
+      final values = <String, Object?>{'product_id': productId, 'unit_name': name,
+        'conversion_factor': isBase ? 1.0 : conversionFactor,
+        'is_base': isBase ? 1 : 0, 'updated_at': now};
+      if (id == null) {
+        final order = await txn.rawQuery(
+          'SELECT COALESCE(MAX(sort_order),-1)+1 AS n FROM inventory_product_units WHERE product_id=?',
+          [productId]);
+        values['sort_order'] = order.first['n'];
+        values['created_at'] = now;
+        return txn.insert('inventory_product_units', values);
+      }
+      await txn.update('inventory_product_units', values, where: 'id=? AND product_id=?',
+        whereArgs: [id, productId]);
+      return id;
+    });
+  }
+
+  static Future<void> deleteProductUnit(int id, int productId) async {
+    final db = await _db;
+    final rows = await db.query('inventory_product_units', where: 'id=? AND product_id=?',
+      whereArgs: [id, productId], limit: 1);
+    if (rows.isEmpty) return;
+    if (rows.first['is_base'] == 1) throw StateError('لا يمكن حذف الوحدة الأساسية');
+    await db.delete('inventory_product_units', where: 'id=?', whereArgs: [id]);
   }
 
   static Future<void> setProductActive(int id, bool active) async {
@@ -161,13 +217,21 @@ class InventoryService {
 
   static Future<List<Map<String, dynamic>>> getItems(int sessionId) async {
     final db = await _db;
-    return db.query('inventory_items', where: 'session_id = ?', whereArgs: [sessionId],
-        orderBy: 'category_name COLLATE NOCASE,product_name COLLATE NOCASE');
+    final rows = await db.query('inventory_items', where: 'session_id = ?', whereArgs: [sessionId],
+      orderBy: 'category_name COLLATE NOCASE,product_name COLLATE NOCASE');
+    for (final row in rows) {
+      final productId = row['product_id'] as int?;
+      row['available_units'] = productId == null ? <Map<String, dynamic>>[] :
+        await db.query('inventory_product_units', where: 'product_id = ?',
+          whereArgs: [productId], orderBy: 'is_base DESC, sort_order, id');
+    }
+    return rows;
   }
 
   static Future<void> updateItem({
     required int itemId, required bool counted, double? quantity,
-    double? unitCost, required String notes,
+    double? unitCost, required String notes, int? selectedUnitId,
+    String? selectedUnitName, double unitConversionFactor = 1,
   }) async {
     if (counted && (quantity == null || !quantity.isFinite || quantity < 0)) {
       throw ArgumentError('أدخل كمية صحيحة أو صفراً');
@@ -184,6 +248,9 @@ class InventoryService {
       'quantity': counted ? quantity : null,
       'quantity_status': counted ? 'counted' : 'not_counted',
       'unit_cost': effectiveCost, 'notes': notes,
+      'selected_unit_id': selectedUnitId,
+      'unit_conversion_factor': unitConversionFactor,
+      'unit_cost_snapshot_name': selectedUnitName,
       'total_value': counted && effectiveCost != null ? quantity! * effectiveCost : 0,
     }, where: 'id = ?', whereArgs: [itemId]);
   }
