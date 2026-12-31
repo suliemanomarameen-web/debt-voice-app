@@ -152,18 +152,37 @@ class _InventoryScreenState extends State<InventoryScreen>{
 
   Future<void> addProductToSession()async{
     if(session==null)return;
-    final name=TextEditingController(),unit=TextEditingController();int? cat;
-    final ok=await showDialog<bool>(context:context,builder:(x)=>StatefulBuilder(builder:(x,setD)=>Directionality(textDirection:TextDirection.rtl,child:AlertDialog(
-      title:const Text('إضافة صنف للجرد'),
-      content:Column(mainAxisSize:MainAxisSize.min,children:[
-        TextField(controller:name,decoration:const InputDecoration(labelText:'اسم الصنف')),
-        TextField(controller:unit,decoration:const InputDecoration(labelText:'وحدة القياس')),
-        DropdownButtonFormField<int?>(value:cat,decoration:const InputDecoration(labelText:'التصنيف'),
-          items:[const DropdownMenuItem<int?>(value:null,child:Text('غير مصنف')),...categories.map((c)=>DropdownMenuItem<int?>(value:c['id'] as int,child:Text(c['name'].toString())))],onChanged:(v)=>setD(()=>cat=v)),
-      ]),
-      actions:[TextButton(onPressed:()=>Navigator.pop(x,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(x,true),child:const Text('إضافة'))]))));
-    if(ok!=true)return;
+    final name=TextEditingController(),unit=TextEditingController();
+    final nameFocus=FocusNode(),unitFocus=FocusNode();
+    final nameKey=GlobalKey(),unitKey=GlobalKey();
+    int? cat;
+    void reveal(GlobalKey key){
+      WidgetsBinding.instance.addPostFrameCallback((_){
+        final target=key.currentContext;
+        if(target!=null)Scrollable.ensureVisible(target,alignment:0.12,duration:const Duration(milliseconds:220),curve:Curves.easeOut);
+      });
+    }
+    nameFocus.addListener(()=>{if(nameFocus.hasFocus)reveal(nameKey)});
+    unitFocus.addListener(()=>{if(unitFocus.hasFocus)reveal(unitKey)});
+    final ok=await showDialog<bool>(context:context,builder:(x)=>StatefulBuilder(builder:(x,setD)=>Directionality(textDirection:TextDirection.rtl,child:Dialog(
+      insetPadding:const EdgeInsets.symmetric(horizontal:16,vertical:18),
+      child:Padding(padding:EdgeInsets.fromLTRB(16,14,16,MediaQuery.of(x).viewInsets.bottom+12),
+        child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          const Text('إضافة صنف للجرد',style:TextStyle(fontSize:17,fontWeight:FontWeight.bold)),
+          const SizedBox(height:10),
+          Container(key:nameKey,child:TextField(focusNode:nameFocus,controller:name,decoration:const InputDecoration(labelText:'اسم الصنف',isDense:true,border:OutlineInputBorder()))),
+          const SizedBox(height:8),
+          Container(key:unitKey,child:TextField(focusNode:unitFocus,controller:unit,decoration:const InputDecoration(labelText:'وحدة القياس',isDense:true,border:OutlineInputBorder()))),
+          const SizedBox(height:8),
+          DropdownButtonFormField<int?>(value:cat,decoration:const InputDecoration(labelText:'التصنيف',isDense:true,border:OutlineInputBorder()),
+            items:[const DropdownMenuItem<int?>(value:null,child:Text('غير مصنف')),...categories.map((c)=>DropdownMenuItem<int?>(value:c['id'] as int,child:Text(c['name'].toString())))],onChanged:(v)=>setD(()=>cat=v)),
+          const SizedBox(height:12),
+          Row(children:[Expanded(child:TextButton(onPressed:()=>Navigator.pop(x,false),child:const Text('إلغاء'))),const SizedBox(width:8),Expanded(child:FilledButton(onPressed:()=>Navigator.pop(x,true),child:const Text('إضافة')))]),
+        ]))))));
+    nameFocus.dispose();unitFocus.dispose();
+    if(ok!=true){name.dispose();unit.dispose();return;}
     try{final id=session!['id'] as int;await InventoryService.addProductToSession(sessionId:id,name:name.text,unit:unit.text,categoryId:cat);await load(id:id);}catch(e){snack(e.toString());}
+    name.dispose();unit.dispose();
   }
 
   List<Map<String,dynamic>> get visibleItems{
@@ -201,12 +220,15 @@ class _InventoryScreenState extends State<InventoryScreen>{
         Text('المحاسب: '+(s['accountant']?.toString()??'غير محدد')),Text('بدء الجرد: '+s['started_at'].toString()),
         if(s['approved_at']!=null)Text('اعتماد الجرد: '+s['approved_at'].toString()),
       ]))),
-      Card(margin:const EdgeInsets.only(bottom:6),child:Padding(padding:const EdgeInsets.all(7),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-        const Text('ملخص الجرد',style:TextStyle(fontWeight:FontWeight.bold)),
-        Wrap(spacing:12,runSpacing:10,children:[metric('قيمة البضاعة',money(total)),metric('عدد الأصناف',count.toString()),metric('تم جردها',counted.toString()),metric('متبقية',missing.toString())]),
-        const Divider(),const Text('قيمة كل تصنيف',style:TextStyle(fontWeight:FontWeight.bold)),
-        ...((summary['categories'] as List? ??[]).map((c)=>ListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text(c['category_name'].toString()),subtitle:Text(c['item_count'].toString()+' صنف'),trailing:Text(money(c['total_value']))))),
-      ]))),
+      Card(color:Theme.of(context).colorScheme.primaryContainer,margin:const EdgeInsets.only(bottom:4),child:Padding(padding:const EdgeInsets.symmetric(horizontal:8,vertical:7),child:Row(
+        children:[const Text('ملخص الجرد',style:TextStyle(fontWeight:FontWeight.bold,fontSize:12)),
+          const SizedBox(width:8),Expanded(child:SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(children:[
+            Text('القيمة '+money(total),style:const TextStyle(fontSize:11,fontWeight:FontWeight.bold)),
+            const SizedBox(width:10),Text('الأصناف '+count.toString(),style:const TextStyle(fontSize:11)),
+            const SizedBox(width:10),Text('المجرد '+counted.toString(),style:const TextStyle(fontSize:11)),
+            const SizedBox(width:10),Text('المتبقي '+missing.toString(),style:const TextStyle(fontSize:11)),
+          ]))),
+        ]))),
       Card(margin:const EdgeInsets.only(bottom:6),child:Padding(padding:const EdgeInsets.all(7),child:Column(children:[
         const Align(alignment:Alignment.centerRight,child:Text('الملخص المالي وقت الجرد',style:TextStyle(fontWeight:FontWeight.bold,fontSize:16))),
         moneyField('النقد الموجود',cashCtrl,draft),
@@ -347,21 +369,42 @@ class _InventoryItemCardState extends State<InventoryItemCard>{
   }
   @override Widget build(BuildContext context){
     final i=widget.item,included=i['included']==1,done=i['quantity_status']=='counted';
-    return Card(margin:const EdgeInsets.only(bottom:5),child:Padding(padding:const EdgeInsets.all(6),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-      Row(children:[Expanded(child:Text(i['product_name'].toString(),style:const TextStyle(fontWeight:FontWeight.bold))),Text(i['category_name'].toString(),style:const TextStyle(color:Colors.grey,fontSize:11)),
-        if(widget.editable)Checkbox(value:included,onChanged:(v)=>widget.onInclude(v??false))]),
-      Text('الوحدة: '+i['unit'].toString()+(i['previous_unit_cost']==null?'':'  •  السابق: '+i['previous_unit_cost'].toString()),style:const TextStyle(fontSize:11,color:Colors.grey)),
-
-      if(!widget.editable)Text(done?'الكمية: '+i['quantity'].toString()+' • السعر: '+i['unit_cost'].toString()+' • القيمة: '+i['total_value'].toString():'لم يتم جرد الصنف')
-      else ...[
-        SwitchListTile(dense:true,visualDensity:VisualDensity.compact,contentPadding:EdgeInsets.zero,title:const Text('تم جرد الصنف',style:TextStyle(fontSize:12)),value:counted,onChanged:included?(v){setState(()=>counted=v);scheduleAutoSave();}:null),
-        if(counted)Row(children:[
-          Expanded(child:TextField(controller:qty,keyboardType:const TextInputType.numberWithOptions(decimal:true),inputFormatters:[FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,3}'))],decoration:InputDecoration(labelText:'الكمية ('+i['unit'].toString()+')',border:const OutlineInputBorder(),isDense:true),onChanged:(_)=>scheduleAutoSave())),
-          const SizedBox(width:8),Expanded(child:TextField(controller:cost,keyboardType:const TextInputType.numberWithOptions(decimal:true),inputFormatters:[FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}'))],decoration:const InputDecoration(labelText:'سعر التكلفة',border:OutlineInputBorder(),isDense:true),onChanged:(_)=>scheduleAutoSave())),
+    return Card(margin:const EdgeInsets.only(bottom:3),child:Padding(padding:const EdgeInsets.fromLTRB(6,3,6,4),child:Column(
+      mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Row(children:[
+          Expanded(child:Text(i['product_name'].toString(),maxLines:1,overflow:TextOverflow.ellipsis,
+            style:const TextStyle(fontWeight:FontWeight.bold,fontSize:12))),
+          Text(i['category_name'].toString(),maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.grey,fontSize:9)),
+          if(widget.editable)SizedBox(width:30,height:30,child:Checkbox(visualDensity:VisualDensity.compact,value:included,onChanged:(v)=>widget.onInclude(v??false))),
         ]),
-        const SizedBox(height:3),TextField(controller:notes,decoration:const InputDecoration(labelText:'ملاحظات الصنف',border:OutlineInputBorder(),isDense:true),onChanged:(_)=>scheduleAutoSave()),
-        Align(alignment:Alignment.centerLeft,child:FilledButton.tonal(style:const ButtonStyle(visualDensity:VisualDensity.compact),onPressed:busy||!included?null:save,child:busy?const SizedBox(width:14,height:14,child:CircularProgressIndicator(strokeWidth:2)):const Text('حفظ'))),
-      ],
-    ])));
+        Row(children:[
+          Expanded(child:Text(i['unit'].toString()+(i['previous_unit_cost']==null?'':' • السابق '+i['previous_unit_cost'].toString()),
+            maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:10,color:Colors.grey))),
+          if(!widget.editable)Text(done?'الكمية: '+i['quantity'].toString()+' • السعر: '+i['unit_cost'].toString()+' • القيمة: '+i['total_value'].toString():'لم يتم جرد الصنف',style:const TextStyle(fontSize:10)),
+        ]),
+        if(widget.editable)...[
+          Row(children:[
+            SizedBox(width:105,child:Row(children:[
+              SizedBox(width:25,height:25,child:Checkbox(visualDensity:VisualDensity.compact,value:counted,onChanged:included?(v){setState(()=>counted=v??false);scheduleAutoSave();}:null)),
+              const Expanded(child:Text('تم الجرد',style:TextStyle(fontSize:10))),
+            ])),
+            if(counted)...[
+              Expanded(child:SizedBox(height:34,child:TextField(controller:qty,keyboardType:const TextInputType.numberWithOptions(decimal:true),
+                inputFormatters:[FilteringTextInputFormatter.allow(RegExp(r'^\\d*\\.?\\d{0,3}'))],
+                decoration:InputDecoration(labelText:'الكمية',hintText:i['unit'].toString(),border:const OutlineInputBorder(),isDense:true,contentPadding:const EdgeInsets.symmetric(horizontal:7,vertical:7)),
+                style:const TextStyle(fontSize:11),onChanged:(_)=>scheduleAutoSave()))),
+              const SizedBox(width:5),
+              Expanded(child:SizedBox(height:34,child:TextField(controller:cost,keyboardType:const TextInputType.numberWithOptions(decimal:true),
+                inputFormatters:[FilteringTextInputFormatter.allow(RegExp(r'^\\d*\\.?\\d{0,2}'))],
+                decoration:const InputDecoration(labelText:'التكلفة',border:OutlineInputBorder(),isDense:true,contentPadding:EdgeInsets.symmetric(horizontal:7,vertical:7)),
+                style:const TextStyle(fontSize:11),onChanged:(_)=>scheduleAutoSave()))),
+            ],
+            SizedBox(width:34,height:30,child:IconButton(padding:EdgeInsets.zero,visualDensity:VisualDensity.compact,onPressed:busy||!included?null:save,
+              icon:busy?const SizedBox(width:13,height:13,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.save_outlined,size:18))),
+          ]),
+          SizedBox(height:32,child:TextField(controller:notes,decoration:const InputDecoration(labelText:'ملاحظة',border:OutlineInputBorder(),isDense:true,contentPadding:EdgeInsets.symmetric(horizontal:7,vertical:5)),
+            style:const TextStyle(fontSize:10),onChanged:(_)=>scheduleAutoSave())),
+        ],
+      ])));
   }
 }
