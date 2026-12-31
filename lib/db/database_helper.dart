@@ -32,7 +32,7 @@ class DatabaseHelper {
     final path = join(await getDatabasesPath(), file);
     return openDatabase(
       path,
-      version: 22,
+      version: 23,
       onCreate: _createDB,
       onUpgrade: _upgrade,
     );
@@ -748,6 +748,18 @@ class DatabaseHelper {
         total_value REAL NOT NULL DEFAULT 0
       )
     ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS inventory_extra_debts(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        session_id INTEGER NOT NULL,
+        person_name TEXT NOT NULL,
+        due_to_us REAL NOT NULL DEFAULT 0,
+        due_from_us REAL NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_inventory_extra_debts_session ON inventory_extra_debts(session_id)');
     await db.execute('CREATE INDEX IF NOT EXISTS idx_inventory_products_active ON inventory_products(is_active)');
     await db.execute('CREATE INDEX IF NOT EXISTS idx_inventory_items_session ON inventory_items(session_id)');
     await db.execute('CREATE INDEX IF NOT EXISTS idx_inventory_items_product ON inventory_items(product_id)');
