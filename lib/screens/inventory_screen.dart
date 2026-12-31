@@ -167,7 +167,8 @@ class _InventoryScreenState extends State<InventoryScreen>{
   }
 
   List<Map<String,dynamic>> get visibleItems{
-    var r=items.where((i)=>i['product_name'].toString().toLowerCase().contains(search.toLowerCase())&&(categoryFilter=='الكل'||i['category_name']==categoryFilter)).toList();
+    final q=search.trim().toLowerCase();
+    var r=items.where((i)=>i['product_name'].toString().toLowerCase().contains(q)&&(categoryFilter=='الكل'||i['category_name']==categoryFilter)).toList();
     if(sort=='category'){r.sort((a,b)=>a['category_name'].toString().compareTo(b['category_name'].toString()));}
     else if(sort=='value_desc'){r.sort((a,b)=>n(b['total_value']).compareTo(n(a['total_value'])));}else if(sort=='value_asc'){r.sort((a,b)=>n(a['total_value']).compareTo(n(b['total_value'])));}
     else{r.sort((a,b)=>a['product_name'].toString().compareTo(b['product_name'].toString()));}
@@ -235,6 +236,9 @@ class _InventoryScreenState extends State<InventoryScreen>{
           items:['الكل',...categories.map((c)=>c['name'].toString()).toSet()].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setState(()=>categoryFilter=v??'الكل'))),
         const SizedBox(width:8),Expanded(child:DropdownButtonFormField<String>(value:sort,decoration:const InputDecoration(labelText:'الترتيب',isDense:true),
           items:const[DropdownMenuItem(value:'name',child:Text('الاسم')),DropdownMenuItem(value:'category',child:Text('التصنيف')),DropdownMenuItem(value:'value_desc',child:Text('القيمة: الأعلى أولاً')),DropdownMenuItem(value:'value_asc',child:Text('القيمة: الأقل أولاً'))],onChanged:(v)=>setState(()=>sort=v??'name')))]),
+      if(visibleItems.isEmpty)Padding(padding:const EdgeInsets.symmetric(vertical:18),child:Center(child:Text(
+        items.isEmpty?'لا توجد أصناف في هذا الجرد. أضف صنفاً من الدليل أو من زر الإضافة.':'لا توجد أصناف مطابقة للبحث أو التصنيف.',
+        textAlign:TextAlign.center,style:const TextStyle(color:Colors.grey,fontSize:12)))),
       ...visibleItems.map((i)=>InventoryItemCard(key:ValueKey(i['id']),item:i,editable:draft,
         onSave:(c,q,p,note)async{final id=s['id'] as int;await InventoryService.updateItem(itemId:i['id'] as int,counted:c,quantity:q,unitCost:p,notes:note);await load(id:id);},
         onInclude:(v)async{final id=s['id'] as int;await InventoryService.setItemIncluded(i['id'] as int,v);await load(id:id);})),
@@ -342,20 +346,20 @@ class _InventoryItemCardState extends State<InventoryItemCard>{
   }
   @override Widget build(BuildContext context){
     final i=widget.item,included=i['included']==1,done=i['quantity_status']=='counted';
-    return Card(child:Padding(padding:const EdgeInsets.all(10),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+    return Card(margin:const EdgeInsets.only(bottom:5),child:Padding(padding:const EdgeInsets.all(6),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       Row(children:[Expanded(child:Text(i['product_name'].toString(),style:const TextStyle(fontWeight:FontWeight.bold))),Text(i['category_name'].toString(),style:const TextStyle(color:Colors.grey,fontSize:11)),
         if(widget.editable)Checkbox(value:included,onChanged:(v)=>widget.onInclude(v??false))]),
-      Text('الوحدة: '+i['unit'].toString()),
-      if(i['previous_unit_cost']!=null)Text('سعر التكلفة السابق: '+i['previous_unit_cost'].toString(),style:const TextStyle(color:Colors.blueGrey,fontSize:12)),
+      Text('الوحدة: '+i['unit'].toString()+(i['previous_unit_cost']==null?'':'  •  السابق: '+i['previous_unit_cost'].toString()),style:const TextStyle(fontSize:11,color:Colors.grey)),
+
       if(!widget.editable)Text(done?'الكمية: '+i['quantity'].toString()+' • السعر: '+i['unit_cost'].toString()+' • القيمة: '+i['total_value'].toString():'لم يتم جرد الصنف')
       else ...[
-        SwitchListTile(dense:true,contentPadding:EdgeInsets.zero,title:const Text('تم جرد الصنف'),value:counted,onChanged:included?(v){setState(()=>counted=v);scheduleAutoSave();}:null),
+        SwitchListTile(dense:true,visualDensity:VisualDensity.compact,contentPadding:EdgeInsets.zero,title:const Text('تم جرد الصنف',style:TextStyle(fontSize:12)),value:counted,onChanged:included?(v){setState(()=>counted=v);scheduleAutoSave();}:null),
         if(counted)Row(children:[
           Expanded(child:TextField(controller:qty,keyboardType:const TextInputType.numberWithOptions(decimal:true),inputFormatters:[FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,3}'))],decoration:InputDecoration(labelText:'الكمية ('+i['unit'].toString()+')',border:const OutlineInputBorder(),isDense:true),onChanged:(_)=>scheduleAutoSave())),
           const SizedBox(width:8),Expanded(child:TextField(controller:cost,keyboardType:const TextInputType.numberWithOptions(decimal:true),inputFormatters:[FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}'))],decoration:const InputDecoration(labelText:'سعر التكلفة',border:OutlineInputBorder(),isDense:true),onChanged:(_)=>scheduleAutoSave())),
         ]),
-        const SizedBox(height:8),TextField(controller:notes,decoration:const InputDecoration(labelText:'ملاحظات الصنف',border:OutlineInputBorder(),isDense:true),onChanged:(_)=>scheduleAutoSave()),
-        Align(alignment:Alignment.centerLeft,child:FilledButton.tonal(onPressed:busy||!included?null:save,child:busy?const SizedBox(width:16,height:16,child:CircularProgressIndicator(strokeWidth:2)):const Text('حفظ الصنف'))),
+        const SizedBox(height:3),TextField(controller:notes,decoration:const InputDecoration(labelText:'ملاحظات الصنف',border:OutlineInputBorder(),isDense:true),onChanged:(_)=>scheduleAutoSave()),
+        Align(alignment:Alignment.centerLeft,child:FilledButton.tonal(visualDensity:VisualDensity.compact,onPressed:busy||!included?null:save,child:busy?const SizedBox(width:14,height:14,child:CircularProgressIndicator(strokeWidth:2)):const Text('حفظ'))),
       ],
     ])));
   }
