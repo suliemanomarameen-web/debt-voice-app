@@ -212,7 +212,7 @@ class _InventoryScreenState extends State<InventoryScreen>{
         ListTile(dense:true,contentPadding:EdgeInsets.zero,title:const Text('إجمالي الديون المسجلة في التطبيق'),trailing:Text(money(debts))),
         const Divider(height:10),
         Row(children:[const Expanded(child:Text('الديون الإضافية غير المسجلة',style:TextStyle(fontWeight:FontWeight.w600))),
-          if(draft)IconButton.visualDensity:VisualDensity.compact(onPressed:()=>editExtraDebt(),icon:const Icon(Icons.person_add_alt_1),tooltip:'إضافة شخص')]),
+          if(draft)IconButton(visualDensity:VisualDensity.compact,onPressed:()=>editExtraDebt(),icon:const Icon(Icons.person_add_alt_1),tooltip:'إضافة شخص')]),
         ...extraDebts.map((d)=>ListTile(dense:true,visualDensity:VisualDensity.compact,contentPadding:EdgeInsets.zero,
           title:Text(d['person_name'].toString(),style:const TextStyle(fontSize:13)),
           subtitle:Text('له: '+money(d['due_to_us'])+'  •  عليه: '+money(d['due_from_us']),style:const TextStyle(fontSize:11)),
