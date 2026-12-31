@@ -691,6 +691,21 @@ class DatabaseHelper {
       await _createInventoryTables(db);
       debugPrint('✅ [DB] Upgraded to v22 (inventory count module)');
     }
+    if (oldV < 23) {
+      await db.execute('''
+        CREATE TABLE IF NOT EXISTS inventory_extra_debts(
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          session_id INTEGER NOT NULL,
+          person_name TEXT NOT NULL,
+          due_to_us REAL NOT NULL DEFAULT 0,
+          due_from_us REAL NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        )
+      ''');
+      await db.execute('CREATE INDEX IF NOT EXISTS idx_inventory_extra_debts_session ON inventory_extra_debts(session_id)');
+      debugPrint('✅ [DB] Upgraded to v23 (per-person inventory debts)');
+    }
   }
 
   Future<void> _createInventoryTables(Database db) async {
