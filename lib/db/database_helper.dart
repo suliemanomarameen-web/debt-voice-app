@@ -703,6 +703,16 @@ class DatabaseHelper {
           updated_at TEXT NOT NULL
         )
       ''');
+      await db.execute('''
+        INSERT INTO inventory_extra_debts(
+          session_id, person_name, due_to_us, due_from_us, created_at, updated_at
+        )
+        SELECT id, 'مبالغ سابقة غير مفصلة',
+          COALESCE(extra_due_to_us,0), COALESCE(extra_due_from_us,0),
+          COALESCE(created_at,started_at), COALESCE(updated_at,started_at)
+        FROM inventory_sessions
+        WHERE COALESCE(extra_due_to_us,0) != 0 OR COALESCE(extra_due_from_us,0) != 0
+      ''');
       await db.execute('CREATE INDEX IF NOT EXISTS idx_inventory_extra_debts_session ON inventory_extra_debts(session_id)');
       debugPrint('✅ [DB] Upgraded to v23 (per-person inventory debts)');
     }
