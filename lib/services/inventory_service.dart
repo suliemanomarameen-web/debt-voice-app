@@ -359,6 +359,7 @@ class InventoryService {
         throw StateError('يمكن حذف المسودات فقط');
       }
       await txn.delete('inventory_items', where: 'session_id = ?', whereArgs: [sessionId]);
+      await txn.delete('inventory_extra_debts', where: 'session_id = ?', whereArgs: [sessionId]);
       await txn.delete('inventory_sessions', where: 'id = ?', whereArgs: [sessionId]);
     });
   }
