@@ -162,8 +162,8 @@ class _InventoryScreenState extends State<InventoryScreen>{
         if(target!=null)Scrollable.ensureVisible(target,alignment:0.12,duration:const Duration(milliseconds:220),curve:Curves.easeOut);
       });
     }
-    nameFocus.addListener(()=>{if(nameFocus.hasFocus)reveal(nameKey)});
-    unitFocus.addListener(()=>{if(unitFocus.hasFocus)reveal(unitKey)});
+    nameFocus.addListener(() { if (nameFocus.hasFocus) reveal(nameKey); });
+    unitFocus.addListener(() { if (unitFocus.hasFocus) reveal(unitKey); });
     final ok=await showDialog<bool>(context:context,builder:(x)=>StatefulBuilder(builder:(x,setD)=>Directionality(textDirection:TextDirection.rtl,child:Dialog(
       insetPadding:const EdgeInsets.symmetric(horizontal:16,vertical:18),
       child:Padding(padding:EdgeInsets.fromLTRB(16,14,16,MediaQuery.of(x).viewInsets.bottom+12),
@@ -178,7 +178,7 @@ class _InventoryScreenState extends State<InventoryScreen>{
             items:[const DropdownMenuItem<int?>(value:null,child:Text('غير مصنف')),...categories.map((c)=>DropdownMenuItem<int?>(value:c['id'] as int,child:Text(c['name'].toString())))],onChanged:(v)=>setD(()=>cat=v)),
           const SizedBox(height:12),
           Row(children:[Expanded(child:TextButton(onPressed:()=>Navigator.pop(x,false),child:const Text('إلغاء'))),const SizedBox(width:8),Expanded(child:FilledButton(onPressed:()=>Navigator.pop(x,true),child:const Text('إضافة')))]),
-        ]))))));
+        ])))))));
     nameFocus.dispose();unitFocus.dispose();
     if(ok!=true){name.dispose();unit.dispose();return;}
     try{final id=session!['id'] as int;await InventoryService.addProductToSession(sessionId:id,name:name.text,unit:unit.text,categoryId:cat);await load(id:id);}catch(e){snack(e.toString());}
