@@ -38,8 +38,19 @@ jobs:
           else
             echo ".dart_tool/package_config.json is missing"
           fi
+          echo "=== sqflite package directory and entrypoint ==="
+          SQFLITE_DIR="$HOME/.pub-cache/hosted/pub.dev/sqflite-2.4.1"
+          ls -la "$SQFLITE_DIR" || true
+          ls -la "$SQFLITE_DIR/lib" || true
+          if [ -f "$SQFLITE_DIR/lib/sqflite.dart" ]; then
+            echo "sqflite.dart exists"
+          else
+            echo "sqflite.dart is MISSING"
+          fi
           echo "=== package source files ==="
-          find "$HOME/.pub-cache/hosted/pub.dev" -maxdepth 2 -type f -path '*/sqflite-*/lib/sqflite.dart' -print || true
+          find "$HOME/.pub-cache/hosted/pub.dev" -maxdepth 4 -type f -path '*/sqflite-*/lib/sqflite.dart' -print || true
+          echo "=== test directory package config files ==="
+          find test -name package_config.json -o -name pubspec.yaml -print || true
 
       - name: Analyze Dart and Flutter code
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
