@@ -115,8 +115,8 @@ class _InventoryScreenState extends State<InventoryScreen>{
         actions:[TextButton(onPressed:()=>Navigator.pop(x,false),child:const Text('إلغاء')),
           FilledButton(onPressed:()=>Navigator.pop(x,true),child:const Text('حفظ'))])));
     if(ok!=true)return;
-    final to=double.tryParse(dueTo.text.trim().replaceAll(',','.'))??-1;
-    final from=double.tryParse(dueFrom.text.trim().replaceAll(',','.'))??-1;
+    final to=dueTo.text.trim().isEmpty?0:(double.tryParse(dueTo.text.trim().replaceAll(',','.'))??-1);
+    final from=dueFrom.text.trim().isEmpty?0:(double.tryParse(dueFrom.text.trim().replaceAll(',','.'))??-1);
     try{
       final id=session!['id'] as int;
       await InventoryService.saveExtraDebt(id:debt?['id'] as int?,sessionId:id,
@@ -220,6 +220,7 @@ class _InventoryScreenState extends State<InventoryScreen>{
           trailing:draft?PopupMenuButton<String>(onSelected:(v){if(v=='edit')editExtraDebt(d);if(v=='delete')removeExtraDebt(d);},
             itemBuilder:(_)=>const[PopupMenuItem(value:'edit',child:Text('تعديل')),PopupMenuItem(value:'delete',child:Text('حذف'))]):null)),
         if(extraDebts.isEmpty)const Align(alignment:Alignment.centerRight,child:Text('لا توجد ديون إضافية مسجلة',style:TextStyle(color:Colors.grey,fontSize:11))),
+        if(extraDebts.isNotEmpty)Align(alignment:Alignment.centerRight,child:Text('الإجمالي — له: '+money(toCtrl.text)+' • عليه: '+money(fromCtrl.text),style:const TextStyle(fontSize:11,fontWeight:FontWeight.w600))),
         if(draft)Align(alignment:Alignment.centerLeft,child:TextButton.icon(onPressed:saveFinancials,icon:const Icon(Icons.save,size:18),label:const Text('حفظ المبالغ'))),
         const Divider(),ListTile(contentPadding:EdgeInsets.zero,title:const Text('صافي الوضع المالي',style:TextStyle(fontWeight:FontWeight.bold)),
           subtitle:const Text('البضاعة + النقد + الديون + له − عليه'),trailing:Text(money(net),style:TextStyle(fontSize:18,fontWeight:FontWeight.bold,color:net>=0?Colors.green:Colors.red))),
