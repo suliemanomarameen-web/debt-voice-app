@@ -453,3 +453,5 @@ class _InventoryItemCardState extends State<InventoryItemCard>{
       ])));
   }
 }
+
+// ONE_TIME_EXPERIMENTAL_APK_ARTIFACT
