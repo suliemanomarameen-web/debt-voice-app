@@ -147,7 +147,48 @@ class _InventoryScreenState extends State<InventoryScreen>{
       ]),
       actions:[TextButton(onPressed:()=>Navigator.pop(x,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(x,true),child:const Text('حفظ'))]))));
     if(ok!=true)return;
-    try{await InventoryService.saveProduct(id:p?['id'] as int?,name:name.text,unit:unit.text,categoryId:cat);await load();}catch(e){snack(e.toString());}
+    try{
+      final id=await InventoryService.saveProduct(id:p?['id'] as int?,name:name.text,unit:unit.text,categoryId:cat);
+      await manageProductUnits(id);
+      await load();
+    }catch(e){snack(e.toString());}
+  }
+
+  Future<void> manageProductUnits(int productId) async {
+    while(mounted){
+      final units=await InventoryService.getProductUnits(productId);
+      final action=await showDialog<String>(context:context,builder:(x)=>Directionality(textDirection:TextDirection.rtl,
+        child:AlertDialog(title:const Text('وحدات الصنف'),
+          content:SizedBox(width:double.maxFinite,child:Column(mainAxisSize:MainAxisSize.min,children:[
+            ...units.map((u)=>ListTile(dense:true,title:Text(u['unit_name'].toString()),
+              subtitle:Text(u['is_base']==1?'الوحدة الأساسية': 'كل 1 '+u['unit_name'].toString()+' = '+u['conversion_factor'].toString()+' من الوحدة الأساسية'),
+              trailing:u['is_base']==1?const Icon(Icons.star,color:Colors.amber):IconButton(icon:const Icon(Icons.delete_outline),onPressed:()=>Navigator.pop(x,'delete:'+u['id'].toString())))),
+            if(units.isEmpty)const Text('لا توجد وحدات محفوظة'),
+          ])),
+          actions:[TextButton(onPressed:()=>Navigator.pop(x,'close'),child:const Text('إغلاق')),
+            FilledButton.icon(onPressed:()=>Navigator.pop(x,'add'),icon:const Icon(Icons.add),label:const Text('إضافة وحدة'))])));
+      if(action==null||action=='close')return;
+      if(action.startsWith('delete:')){
+        try{await InventoryService.deleteProductUnit(int.parse(action.substring(7)),productId);}catch(e){snack(e.toString());}
+        continue;
+      }
+      if(action=='add'){
+        final name=TextEditingController(),factor=TextEditingController(text:'1');
+        final ok=await showDialog<bool>(context:context,builder:(x)=>Directionality(textDirection:TextDirection.rtl,
+          child:AlertDialog(title:const Text('إضافة وحدة قياس'),
+            content:Column(mainAxisSize:MainAxisSize.min,children:[
+              TextField(controller:name,decoration:const InputDecoration(labelText:'اسم الوحدة')),
+              TextField(controller:factor,keyboardType:const TextInputType.numberWithOptions(decimal:true),
+                decoration:const InputDecoration(labelText:'كمية الوحدة الأساسية في هذه الوحدة')),
+            ]),
+            actions:[TextButton(onPressed:()=>Navigator.pop(x,false),child:const Text('إلغاء')),
+              FilledButton(onPressed:()=>Navigator.pop(x,true),child:const Text('حفظ'))])));
+        if(ok==true){
+          final f=double.tryParse(factor.text.trim().replaceAll(',','.'))??0;
+          try{await InventoryService.saveProductUnit(productId:productId,unitName:name.text,conversionFactor:f);}catch(e){snack(e.toString());}
+        }
+      }
+    }
   }
 
   Future<void> addProductToSession()async{
@@ -263,7 +304,7 @@ class _InventoryScreenState extends State<InventoryScreen>{
         items.isEmpty?'لا توجد أصناف في هذا الجرد. أضف صنفاً من الدليل أو من زر الإضافة.':'لا توجد أصناف مطابقة للبحث أو التصنيف.',
         textAlign:TextAlign.center,style:const TextStyle(color:Colors.grey,fontSize:12)))),
       ...visibleItems.map((i)=>InventoryItemCard(key:ValueKey(i['id']),item:i,editable:draft,
-        onSave:(c,q,p,note)async{final id=s['id'] as int;await InventoryService.updateItem(itemId:i['id'] as int,counted:c,quantity:q,unitCost:p,notes:note);await load(id:id);},
+        onSave:(c,q,p,note,unitId,unitName,factor)async{final id=s['id'] as int;await InventoryService.updateItem(itemId:i['id'] as int,counted:c,quantity:q,unitCost:p,notes:note,selectedUnitId:unitId,selectedUnitName:unitName,unitConversionFactor:factor);await load(id:id);},
         onInclude:(v)async{final id=s['id'] as int;await InventoryService.setItemIncluded(i['id'] as int,v);await load(id:id);})),
       if(draft)Padding(padding:const EdgeInsets.only(top:6,bottom:8),child:Row(children:[
         Expanded(child:FilledButton.icon(onPressed:approve,icon:const Icon(Icons.verified,size:18),label:const Text('اعتماد الجرد'))),
@@ -344,15 +385,15 @@ class _InventoryScreenState extends State<InventoryScreen>{
 
 class InventoryItemCard extends StatefulWidget{
   final Map<String,dynamic> item;final bool editable;
-  final Future<void> Function(bool,double?,double?,String) onSave;
+  final Future<void> Function(bool,double?,double?,String,int?,String,double) onSave;
   final Future<void> Function(bool) onInclude;
   const InventoryItemCard({super.key,required this.item,required this.editable,required this.onSave,required this.onInclude});
   @override State<InventoryItemCard> createState()=>_InventoryItemCardState();
 }
 class _InventoryItemCardState extends State<InventoryItemCard>{
-  late final TextEditingController qty,cost,notes;bool counted=false,busy=false;Timer? autoSaveTimer;
+  late final TextEditingController qty,cost,notes;bool counted=false,busy=false;Timer? autoSaveTimer; int? selectedUnitId; Map<String,dynamic>? selectedUnit;
   double? parse(String s)=>double.tryParse(s.trim().replaceAll(',','.'));
-  @override void initState(){super.initState();final i=widget.item;counted=i['quantity_status']=='counted';qty=TextEditingController(text:i['quantity']?.toString()??'');cost=TextEditingController(text:i['unit_cost']?.toString()??'');notes=TextEditingController(text:i['notes']?.toString()??'');}
+  @override void initState(){super.initState();final i=widget.item;counted=i['quantity_status']=='counted';qty=TextEditingController(text:i['quantity']?.toString()??'');cost=TextEditingController(text:i['unit_cost']?.toString()??'');notes=TextEditingController(text:i['notes']?.toString()??'');final units=(i['available_units'] as List? ?? const []).cast<Map<String,dynamic>>();if(units.isNotEmpty){selectedUnit=units.cast<Map<String,dynamic>?>().firstWhere((u)=>u?['id']==i['selected_unit_id'],orElse:()=>units.first);selectedUnitId=selectedUnit?['id'] as int?;} }
   @override void dispose(){autoSaveTimer?.cancel();qty.dispose();cost.dispose();notes.dispose();super.dispose();}
   void scheduleAutoSave(){autoSaveTimer?.cancel();if(!widget.editable||widget.item['included']!=1)return;if(counted&&(parse(qty.text)==null||parse(cost.text)==null))return;autoSaveTimer=Timer(const Duration(milliseconds:1100),(){if(mounted)save();});}
   Future<bool> confirm(String heading,String message)async=>await showDialog<bool>(context:context,builder:(x)=>Directionality(textDirection:TextDirection.rtl,child:AlertDialog(
@@ -365,7 +406,7 @@ class _InventoryItemCardState extends State<InventoryItemCard>{
     if(old!=null&&p!=null&&old!=p&&!await confirm('تغيير سعر التكلفة','السعر السابق '+old.toString()+' والجديد '+p.toString()+'. هل تؤكد؟'))return;
     final prev=widget.item['previous_unit_cost']==null?null:(widget.item['previous_unit_cost'] as num).toDouble();
     if(prev!=null&&prev>0&&p!=null&&((p-prev).abs()/prev)>=.20&&!await confirm('تنبيه اختلاف السعر','السعر السابق '+prev.toString()+' والجديد '+p.toString()+'. الاختلاف 20% أو أكثر. هل تؤكد؟'))return;
-    setState(()=>busy=true);try{await widget.onSave(counted,q,p,notes.text);}finally{if(mounted)setState(()=>busy=false);}
+    setState(()=>busy=true);try{await widget.onSave(counted,q,p,notes.text,selectedUnitId,selectedUnit?['unit_name']?.toString()??i['unit'].toString(),(selectedUnit?['conversion_factor'] as num?)?.toDouble()??1);}finally{if(mounted)setState(()=>busy=false);}
   }
   @override Widget build(BuildContext context){
     final i=widget.item,included=i['included']==1,done=i['quantity_status']=='counted';
@@ -388,14 +429,20 @@ class _InventoryItemCardState extends State<InventoryItemCard>{
               SizedBox(width:25,height:25,child:Checkbox(visualDensity:VisualDensity.compact,value:counted,onChanged:included?(v){setState(()=>counted=v??false);scheduleAutoSave();}:null)),
               const Expanded(child:Text('تم الجرد',style:TextStyle(fontSize:10))),
             ])),
+            if ((i['available_units'] as List? ?? const []).length > 1)
+              SizedBox(width:92,height:38,child:DropdownButtonFormField<int>(
+                value:selectedUnitId,
+                decoration:const InputDecoration(labelText:'الوحدة',isDense:true,border:OutlineInputBorder(),contentPadding:EdgeInsets.symmetric(horizontal:5,vertical:7)),
+                items:(i['available_units'] as List).map((u)=>DropdownMenuItem<int>(value:u['id'] as int,child:Text(u['unit_name'].toString(),overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:11)))).toList(),
+                onChanged:included?(v){setState(()=>{selectedUnitId=v;selectedUnit=(i['available_units'] as List).cast<Map<String,dynamic>>().firstWhere((u)=>u['id']==v);});scheduleAutoSave();}:null)),
             Expanded(child:SizedBox(height:38,child:TextField(controller:qty,enabled:included,keyboardType:const TextInputType.numberWithOptions(decimal:true),
               inputFormatters:[FilteringTextInputFormatter.allow(RegExp(r'^\\d*\\.?\\d{0,3}'))],
-              decoration:InputDecoration(labelText:'الكمية',hintText:'عدد '+i['unit'].toString(),border:const OutlineInputBorder(),isDense:true,contentPadding:const EdgeInsets.symmetric(horizontal:7,vertical:8)),
+              decoration:InputDecoration(labelText:'الكمية',hintText:'عدد '+(selectedUnit?['unit_name']?.toString()??i['unit'].toString()),border:const OutlineInputBorder(),isDense:true,contentPadding:const EdgeInsets.symmetric(horizontal:7,vertical:8)),
               style:const TextStyle(fontSize:12),onChanged:(_)=>scheduleAutoSave()))),
             const SizedBox(width:5),
             Expanded(child:SizedBox(height:38,child:TextField(controller:cost,enabled:included,keyboardType:const TextInputType.numberWithOptions(decimal:true),
               inputFormatters:[FilteringTextInputFormatter.allow(RegExp(r'^\\d*\\.?\\d{0,2}'))],
-              decoration:InputDecoration(labelText:'تكلفة '+i['unit'].toString(),border:const OutlineInputBorder(),isDense:true,contentPadding:const EdgeInsets.symmetric(horizontal:7,vertical:8)),
+              decoration:InputDecoration(labelText:'تكلفة '+(selectedUnit?['unit_name']?.toString()??i['unit'].toString()),border:const OutlineInputBorder(),isDense:true,contentPadding:const EdgeInsets.symmetric(horizontal:7,vertical:8)),
               style:const TextStyle(fontSize:12),onChanged:(_)=>scheduleAutoSave())),
             SizedBox(width:34,height:30,child:IconButton(padding:EdgeInsets.zero,visualDensity:VisualDensity.compact,onPressed:busy||!included?null:save,
               icon:busy?const SizedBox(width:13,height:13,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.save_outlined,size:18))),
