@@ -748,7 +748,8 @@ class DatabaseHelper {
       }
       await db.execute('CREATE INDEX IF NOT EXISTS idx_inventory_product_units_product ON inventory_product_units(product_id)');
       debugPrint('✅ [DB] Upgraded to v24 (multiple product units)');
-    }  }
+    }
+  }
 
   Future<void> _createInventoryTables(Database db) async {
     await db.execute('''
