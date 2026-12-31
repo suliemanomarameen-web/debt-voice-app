@@ -222,13 +222,17 @@ class InventoryService {
     final db = await _db;
     final rows = await db.query('inventory_items', where: 'session_id = ?', whereArgs: [sessionId],
       orderBy: 'category_name COLLATE NOCASE,product_name COLLATE NOCASE');
-    for (final row in rows) {
+    final result = <Map<String, dynamic>>[];
+    for (final sourceRow in rows) {
+      // sqflite may return read-only QueryRow objects; copy before enriching.
+      final row = Map<String, dynamic>.from(sourceRow);
       final productId = row['product_id'] as int?;
       row['available_units'] = productId == null ? <Map<String, dynamic>>[] :
         await db.query('inventory_product_units', where: 'product_id = ?',
           whereArgs: [productId], orderBy: 'is_base DESC, sort_order, id');
+      result.add(row);
     }
-    return rows;
+    return result;
   }
 
   static Future<void> updateItem({
