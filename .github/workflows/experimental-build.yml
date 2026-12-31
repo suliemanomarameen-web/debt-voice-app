@@ -416,3 +416,5 @@ jobs:
 # Customer screen modernization
 
 # Trigger artifact for customer screen refresh
+
+# Build trigger for inventory verification after passing Flutter tests.
