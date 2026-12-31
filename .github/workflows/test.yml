@@ -24,6 +24,23 @@ jobs:
       - name: Get dependencies
         run: flutter pub get
 
+      - name: Diagnose sqflite package resolution
+        run: |
+          echo "=== Flutter/Dart versions ==="
+          flutter --version
+          dart --version
+          echo "=== Resolved sqflite dependencies ==="
+          flutter pub deps --style=compact | grep -i sqflite || true
+          echo "=== package_config entries ==="
+          if [ -f .dart_tool/package_config.json ]; then
+            grep -n -A 5 -B 2 '"name": "sqflite"' .dart_tool/package_config.json || true
+            grep -n -A 5 -B 2 '"name": "sqflite_common_ffi"' .dart_tool/package_config.json || true
+          else
+            echo ".dart_tool/package_config.json is missing"
+          fi
+          echo "=== package source files ==="
+          find "$HOME/.pub-cache/hosted/pub.dev" -maxdepth 2 -type f -path '*/sqflite-*/lib/sqflite.dart' -print || true
+
       - name: Analyze Dart and Flutter code
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
 
